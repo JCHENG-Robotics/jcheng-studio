@@ -19,7 +19,7 @@ test.describe("Joint Control (mock mode)", () => {
   });
 
   test("lease → preview → confirm → execute completes", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/devices/hiwonder.armpi-ultra");
     await expect(page.getByRole("heading", { name: "总览", level: 1 })).toBeVisible();
 
     await page.getByRole("button", { name: "申请控制权" }).click();

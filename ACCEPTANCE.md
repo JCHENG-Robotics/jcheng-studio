@@ -1,17 +1,21 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-11-26 for v0.8.0 (console port + M1a REST +
+> Status: **pass** as of 2026-11-28 for v0.8.0 (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel),
 > with the 2026-11-27 authority-hardening pass (legacy motion default-disabled;
-> System-only intent and stop; local lease reduced to a UI concurrency lock).
+> System-only intent and stop; local lease reduced to a UI concurrency lock) and
+> the 2026-11-28 device-first console (device catalog, picker and per-device
+> workspaces; admission scaffold only).
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: the ported backend and UI, the read-only `/v1` REST and WebSocket
-> clients, the M2a session store, the M2b intent path, the M3 offline replay and
-> the M5 teleop panel (read-only status + opt-in system stop proxy), the
+> clients, the M2a session store, the M2b intent path, the M3 offline replay,
+> the M5 teleop panel (read-only status + opt-in system stop proxy) and the
+> device catalog/workspaces for ArmPi Ultra, PiPER X and AR5, the
 > offline/mock test surface and the static boundary. No hardware session
 > was run, no device was opened and no DDS domain was joined.
 > The report is additive: the v0.1.0 scaffold acceptance remains in
-> `evidence/20261126_scaffold/`.
+> `evidence/20261126_scaffold/`; the device-first record is in
+> `evidence/20261128_device_workspaces/`.
 
 ## 1. Gates
 
@@ -32,6 +36,7 @@
 | Capability registry (19 fixed rows) | `backend/tests/test_capabilities.py` | L2 | pass (6 tests; hardware read-only + demo probes) | `evidence/20261127_capabilities/` |
 | Offline demo mode (`--demo`) | `backend/tests/test_capabilities.py` | L1 | pass; demo requires mock and never executes motion | `evidence/20261127_capabilities/demo-capabilities.json` |
 | Legacy authority hardening | `backend/tests/test_legacy_motion_disabled.py` | L1/L2 | pass (13 tests; mock/loopback only) | `backend/tests/test_legacy_motion_disabled.py` |
+| Device catalog, picker and workspaces | `backend/tests/test_devices.py`; `npm run build` | L0/L1 | pass (8 tests; mock/offline only; no hardware) | `evidence/20261128_device_workspaces/` |
 | Playwright browser E2E | `npm run test:e2e` | L3 | not run in this port | — |
 | Legacy gateway integration | — | L2/L3 | not exercised | — |
 | Hardware | — | L5 | not applicable; no session authorized | — |
@@ -76,6 +81,11 @@
 | Intent is refused outside hardware mode (`409`) and without `ARMPI_SYSTEM_INTENT=1` (`403`); the only stop path is the system `/v1/motion/stop` proxy | L2 | `backend/tests/test_legacy_motion_disabled.py`; `backend/tests/test_teleop_panel.py` |
 | The local `/api/control/*` lock is a UI concurrency lock (`motion_authorization: false`); motion ops contain no `self.leases.check` and the safety report marks the check advisory | L1/L2 | `backend/tests/test_legacy_motion_disabled.py`; `backend/app/safety/lease.py` |
 | A mock process cannot call a real system: `Settings.from_env` clears the `/v1` URL/token, disables the system stop and records a startup warning | L1 | `backend/tests/test_legacy_motion_disabled.py` |
+| `GET /api/devices` returns the three registered devices; the catalog is a Studio projection and no device, DDS or vendor path is added | L0/L1 | `backend/tests/test_devices.py`; `tests/test_no_hardware.py`; `evidence/20261128_device_workspaces/devices-api.json` |
+| A non-bound device stays visible; its static profile is `available`, live surfaces are `not_connected`, and PiPER X teach/replay/execute are `planned` (P3a/P3b/P3c) | L1 | `backend/tests/test_devices.py` |
+| An active PiPER X with no gateway reports `not_configured`; with an unreachable gateway it reports `degraded`; the P3 surfaces stay `planned` | L1 | `backend/tests/test_devices.py` |
+| An unknown `ARMPI_DEVICE`, an unknown capability reference or a duplicate function route fails closed at startup/load | L1 | `backend/tests/test_devices.py` |
+| The SPA root is the device picker; `/devices/<id>/<surface>` is the canonical workspace; the old top-level paths redirect to the ArmPi workspace | L0/L1 | `frontend/src/App.tsx`; `npm run build`; `evidence/20261128_device_workspaces/` |
 
 ## 3. Not verified
 
@@ -87,6 +97,10 @@
 | Teleop panel browser E2E and a real teleop process | Backend routes tested; panel is build-verified; the live run used the demo harness | UI/staleness rendering is not browser-tested |
 | Legacy gateway integration | No gateway in this repository | The ported hardware path is unproven here |
 | Legacy motion under the double switch | Mock adapter only in this pass; the frozen gateway is not in this repository | The deprecated transport is unproven here and is not a supported default |
+| PiPER X live read-only feedback (P2) | The `jcheng-system` P2 backend and a PiPER X unit are not present | The PiPER X workspace shows `not_configured`; no measured joint data exists here |
+| PiPER X teach/replay/execute (P3a/P3b/P3c) | Runtime not implemented; surfaces are `planned` placeholders | No capture, replay decision or supervised execution evidence |
+| AR5 identity, SDK, URDF and controller | P4 identity gate not passed; no local assets | The AR5 workspace is `planned`; no code or plan uses it |
+| Device-first browser E2E | Specs were updated to the new entry path but not run here | Redirects and device navigation are build/browser-checked, not CI-tested |
 | Lease acquisition/ownership by the Studio | By design it acquires no motion lease; `/api/control/*` is a UI concurrency lock and the operator supplies the System lease | No end-to-end lease UI in this console yet |
 | Hardware behavior | No session, no runtime | Nothing to validate on the robot |
 

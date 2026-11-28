@@ -1,0 +1,302 @@
+"""Device catalog and device-scoped availability.
+
+The console is device-first: this module resolves the Studio-owned catalog into
+the picker and workspace payloads. It reads the catalog, the active binding and
+the existing capability registry; it never touches a device and never changes a
+motion authority.
+
+Availability is deliberately explicit. A device that is not bound to this
+backend does not disappear from the picker: its functions are returned with
+``not_connected`` or ``planned`` and a reason. A feature whose runtime is not
+built (PiPER X P3) stays visible as ``planned``. That is the same rule the
+capability registry already follows.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ..domain.device_catalog import DeviceEntry, DeviceFunction
+from ..domain.enums import Mode
+from ..domain.models import utc_now_iso
+from ..errors import ServiceError
+
+AVAILABLE = "available"
+READ_ONLY = "read_only"
+DEGRADED = "degraded"
+NOT_CONFIGURED = "not_configured"
+NOT_CONNECTED = "not_connected"
+PLANNED = "planned"
+BLOCKED = "blocked"
+OFFLINE = "offline"
+SIMULATED = "simulated"
+
+STATUS_ORDER = (
+    AVAILABLE,
+    READ_ONLY,
+    SIMULATED,
+    DEGRADED,
+    NOT_CONFIGURED,
+    NOT_CONNECTED,
+    PLANNED,
+    BLOCKED,
+    OFFLINE,
+)
+
+
+class DeviceOperations:
+    """Resolve catalog entries into device payloads for the operator console."""
+
+    def devices(self) -> dict[str, Any]:
+        catalog = self.device_catalog
+        active_device_id = self.settings.device_id
+        features = self._capability_features()
+        devices = [
+            self._resolve_device(device, active_device_id, features)
+            for device in catalog.devices
+        ]
+        summary = {
+            status: sum(
+                1
+                for device in devices
+                for function in device["functions"]
+                if function["status"] == status
+            )
+            for status in STATUS_ORDER
+        }
+        return {
+            "schema_version": 1,
+            "generated_at": utc_now_iso(),
+            "active_device_id": active_device_id,
+            "catalog_version": catalog.catalog_version,
+            "catalog_hash": catalog.catalog_hash,
+            "source": catalog.source,
+            "capabilities": {
+                key: value.to_public_dict()
+                for key, value in catalog.capabilities.items()
+            },
+            "devices": devices,
+            "summary": summary,
+        }
+
+    def device(self, device_id: str) -> dict[str, Any]:
+        catalog = self.device_catalog
+        entry = catalog.get_device(device_id)
+        if entry is None:
+            raise ServiceError(
+                "DEVICE_NOT_FOUND",
+                f"device is not registered in the Studio catalog: {device_id}",
+                status_code=404,
+                details={"device_id": device_id, "known": list(catalog.device_ids())},
+            )
+        payload = self.devices()
+        resolved = next(
+            device for device in payload["devices"] if device["id"] == entry.id
+        )
+        payload["device"] = resolved
+        return payload
+
+    # ------------------------------------------------------------------ helpers
+    def _capability_features(self) -> dict[str, dict[str, Any]]:
+        return {
+            feature["id"]: feature
+            for feature in self.capabilities().get("features", [])
+        }
+
+    def _resolve_device(
+        self,
+        device: DeviceEntry,
+        active_device_id: str,
+        features: dict[str, dict[str, Any]],
+    ) -> dict[str, Any]:
+        active = device.id == active_device_id
+        binding = self._binding(device, active, active_device_id)
+        binding.setdefault("note", device.binding_note)
+        functions = [
+            self._resolve_function(device, function, binding, active, features)
+            for function in device.functions
+        ]
+        capability_status = self._capability_status(device, binding, active)
+        payload = device.to_public_dict()
+        payload.update(
+            {
+                "active": active,
+                "binding": binding,
+                "capability_status": capability_status,
+                "capability_details": [
+                    {
+                        "id": capability_id,
+                        "title": self.device_catalog.capabilities[capability_id].title,
+                        "description": self.device_catalog.capabilities[
+                            capability_id
+                        ].description,
+                        "status": capability_status["status"],
+                    }
+                    for capability_id in self.device_capabilities(device)
+                ],
+                "functions": functions,
+                "function_summary": {
+                    status: sum(1 for item in functions if item["status"] == status)
+                    for status in STATUS_ORDER
+                    if any(item["status"] == status for item in functions)
+                },
+            }
+        )
+        return payload
+
+    @staticmethod
+    def device_capabilities(device: DeviceEntry) -> list[str]:
+        return list(device.capabilities)
+
+    def _binding(
+        self,
+        device: DeviceEntry,
+        active: bool,
+        active_device_id: str,
+    ) -> dict[str, str]:
+        kind = device.binding_kind
+        if kind == "none" or device.platform_status == "planned":
+            return {
+                "kind": kind,
+                "status": PLANNED,
+                "detail": (
+                    "P4 身份门禁未通过；不接后端，不写运行时代码。"
+                    if device.id.startswith("rokae.")
+                    else device.binding_note
+                ),
+            }
+        if not active:
+            return {
+                "kind": kind,
+                "status": NOT_CONNECTED,
+                "detail": f"本后端绑定 {active_device_id}；该设备仅展示档案。",
+            }
+        if kind == "local_armpi":
+            state = self._state()
+            if self.settings.mode is Mode.MOCK:
+                return {
+                    "kind": kind,
+                    "status": SIMULATED,
+                    "detail": "Mock 仿真；source=SIMULATION，不连接真实设备。",
+                }
+            if self.settings.mode is Mode.HARDWARE:
+                if state.capabilities.hardware_motion:
+                    return {
+                        "kind": kind,
+                        "status": AVAILABLE,
+                        "detail": "硬件适配器已连接；运动仍受安全门禁约束。",
+                    }
+                return {
+                    "kind": kind,
+                    "status": READ_ONLY,
+                    "detail": "硬件只读；ARMPI_HARDWARE_MOTION=0。",
+                }
+            return {
+                "kind": kind,
+                "status": READ_ONLY,
+                "detail": "Legacy 模式；legacy 运动默认禁用。",
+            }
+        if kind == "gateway_v1":
+            probe = self.gateway_v1_status()
+            if not probe.get("configured"):
+                return {
+                    "kind": kind,
+                    "status": NOT_CONFIGURED,
+                    "detail": (
+                        "ARMPI_GATEWAY_V1_URL 未配置；P2 只读后端与 P3 执行尚未"
+                        "在 jcheng-system 实现。"
+                    ),
+                }
+            if probe.get("ready"):
+                return {
+                    "kind": kind,
+                    "status": READ_ONLY,
+                    "detail": "只读 /v1 已连接；Studio 不持有租约、不执行运动。",
+                }
+            errors = probe.get("errors") or []
+            message = errors[0].get("message") if errors else "网关未就绪"
+            return {
+                "kind": kind,
+                "status": DEGRADED,
+                "detail": str(message),
+            }
+        return {
+            "kind": kind,
+            "status": PLANNED,
+            "detail": device.binding_note,
+        }
+
+    def _resolve_function(
+        self,
+        device: DeviceEntry,
+        function: DeviceFunction,
+        binding: dict[str, str],
+        active: bool,
+        features: dict[str, dict[str, Any]],
+    ) -> dict[str, Any]:
+        status, detail = self._function_status(
+            device, function, binding, active, features
+        )
+        payload = function.to_public_dict()
+        payload.update({"status": status, "detail": detail})
+        payload["capability_title"] = self.device_catalog.capabilities[
+            function.capability
+        ].title
+        return payload
+
+    def _function_status(
+        self,
+        device: DeviceEntry,
+        function: DeviceFunction,
+        binding: dict[str, str],
+        active: bool,
+        features: dict[str, dict[str, Any]],
+    ) -> tuple[str, str]:
+        if function.implementation == "planned":
+            phase = f"（{function.phase}）" if function.phase else ""
+            return PLANNED, f"运行面未实现{phase}；入口保留，避免功能消失。"
+        if function.access == "static":
+            return AVAILABLE, "设备档案为只读快照，不需要运行时接入。"
+        if not active:
+            if device.platform_status == "planned":
+                return PLANNED, "身份门禁未通过；不接后端。"
+            return (
+                NOT_CONNECTED,
+                f"本后端绑定 {self.settings.device_id}；切换绑定后才能读取该设备。",
+            )
+        if device.binding_kind == "local_armpi":
+            feature = features.get(function.feature_id or "")
+            if feature is not None:
+                return str(feature["status"]), str(feature["detail"])
+            return AVAILABLE, "只读页面可用。"
+        if device.binding_kind == "gateway_v1":
+            if function.access == "offline":
+                return AVAILABLE, "离线工具可用；不接触设备。"
+            if function.access == "intent":
+                return (
+                    NOT_CONFIGURED,
+                    "Studio 只转发意图；该执行路径尚未接入 /v1。",
+                )
+            if binding["status"] in (READ_ONLY, AVAILABLE):
+                return READ_ONLY, binding["detail"]
+            return binding["status"], binding["detail"]
+        return PLANNED, device.binding_note
+
+    @staticmethod
+    def _capability_status(
+        device: DeviceEntry, binding: dict[str, str], active: bool
+    ) -> dict[str, str]:
+        if device.platform_status == "planned":
+            return {
+                "status": PLANNED,
+                "detail": "身份门禁未通过；能力仅为厂商公开事实。",
+            }
+        if not active:
+            return {
+                "status": NOT_CONNECTED,
+                "detail": f"本后端未绑定 {device.display_name}。",
+            }
+        return {
+            "status": binding["status"],
+            "detail": binding["detail"],
+        }

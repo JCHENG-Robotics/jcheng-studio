@@ -31,6 +31,13 @@ appears in a DDS graph; the system layer does not need to arbitrate with it.
 The `/v1` client keeps the ROS runtime surface empty: HTTP/WS is not a ROS
 interface.
 
+The device catalog (`GET /api/devices`, `configs/devices/catalog.yaml`) is not
+an admission input and adds no runtime surface. It is a Studio-side projection
+of the `jcheng-devices` registry used to render the picker and the per-device
+workspaces; it never opens a device, changes the active binding or forwards
+intent. The API and status rules are in
+[`DEVICE_WORKSPACES.md`](DEVICE_WORKSPACES.md).
+
 ## 2. Gateway transport and contract
 
 The Studio reaches the robot only through a `jcheng-system` gateway. There is

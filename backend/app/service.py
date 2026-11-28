@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 from .adapters.base import RobotAdapter
 from .application.capability_ops import CapabilityOperations
+from .application.device_ops import DeviceOperations
 from .application.diagnostics_ops import DiagnosticsOperations
 from .application.experiment_ops import ExperimentOperations
 from .application.gateway_ops import GatewayV1Operations
@@ -40,6 +41,7 @@ from .domain.enums import (
     Truth,
 )
 from .domain.mapping import MappingConfig
+from .domain.device_catalog import DeviceCatalogError, load_device_catalog
 from .domain.motion import effective_motion_limits
 from .domain.profile import ProfileParams, plan_move, validate_params as validate_profile_params
 from .domain.takeover import (
@@ -92,6 +94,7 @@ class RobotService(
     GatewayV1Operations,
     TeleopOperations,
     CapabilityOperations,
+    DeviceOperations,
 ):
     def __init__(
         self,
@@ -108,6 +111,18 @@ class RobotService(
         self.adapter = adapter
         self.store = store
         self._clock = clock or time.monotonic
+        # The catalog is validated once at startup. An unknown ARMPI_DEVICE is
+        # a configuration error, not a reason to guess a device.
+        try:
+            self.device_catalog = load_device_catalog(settings.device_catalog_path)
+        except DeviceCatalogError as exc:
+            raise ValueError(f"invalid device catalog: {exc}") from exc
+        if settings.device_id not in self.device_catalog.device_ids():
+            raise ValueError(
+                f"ARMPI_DEVICE={settings.device_id!r} is not registered in the "
+                f"device catalog; known devices: "
+                f"{', '.join(self.device_catalog.device_ids())}"
+            )
         # UI concurrency lock only. The operator's motion lease is issued and
         # enforced by the system layer; the Studio never holds one.
         self.leases = LeaseManager(self._clock)

@@ -4,7 +4,7 @@ test.describe("Experiment Lab (offline, mock backend)", () => {
   test("loads the simulated paired demo and reports honest analysis limits", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/#/devices/hiwonder.armpi-ultra");
     await page.getByRole("link", { name: "实验台" }).click();
     await expect(page.getByRole("heading", { name: "实验台", level: 1 })).toBeVisible();
 

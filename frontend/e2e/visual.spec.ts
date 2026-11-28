@@ -4,7 +4,7 @@ test.describe("Visual Workbench (read-only, mock backend)", () => {
   test("renders the URDF model, camera warnings, and saves a metadata reference", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/#/devices/hiwonder.armpi-ultra");
     await page.getByRole("link", { name: "可视化工作台" }).click();
     await expect(page.getByRole("heading", { name: "可视化工作台", level: 1 })).toBeVisible();
 

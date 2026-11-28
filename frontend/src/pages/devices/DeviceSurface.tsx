@@ -1,0 +1,120 @@
+import type { ComponentType } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useDevice } from "../../devices/DeviceCatalog";
+import { CapabilitiesPage } from "../Capabilities";
+import { Dashboard } from "../Dashboard";
+import { DiagnosticsPage } from "../Diagnostics";
+import { EventTimeline } from "../EventTimeline";
+import { ExperimentLab } from "../ExperimentLab";
+import { JointControl } from "../JointControl";
+import { SettingsPage } from "../Settings";
+import { TaskTakeover } from "../TaskTakeover";
+import { TeleopPanel } from "../Teleop";
+import { TrajectoryInspector } from "../TrajectoryInspector";
+import { VisualWorkbench } from "../VisualWorkbench";
+import { Ar5Overview } from "./Ar5Overview";
+import { Ar5Profile } from "./Ar5Profile";
+import { PiperDiagnostics } from "./PiperDiagnostics";
+import { PiperJoints } from "./PiperJoints";
+import { PiperOverview } from "./PiperOverview";
+import { PiperPlanned } from "./PiperPlanned";
+import { PiperProfile } from "./PiperProfile";
+
+const ARMPI_SURFACES: Record<string, ComponentType> = {
+  overview: Dashboard,
+  capabilities: CapabilitiesPage,
+  joints: JointControl,
+  teleop: TeleopPanel,
+  task: TaskTakeover,
+  diagnostics: DiagnosticsPage,
+  trajectory: TrajectoryInspector,
+  experiments: ExperimentLab,
+  visual: VisualWorkbench,
+  events: EventTimeline,
+  settings: SettingsPage,
+};
+
+export function DeviceSurface() {
+  const { deviceId, surface } = useParams<{
+    deviceId: string;
+    surface?: string;
+  }>();
+  const device = useDevice(deviceId);
+
+  if (!device) {
+    return null;
+  }
+
+  const route = surface ?? "";
+  const item = device.functions.find((entry) => entry.route === route);
+  if (!item) {
+    return (
+      <div className="page">
+        <div className="empty-state">
+          <strong>该功能不属于 {device.display_name}</strong>
+          <p>
+            工作区入口由设备能力决定；路径{" "}
+            <span className="mono">/{route}</span> 没有在这个设备上注册。
+          </p>
+          <Link className="link-button" to={`/devices/${device.id}`}>
+            返回 {device.display_name} 总览
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (device.id === "hiwonder.armpi-ultra") {
+    const Surface = ARMPI_SURFACES[item.id];
+    return Surface ? <Surface /> : <UnavailableSurface device={device.display_name} title={item.title} />;
+  }
+
+  if (device.id === "agilex.piper-x") {
+    switch (item.id) {
+      case "overview":
+        return <PiperOverview device={device} />;
+      case "joints":
+        return <PiperJoints device={device} />;
+      case "profile":
+        return <PiperProfile device={device} />;
+      case "diagnostics":
+        return <PiperDiagnostics device={device} />;
+      case "teach":
+      case "replay":
+      case "execute":
+        return <PiperPlanned device={device} item={item} />;
+      default:
+        return <UnavailableSurface device={device.display_name} title={item.title} />;
+    }
+  }
+
+  if (device.id === "rokae.ar5") {
+    switch (item.id) {
+      case "overview":
+        return <Ar5Overview device={device} />;
+      case "profile":
+        return <Ar5Profile device={device} />;
+      default:
+        return <UnavailableSurface device={device.display_name} title={item.title} />;
+    }
+  }
+
+  return <UnavailableSurface device={device.display_name} title={item.title} />;
+}
+
+function UnavailableSurface({
+  device,
+  title,
+}: {
+  device: string;
+  title: string;
+}) {
+  return (
+    <div className="page">
+      <div className="empty-state">
+        <strong>{title} 尚未实现</strong>
+        <p>{device} 的该功能已在目录中登记，但 Studio 还没有对应页面。</p>
+      </div>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test.describe("Dashboard (mock mode)", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/devices/hiwonder.armpi-ultra");
     await expect(page.getByRole("heading", { name: "总览", level: 1 })).toBeVisible();
   });
 

@@ -8,6 +8,25 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Device-first console (2026-11-28): `configs/devices/catalog.yaml` is a
+  Studio-owned projection of the `jcheng-devices` registry; `GET /api/devices`
+  and `GET /api/devices/{device_id}` resolve per-device binding and
+  per-function availability; the SPA opens on a device picker and renders a
+  workspace per device. Registered devices are `hiwonder.armpi-ultra`
+  (Frozen), `agilex.piper-x` (Experimental admission scaffold; P3a/P3b/P3c
+  surfaces planned) and `rokae.ar5` (Planned, P4 identity gate).
+- `ARMPI_DEVICE` selects the one device the backend binds. An unknown value
+  fails startup with the registered device ids; the picker changes the view,
+  not the runtime binding.
+- PiPER X workspace pages: overview, joints/limits, device profile,
+  read-only `/v1` diagnostics, and phase-labelled teach/replay/execute
+  placeholders. No PiPER X runtime exists in this repository; read surfaces
+  report `not_configured` until `jcheng-system` implements P2/P3.
+- `backend/tests/test_devices.py`: catalog loading, the three registered
+  devices, status resolution, the unbound workspace, the active PiPER X
+  `not_configured` path and malformed-catalog rejection.
+- `docs/DEVICE_WORKSPACES.md`: catalog schema, status rules, binding model,
+  routes, failure semantics and known gaps.
 - Always-visible capability registry: `GET /api/capabilities` and the
   `/capabilities` page list 19 pages/integrations/data sources with a live
   status (`available`, `read_only`, `degraded`, `not_configured`, `blocked`,
@@ -34,6 +53,11 @@ All notable changes to this project are documented here. Format based on
 
 ### Changed
 
+- The SPA root `/` is now the device picker, and the console pages live under
+  `/devices/<device-id>/<surface>`. The old top-level paths (`/capabilities`,
+  `/joints`, `/teleop`, `/task`, `/diagnostics`, `/trajectory`,
+  `/experiments`, `/visual`, `/events`, `/settings`) redirect to the ArmPi
+  workspace, so existing bookmarks and operator runners keep working.
 - **Legacy motion is default-disabled.** `POST /api/motion/execute`,
   `POST /api/chassis/pulse` and `POST /api/motion/stop` answer `410 Gone`
   (`LEGACY_MOTION_DISABLED`) with a migration hint unless the deprecated

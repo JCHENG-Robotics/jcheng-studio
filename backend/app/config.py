@@ -27,6 +27,9 @@ DEFAULT_VISUAL_MODEL = PROJECT_ROOT / "configs" / "visual_model.yaml"
 DEFAULT_DB = Path.home() / ".local" / "state" / "armpi-studio" / "studio.db"
 DEFAULT_SESSION_DB = Path.home() / ".local" / "state" / "armpi-studio" / "sessions.db"
 DEFAULT_SESSION_EXPORTS = Path.home() / ".local" / "state" / "armpi-studio" / "exports"
+# The device catalog is Studio presentation metadata, not a device fact source
+# or a runtime authority. It is validated at startup; see docs/DEVICE_WORKSPACES.md.
+DEFAULT_DEVICE_CATALOG = PROJECT_ROOT / "configs" / "devices" / "catalog.yaml"
 
 
 def _studio_version() -> str:
@@ -101,6 +104,10 @@ class Settings:
     studio_commit: str | None = None
     api_version: str = "1.0.0"
     schema_version: int = 1
+    # Device-first console binding. The backend has one local adapter, so one
+    # device is active at a time; the catalog still lists every device.
+    device_id: str = "hiwonder.armpi-ultra"
+    device_catalog_path: Path = DEFAULT_DEVICE_CATALOG
 
     @classmethod
     def from_env(cls, *, mode: str | None = None, db_path: str | None = None) -> "Settings":
@@ -338,6 +345,10 @@ class Settings:
             session_db_path=session_db_path,
             session_export_dir=session_export_dir,
             studio_commit=studio_commit,
+            device_id=(os.getenv("ARMPI_DEVICE") or "hiwonder.armpi-ultra").strip(),
+            device_catalog_path=Path(
+                os.getenv("ARMPI_DEVICE_CATALOG", str(DEFAULT_DEVICE_CATALOG))
+            ),
         )
 
     def load_mapping(self) -> MappingConfig:

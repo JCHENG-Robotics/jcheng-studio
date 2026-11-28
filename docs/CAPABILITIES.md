@@ -48,10 +48,19 @@ at startup and cannot call a real system.
 
 ```bash
 tools/studio/start_studio.sh --demo
-# http://127.0.0.1:8000/#/capabilities
+# http://127.0.0.1:8000/#/
 ```
 
-## 4. Persistence
+## 4. Device-first views
+
+The same rule applies one level up. The device picker (`/api/devices`) lists
+every registered device even when it is not bound to this backend, and each
+device workspace lists every function its capability profiles enable. A device
+that is not bound reports `not_connected`; a surface whose runtime is not built
+reports `planned`; neither is removed. The catalog and status rules are in
+[`DEVICE_WORKSPACES.md`](DEVICE_WORKSPACES.md).
+
+## 5. Persistence
 
 The backend and the SPA are one FastAPI process. On the operator laptop it is
 kept alive by the `jcheng-ops` `armpi-studio-watchdog.service` (systemd user
