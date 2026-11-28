@@ -1,0 +1,13 @@
+
+> armpi-debug-studio-frontend@1.0.0 build
+> tsc -b && vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 82 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.40 kB │ gzip:   0.30 kB
+dist/assets/index-BEuW1ZE4.css   31.67 kB │ gzip:   6.38 kB
+dist/assets/index-7Z2wEN0q.js   427.69 kB │ gzip: 128.68 kB
+✓ built in 1.21s

@@ -20,7 +20,7 @@ test.describe("Hardware mode (read-only gateway)", () => {
   test.skip(!HARDWARE, "set ARMPI_E2E_HARDWARE=1 and point at a private gateway");
 
   test.beforeEach(async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/devices/hiwonder.armpi-ultra");
     await expect(page.getByRole("heading", { name: "总览", level: 1 })).toBeVisible();
   });
 

@@ -1,0 +1,343 @@
+# Studio device catalog — presentation metadata, not a device fact source.
+#
+# The operator console is device-first: the picker lists the devices this
+# ecosystem knows about, and each workspace shows only the functions that the
+# device capability profiles enable. This file is the Studio-owned projection of
+# those profiles. It does not grant motion authority, define a safety envelope,
+# replace jcheng-system's runtime `robot-profile`, or let the Studio open a
+# device.
+#
+# Source of truth:
+#   - device identity, capability ids and facts:
+#       jcheng-devices/registry/devices/*.yaml
+#       jcheng-devices/registry/capabilities/*.yaml
+#   - runtime authority (servo/CAN mapping, limits, workspace):
+#       jcheng-system per-robot `robot-profile`
+#   - cross-repository contracts:
+#       jcheng-interfaces
+#
+# The snapshot was read from the jcheng-devices working tree on 2026-11-28.
+# Those profile files were not yet committed in that repository at snapshot
+# time; the SHA-256 values below pin exactly what was reviewed and must be
+# recomputed when the device-registry work lands.
+#
+# Status vocabulary used by the API (not the delivery vocabulary):
+#   available       usable now
+#   read_only       visible and readable; execution disabled
+#   degraded        configured but stale/unreachable/partial
+#   not_configured  the optional integration is not set up
+#   not_connected   the backend is bound to another device
+#   planned         the surface exists as a placeholder; runtime not built
+#   blocked         the safety or identity gate refuses the surface
+#   offline         the data source has no samples
+
+schema_version: 1
+catalog_version: "2026-11-28"
+default_device: hiwonder.armpi-ultra
+
+source: >-
+  Read-only snapshot of the jcheng-devices registry on 2026-11-28. See the
+  per-device profile_ref/profile_sha256 and the documentation links below.
+
+capabilities:
+  - id: arm.position_control
+    title: 关节位置控制
+    description: 接受有界关节位置目标；执行权威在 jcheng-system，本目录不定义命令路径。
+  - id: arm.joint_feedback
+    title: 关节位置反馈
+    description: 总线读回的位置才是测量值；厂商命令缓存不作为反馈。
+  - id: end_effector.position_control
+    title: 夹爪位置控制
+    description: 单执行器夹爪的开合位置控制；无力度、电流或力矩限制。
+  - id: base.velocity_intent
+    title: 底盘速度意图
+    description: 有界线速度/角速度意图；固定单元（PiPER X）不使用。
+  - id: sensor.rgb_stream
+    title: RGB 图像流
+    description: 带采集时间戳和光学坐标系的彩色图像流。
+  - id: sensor.depth_stream
+    title: 深度图像流
+    description: 带采集时间戳和光学坐标系的度量深度流。
+  - id: sensor.laserscan
+    title: 二维激光扫描
+    description: 单圈平面扫描；测距与视场需逐台实测。
+
+devices:
+  - id: hiwonder.armpi-ultra
+    display_name: ArmPi Ultra
+    vendor: Hiwonder
+    model: ArmPi Ultra
+    category: arm
+    platform_status: frozen
+    data_status: measured
+    summary: >-
+      5 自由度总线舵机臂 + 夹爪 + 底盘。平台于 2026-11-28 冻结（Frozen，不
+      Archived）：保留只读演示与回滚，不再新增 ArmPi 功能。
+    profile_ref: jcheng-devices/registry/devices/hiwonder.armpi-ultra.yaml
+    profile_sha256: "99d4631a14dc6e53c730aa24a36ea05fb842faeb8e1248cb35cb5128d3f06723"
+    profile_version: "0.1.0"
+    binding:
+      kind: local_armpi
+      note: >-
+        本后端的内置适配器：mock 模式产生 SIMULATION 数据；hardware 模式经
+        本地只读网关读取，运动需显式开关。
+    capabilities:
+      - arm.position_control
+      - arm.joint_feedback
+      - end_effector.position_control
+      - base.velocity_intent
+    facts:
+      - {label: 自由度, value: "5"}
+      - {label: 计算单元, value: "Raspberry Pi 5 (8 GB)，ROS 2 Humble 厂商栈"}
+      - {label: 总线, value: "串行总线舵机，ID 1–6"}
+      - {label: 夹爪, value: "单执行器位置控制"}
+      - {label: 底盘, value: "速度意图（固定单元不使用）"}
+      - {label: 平台状态, value: "Frozen（2026-11-28）"}
+    contexts:
+      - {label: 证据, value: "M4 只读 1799/1799 measured、M5.2 停止 0.266 ms、M6 S13 21/21；见 jcheng-system 证据"}
+      - {label: 未验证, value: "S14 底盘、完整 G8、teleop 硬件"}
+    sources:
+      - "https://github.com/JCHENG-Robotics/jcheng-devices/blob/main/registry/devices/hiwonder.armpi-ultra.yaml"
+      - "https://github.com/JCHENG-Robotics/jcheng-system/blob/main/deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md"
+    functions:
+      - id: overview
+        title: 总览
+        route: ""
+        capability: arm.joint_feedback
+        access: read
+        feature_id: overview
+        description: 连接链路、安全门禁、关节/相机/电池快照与最近事件。
+      - id: capabilities
+        title: 功能总览
+        route: "capabilities"
+        capability: arm.joint_feedback
+        access: read
+        description: 后端能力注册表与每项功能的实时状态。
+      - id: joints
+        title: 关节控制
+        route: "joints"
+        capability: arm.position_control
+        access: read
+        feature_id: joints
+        description: 单关节/姿态预览与执行；受硬件运动能力和安全门禁约束。
+      - id: teleop
+        title: 遥操作
+        route: "teleop"
+        capability: arm.position_control
+        access: read
+        feature_id: teleop
+        description: 只读遥操作状态与系统软件停止。
+      - id: task
+        title: 任务接管
+        route: "task"
+        capability: arm.position_control
+        access: read
+        feature_id: task
+        description: G8 快路径：任务规划、预览与接管执行。
+      - id: diagnostics
+        title: 诊断
+        route: "diagnostics"
+        capability: arm.joint_feedback
+        access: read
+        feature_id: diagnostics
+        description: ROS 图、串口、已知缺陷、/v1 探针与会话回放。
+      - id: trajectory
+        title: 轨迹检查
+        route: "trajectory"
+        capability: arm.joint_feedback
+        access: offline
+        feature_id: trajectory
+        description: 离线轨迹数据导入、指标与图表。
+      - id: experiments
+        title: 实验台
+        route: "experiments"
+        capability: arm.joint_feedback
+        access: offline
+        feature_id: experiments
+        description: 离线实验记录、试验与统计。
+      - id: visual
+        title: 可视化工作台
+        route: "visual"
+        capability: arm.joint_feedback
+        access: read
+        feature_id: visual
+        description: URDF/FK 与相机参考的可视化快照。
+      - id: events
+        title: 事件时间线
+        route: "events"
+        capability: arm.joint_feedback
+        access: read
+        feature_id: events
+        description: 命令/状态事件的只读时间线。
+      - id: settings
+        title: 设置
+        route: "settings"
+        capability: arm.joint_feedback
+        access: read
+        feature_id: settings
+        description: 只读能力、运动范围与版本信息。
+
+  - id: agilex.piper-x
+    display_name: AgileX PiPER X
+    vendor: AgileX
+    model: PiPER X
+    category: arm
+    platform_status: experimental
+    data_status: partial
+    summary: >-
+      6 自由度轻量臂，球形腕，CAN 2.0B 1 Mbps。生态的生产执行臂（P3），
+      leader 只读示教；当前没有本地实机，所有限位与符号均未实测。
+    profile_ref: jcheng-devices/registry/devices/agilex.piper-x.yaml
+    profile_sha256: "1020db28f9a6cdd1af45f32126f06a053e64fee0eb7f66bb7f527aed9a976f72"
+    profile_version: "0.2.0"
+    binding:
+      kind: gateway_v1
+      note: >-
+        只读 /v1 HTTP 客户端。P2 只读后端与 P3 受监督执行尚未在
+        jcheng-system 实现；在此之前工作区只展示设备档案与未接入状态，
+        Studio 不打开 CAN 设备。
+    capabilities:
+      - arm.position_control
+      - arm.joint_feedback
+    accessories:
+      - id: agilex.agx-gripper
+        display_name: AgileX AGX Gripper
+        note: >-
+          选配两指平行夹爪，行程 0–100 mm，经臂端 XT30 口 CAN 驱动。独立
+          档案；行程与力度均未实测，SDK 的 0–3 N 反馈与手册 40/50 N 不一致。
+        profile_ref: jcheng-devices/registry/devices/agilex.agx-gripper.yaml
+        profile_sha256: "b47b8d29e5250eacdc0bf32787e5a11d9890580c6a9a567c2ad915151f2e26f3"
+    facts:
+      - {label: 自由度, value: "6"}
+      - {label: 额定负载, value: "1.5 kg（厂商公布）"}
+      - {label: 本体质量, value: "4.5 kg（厂商公布）"}
+      - {label: 重复定位精度, value: "±0.1 mm（厂商公布）"}
+      - {label: 工作半径, value: "669.59 mm（厂商公布）"}
+      - {label: 总线, value: "CAN 2.0B，1 Mbps，Motorola/MSB"}
+      - {label: 供电, value: "DC 24 V，最大 ≤120 W，典型 ≤40 W"}
+      - {label: 防护, value: "IP22（标准配置）"}
+      - {label: 控制模式, value: "位置（MOVE P/J/L/C）/ 混合（MIT 逐关节）"}
+      - {label: 反馈, value: "关节位置/速度/力矩、TCP 位姿、臂状态、电机状态"}
+      - {label: 抱闸, value: "无；快速软件停止进入阻尼模式，臂可能缓降"}
+      - {label: 验证状态, value: "Unverified：无本地实机，无限位/符号/零位测量"}
+    joints:
+      - {name: joint1, min_deg: -150.0, max_deg: 150.0, max_velocity_deg_s: 180.0, verified: false, note: "取官方 URDF/预设 ±150° 与手册 ±154° 的交集。"}
+      - {name: joint2, min_deg: 0.0, max_deg: 180.0, max_velocity_deg_s: 195.0, verified: false, note: "取 0…180° 与手册 0…195° 的交集。"}
+      - {name: joint3, min_deg: -170.0, max_deg: 0.0, max_velocity_deg_s: 180.0, verified: false, note: "取 -170…0° 与手册 -175…0° 的交集。"}
+      - {name: joint4, min_deg: -89.0, max_deg: 89.0, max_velocity_deg_s: 225.0, verified: false, note: "±89°；符号随固件 S-V1.8-8/9 变化，未实测。"}
+      - {name: joint5, min_deg: -89.0, max_deg: 89.0, max_velocity_deg_s: 225.0, verified: false, note: "±89°；符号随固件 S-V1.8-8/9 变化，未实测。"}
+      - {name: joint6, min_deg: -165.0, max_deg: 165.0, max_velocity_deg_s: 225.0, verified: false, note: "取 ±170° 与手册 ±165° 的交集；v2 profile 暂用 ±2.880 rad。"}
+    contexts:
+      - {label: 来源冲突, value: "手册/产品页与官方 URDF/pyAgxArm 预设的关节范围不一致；本表记录交集。"}
+      - {label: 固件, value: "J4/J5 符号在 S-V1.8-8 与 S-V1.8-9 之间变化；控制前必须读取交付单元固件与配置限位。"}
+      - {label: 许可, value: "URDF/ROS 2 仓库 MIT；pyAgxArm LGPL-3.0；piper_sdk MIT。未复制厂商代码。"}
+      - {label: 运行时权威, value: "jcheng-system 的 per-robot robot-profile v2；本目录不是安全包络。"}
+    sources:
+      - "https://kb.agilex.ai/s/agx-robot-arm-products-cn-en/p/pWVjLJsYc0"
+      - "https://www.agilex.ai/products/piper-x-6-dof-robotic-arm-spherical-wrist"
+      - "https://github.com/agilexrobotics/agx_arm_urdf/tree/680fa925cd00db7e2628563d2edc5540963045de"
+      - "https://github.com/agilexrobotics/agx_arm_ros/tree/747d0722074d4cebc095d8d44f3ef68d2023ba6f"
+      - "https://github.com/agilexrobotics/pyAgxArm/tree/d90e234ba8e408cfa964b38aa9120b3131fc9f85"
+    functions:
+      - id: overview
+        title: 总览
+        route: ""
+        capability: arm.joint_feedback
+        access: read
+        implementation: available
+        description: 接入状态、能力矩阵、关键事实与 P2/P3 前置条件。
+      - id: joints
+        title: 关节与限位
+        route: "joints"
+        capability: arm.joint_feedback
+        access: read
+        implementation: available
+        description: 6 关节登记限位、速度与未验证项；只读反馈需 P2 网关。
+      - id: profile
+        title: 设备档案
+        route: "profile"
+        capability: arm.position_control
+        access: static
+        implementation: available
+        description: 完整档案、关节表、来源、固件差异与配件。
+      - id: teach
+        title: 示教捕获
+        route: "teach"
+        capability: arm.position_control
+        access: intent
+        implementation: planned
+        phase: P3a
+        description: leader 只读捕获关节轨迹；leader 不进控制回路。
+      - id: replay
+        title: 离线回放
+        route: "replay"
+        capability: arm.joint_feedback
+        access: offline
+        implementation: planned
+        phase: P3b
+        description: 复用 SafetySupervisor 判定；回放不直接执行运动。
+      - id: execute
+        title: 受监督执行
+        route: "execute"
+        capability: arm.position_control
+        access: intent
+        implementation: planned
+        phase: P3c
+        description: 轨迹经系统的唯一运动入口下发；逐帧总线确认，停止中止在飞帧。
+      - id: diagnostics
+        title: 诊断
+        route: "diagnostics"
+        capability: arm.joint_feedback
+        access: read
+        implementation: available
+        description: 传输、网关探测、固件与标定前置条件。
+        requires_gateway: true
+
+  - id: rokae.ar5
+    display_name: Rokae AR5
+    vendor: Rokae
+    model: AR5
+    category: arm
+    platform_status: planned
+    data_status: partial
+    summary: >-
+      7 自由度力控人形臂，EtherCAT。生态第二阶段双臂；身份门禁（P4）未通过，
+      本地无 SDK、URDF、控制器或实测数据，不写后端代码。
+    profile_ref: jcheng-devices/registry/devices/rokae.ar5.yaml
+    profile_sha256: "3667d1800f72c80784acd2a08ce580812fd7754be32d4461c3b08b087783ba14"
+    profile_version: "0.3.0"
+    binding:
+      kind: none
+      note: 无本地接入；P4 六项身份门禁全部未确认前保持 planned。
+    capabilities:
+      - arm.position_control
+      - arm.joint_feedback
+    facts:
+      - {label: 自由度, value: "7（厂商公布）"}
+      - {label: 额定负载, value: "5 kg（厂商公布）"}
+      - {label: 工作半径, value: "683 mm（厂商公布）"}
+      - {label: 总线, value: "EtherCAT（厂商公布；主站/实时性未确认）"}
+      - {label: 力控, value: "关节力矩传感器标配（厂商公布）"}
+      - {label: 验证状态, value: "Unverified：无本地资产"}
+    contexts:
+      - {label: 身份门禁, value: "厂商/型号、控制器拓扑、SDK 与许可、EtherCAT 实时性、URDF/符号/限位、夹爪，六项待确认。"}
+      - {label: 平台角色, value: "第二阶段双臂；单臂只读与 plan-only 在 P5。"}
+    sources:
+      - "https://www.rokae.com/en/product/show/595/"
+    functions:
+      - id: overview
+        title: 总览
+        route: ""
+        capability: arm.joint_feedback
+        access: read
+        implementation: planned
+        phase: P4
+        description: 身份门禁清单与平台计划；不接后端。
+      - id: profile
+        title: 设备档案
+        route: "profile"
+        capability: arm.position_control
+        access: static
+        implementation: planned
+        phase: P4
+        description: 厂商公开事实与未确认项；不是本地能力声明。

@@ -2,20 +2,45 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-11-26。版本 0.8.0。
+> 状态：**实验性**，2026-11-28。版本 0.8.0。
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
 > `/v1` REST 客户端（health、contract、state、safety）与只读 `/v1/ws/state` 订阅；
 > 已用 mock 网关和真实的 `jcheng-system` 只读网关验证。M2a 操作会话存储、M2b
 > 关节/夹爪意图转发与 M3 离线会话回放已实现；lease 由操作员从系统层取得，
 > Studio 不申请、不持有。M5 新增遥操作面板：轮询只读 teleop 状态 API，并提供
 > 一个需显式开启的系统停止代理（`POST /v1/motion/stop`），不持有 lease、不执行运动。
-> 机器人侧网关仍不在本仓库，本仓库尚未执行任何实机会话。
+> 2026-11-28 新增设备优先控制台：设备选择页、`/api/devices` 设备目录，以及
+> ArmPi Ultra、PiPER X 与 AR5 的设备工作区。机器人侧网关仍不在本仓库，
+> 本仓库尚未执行任何实机会话。
 > 英文为正式版本，见 [README.md](README.md)；本文为中文对照。
 
 `jcheng-studio` 是 JCHENG 生态的 L4 操作台，也是 ArmPi Debug Studio 在生态中的
-归属仓库。它是面向人的界面：连接与诊断、关节与夹爪调试、轨迹检查和 ArmPi Ultra
-上的实验记录。它只通过 HTTP/WS 访问 `jcheng-system` 网关：不加入任何 DDS 域、
-不打开设备、不执行运动。它提出的每个动作都由系统层校验并执行（或拒绝）。
+归属仓库。它是面向人的界面：连接与诊断、关节与夹爪调试、轨迹检查和实验记录。
+它只通过 HTTP/WS 访问 `jcheng-system` 网关：不加入任何 DDS 域、不打开设备、
+不执行运动。它提出的每个动作都由系统层校验并执行（或拒绝）。
+
+## 设备优先控制台（2026-11-28）
+
+控制台从 `/` 的设备选择页进入。每台已登记设备有独立工作区，工作区只显示该设备
+能力档案启用的功能。目录位于
+[`configs/devices/catalog.yaml`](configs/devices/catalog.yaml)，由
+`GET /api/devices` 只读提供；它是 Studio 的展示投影，不是设备事实源、不是契约，
+也不是运行时权威。
+
+| 设备 | 状态 | 绑定 | 工作区 |
+|---|---|---|---|
+| `hiwonder.armpi-ultra` | Frozen（2026-11-28） | 本地 ArmPi 适配器 | 原有 11 个页面，只读/门禁行为不变 |
+| `agilex.piper-x` | Experimental，未验证 | `/v1`（P2 未实现） | 总览、关节与限位、设备档案、诊断、示教（P3a）、回放（P3b）、执行（P3c） |
+| `rokae.ar5` | Planned，P4 身份门禁 | 无 | 仅总览与设备档案 |
+
+一个后端通过 `ARMPI_DEVICE` 绑定一台设备，切换后需重启；选择页只切换查看，不切换
+运行时绑定。未绑定的设备仍可查看档案，所有实时入口显示 `not_connected` 并写明
+当前绑定设备。旧的一级路径会重定向到 ArmPi 工作区。
+
+完整目录结构、状态规则、绑定模型与已知缺口见
+[`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md)。PiPER X 尚无运行面：
+读取入口显示 `not_configured`，示教/回放/执行在 `jcheng-system` 实现 P2/P3 前
+保持 `planned`。
 
 ## 范围与边界
 
@@ -48,7 +73,7 @@
 | M2a 操作会话存储与授权门禁 | `backend/app/sessions/`；诊断页 | 完成；SQLite 在仓库外，封存/导出已测试 |
 | M2b 关节/夹爪意图转发 | `backend/app/adapters/gateway_v1_intent.py`；诊断页 | 完成；操作员提供 lease，mock 校验/执行已验证 |
 | M3 离线会话回放与 commanded/measured 分析 | `backend/app/analysis/session_replay.py`；诊断页 | 完成；带 provenance 的回放与哈希导出 |
-| React/TypeScript 控制台（十一个页面，含功能总览） | `frontend/` | 已迁移；生产构建通过 |
+| React/TypeScript 控制台（十一个页面、设备选择页与设备工作区） | `frontend/` | 已迁移；生产构建通过 |
 | 能力总览（所有功能始终可见的状态清单） | `backend/app/application/capability_ops.py`；`/capabilities` 页面 | 完成；实机只读与演示模式探针已记录 |
 | 离线演示模式 | `tools/studio/start_studio.sh --demo`；`ARMPI_DEMO=1` | 完成；Mock 数据标记 `SIMULATION`，不下发运动 |
 | 关节映射、位姿/任务契约与视觉模型 | `configs/` | 已迁移 |
@@ -74,7 +99,8 @@ jcheng-studio/
 │   ├── app/                     # FastAPI 应用、适配器、安全核心、领域与持久化
 │   └── tests/                   # 191 passed；REST/WS、会话、意图与回放路径
 ├── packages/jcheng_core/        # 共享的纯 Python 统计与点云原语
-├── configs/                     # 关节映射、接管契约、视觉模型、标定
+├── configs/                     # 关节映射、接管契约、视觉模型、标定、设备目录
+├── configs/devices/catalog.yaml # 已登记设备、功能与来源哈希
 ├── frontend/
 │   ├── src/                     # React 控制台页面与类型化 API 客户端
 │   └── e2e/                     # Playwright 规格；CI 只跑 mock 套件
@@ -83,6 +109,7 @@ jcheng-studio/
 │   └── ...                      # TF 快照辅助与 S 曲线参考实现
 ├── docs/
 │   ├── ARCHITECTURE.md          # 控制台、后端、会话与网关平面
+│   ├── DEVICE_WORKSPACES.md     # 设备目录、选择页、绑定与状态规则
 │   ├── INTEGRATION.md           # 网关契约、准入与故障语义
 │   ├── SESSIONS.md              # 操作会话、授权与记录
 │   ├── MIGRATION.md             # 来源、排除项与边界适配

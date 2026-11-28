@@ -1196,3 +1196,116 @@ export interface SystemStopResult {
   error?: { code: string; message: string };
   storage_error?: Record<string, unknown> | null;
 }
+
+/** Device-first console (device category) ---------------------------------- */
+
+export type DeviceStatus =
+  | "available"
+  | "read_only"
+  | "simulated"
+  | "degraded"
+  | "not_configured"
+  | "not_connected"
+  | "planned"
+  | "blocked"
+  | "offline";
+
+export interface DeviceCapabilityDefinition {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface DeviceBinding {
+  kind: string;
+  status: DeviceStatus;
+  detail: string;
+  note: string;
+}
+
+export interface DeviceFunction {
+  id: string;
+  title: string;
+  route: string;
+  capability: string;
+  capability_title: string;
+  access: "read" | "intent" | "offline" | "static";
+  implementation: "available" | "planned";
+  description: string;
+  feature_id: string | null;
+  phase: string | null;
+  requires_gateway: boolean;
+  status: DeviceStatus;
+  detail: string;
+}
+
+export interface DeviceCapabilityDetail {
+  id: string;
+  title: string;
+  description: string;
+  status: DeviceStatus;
+}
+
+export interface DeviceFact {
+  label: string;
+  value: string;
+}
+
+export interface DeviceAccessory {
+  id: string;
+  display_name: string;
+  note: string;
+  profile_ref: string;
+  profile_sha256: string | null;
+}
+
+export interface DeviceJointLimit {
+  name: string;
+  min_deg: number;
+  max_deg: number;
+  max_velocity_deg_s: number | null;
+  verified: boolean;
+  note: string;
+}
+
+export interface DeviceEntry {
+  id: string;
+  display_name: string;
+  vendor: string;
+  model: string;
+  category: string;
+  platform_status: "frozen" | "experimental" | "planned";
+  data_status: "measured" | "partial" | "unknown";
+  summary: string;
+  profile_ref: string;
+  profile_sha256: string | null;
+  profile_version: string | null;
+  active: boolean;
+  binding: DeviceBinding;
+  capabilities: string[];
+  capability_status: { status: DeviceStatus; detail: string };
+  capability_details: DeviceCapabilityDetail[];
+  facts: DeviceFact[];
+  contexts: DeviceFact[];
+  sources: string[];
+  joints: DeviceJointLimit[];
+  accessories: DeviceAccessory[];
+  functions: DeviceFunction[];
+  function_summary: Partial<Record<DeviceStatus, number>>;
+}
+
+export interface DeviceCatalogPayload {
+  schema_version: number;
+  generated_at: string;
+  active_device_id: string;
+  catalog_version: string;
+  catalog_hash: string;
+  source: string;
+  capabilities: Record<string, DeviceCapabilityDefinition>;
+  devices: DeviceEntry[];
+  summary: Partial<Record<DeviceStatus, number>>;
+}
+
+export interface DeviceDetailPayload extends DeviceCatalogPayload {
+  device: DeviceEntry;
+}

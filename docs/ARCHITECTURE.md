@@ -1,11 +1,14 @@
 # Architecture — jcheng-studio
 
-> Status: **Experimental** as of 2026-11-26. Version 0.7.0.
+> Status: **Experimental** as of 2026-11-28. Version 0.8.0.
 > v0.7.0 ports the frozen console backend and UI, adds the read-only `/v1`
 > REST and `/v1/ws/state` clients, the M2a session store, the M2b joint/gripper
-> intent path and the M3 offline replay. The ported legacy HTTP adapter is
-> documented in [`MIGRATION.md`](MIGRATION.md) and is not the ecosystem
-> contract.
+> intent path and the M3 offline replay. v0.8.0 adds the M5 teleop panel; the
+> 2026-11-28 device-first console (device catalog, picker and per-device
+> workspaces) is in the Unreleased section. See
+> [`DEVICE_WORKSPACES.md`](DEVICE_WORKSPACES.md). The ported legacy HTTP
+> adapter is documented in [`MIGRATION.md`](MIGRATION.md) and is not the
+> ecosystem contract.
 
 ## 1. Position in the ecosystem
 
@@ -86,9 +89,33 @@ positions stay separate, a joint delta is computed only for a COMPLETED step
 with a recorded joint order, and the export is hashed with versions, contract
 and calibration provenance.
 
-## 2. Planes
+### 1.3 Device-first console (2026-11-28)
 
-| Plane | Runs on | Responsibility | Prohibited |
+The console opens on a device picker instead of a single hard-coded robot:
+
+- `configs/devices/catalog.yaml` is the Studio-owned projection of the
+  `jcheng-devices` registry. It lists the registered devices, the functions
+  each device capability enables, and the reviewed profile SHA-256 pins. It is
+  not a device fact source, a contract or a runtime authority.
+- `GET /api/devices` and `GET /api/devices/{device_id}` resolve that catalog
+  with per-device binding state and per-function availability. They are
+  read-only and never touch an adapter, gateway or device.
+- The SPA routes `/` (picker), `/devices/:deviceId` (workspace) and
+  `/devices/:deviceId/:surface` (one function); the old top-level paths
+  redirect to the ArmPi workspace.
+- One backend binds one device through `ARMPI_DEVICE` and a restart. The
+  picker changes the view, not the runtime binding. A non-bound device stays
+  inspectable and every live surface reports `not_connected` with the active
+  device named.
+- `hiwonder.armpi-ultra` keeps the existing console and is `Frozen`;
+  `agilex.piper-x` is an admission scaffold (`teach`/`replay`/`execute` are
+  `planned` P3a/P3b/P3c; read surfaces are `not_configured` until the P2
+  gateway exists); `rokae.ar5` is `planned` behind the P4 identity gate.
+
+The full catalog schema, status rules, binding model and known gaps are in
+[`DEVICE_WORKSPACES.md`](DEVICE_WORKSPACES.md).
+
+## 2. Planes| Plane | Runs on | Responsibility | Prohibited |
 |---|---|---|---|
 | Presentation | Operator browser | Render state, safety, diagnostics, timelines and session controls | Holding a gateway token, calling the gateway directly, hiding staleness |
 | Backend | Operator laptop, bound to `127.0.0.1` | Serve the UI, proxy the gateway, enforce session states, write session records | Listening on a public interface, proxying arbitrary URLs, storing tokens in git |

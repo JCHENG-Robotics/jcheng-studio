@@ -1,36 +1,70 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { DeviceCatalogProvider } from "./devices/DeviceCatalog";
 import { useRobotStream } from "./hooks/useRobotStream";
-import { CapabilitiesPage } from "./pages/Capabilities";
-import { Dashboard } from "./pages/Dashboard";
-import { DiagnosticsPage } from "./pages/Diagnostics";
-import { EventTimeline } from "./pages/EventTimeline";
-import { ExperimentLab } from "./pages/ExperimentLab";
-import { JointControl } from "./pages/JointControl";
-import { SettingsPage } from "./pages/Settings";
-import { TaskTakeover } from "./pages/TaskTakeover";
-import { TeleopPanel } from "./pages/Teleop";
-import { TrajectoryInspector } from "./pages/TrajectoryInspector";
-import { VisualWorkbench } from "./pages/VisualWorkbench";
+import { DevicePicker } from "./pages/devices/DevicePicker";
+import { DeviceSurface } from "./pages/devices/DeviceSurface";
+import { DeviceWorkspace } from "./pages/devices/DeviceWorkspace";
+
+const ARMPI = "hiwonder.armpi-ultra";
 
 export default function App() {
   useRobotStream();
   return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<Dashboard />} />
-        <Route path="capabilities" element={<CapabilitiesPage />} />
-        <Route path="joints" element={<JointControl />} />
-        <Route path="teleop" element={<TeleopPanel />} />
-        <Route path="task" element={<TaskTakeover />} />
-        <Route path="diagnostics" element={<DiagnosticsPage />} />
-        <Route path="trajectory" element={<TrajectoryInspector />} />
-        <Route path="experiments" element={<ExperimentLab />} />
-        <Route path="visual" element={<VisualWorkbench />} />
-        <Route path="events" element={<EventTimeline />} />
-        <Route path="settings" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    <DeviceCatalogProvider>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<DevicePicker />} />
+          <Route path="devices/:deviceId" element={<DeviceWorkspace />}>
+            <Route index element={<DeviceSurface />} />
+            <Route path=":surface" element={<DeviceSurface />} />
+          </Route>
+
+          {/* Legacy console links keep working; the device-first route is canonical. */}
+          <Route
+            path="capabilities"
+            element={<Navigate to={`/devices/${ARMPI}/capabilities`} replace />}
+          />
+          <Route
+            path="joints"
+            element={<Navigate to={`/devices/${ARMPI}/joints`} replace />}
+          />
+          <Route
+            path="teleop"
+            element={<Navigate to={`/devices/${ARMPI}/teleop`} replace />}
+          />
+          <Route
+            path="task"
+            element={<Navigate to={`/devices/${ARMPI}/task`} replace />}
+          />
+          <Route
+            path="diagnostics"
+            element={<Navigate to={`/devices/${ARMPI}/diagnostics`} replace />}
+          />
+          <Route
+            path="trajectory"
+            element={<Navigate to={`/devices/${ARMPI}/trajectory`} replace />}
+          />
+          <Route
+            path="experiments"
+            element={<Navigate to={`/devices/${ARMPI}/experiments`} replace />}
+          />
+          <Route
+            path="visual"
+            element={<Navigate to={`/devices/${ARMPI}/visual`} replace />}
+          />
+          <Route
+            path="events"
+            element={<Navigate to={`/devices/${ARMPI}/events`} replace />}
+          />
+          <Route
+            path="settings"
+            element={<Navigate to={`/devices/${ARMPI}/settings`} replace />}
+          />
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </DeviceCatalogProvider>
   );
 }

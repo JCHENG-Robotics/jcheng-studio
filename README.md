@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-11-26. Version 0.8.0.
+> Status: **Experimental** as of 2026-11-28. Version 0.8.0.
 > The frozen ArmPi Debug Studio console has been ported from the
 > `jcheng-manipulation` baseline. The read-only `/v1` REST client
 > (health, contract, state, safety) and `/v1/ws/state` subscription are
@@ -12,17 +12,44 @@
 > lease and the Studio never holds one. M5 adds the teleop panel: it polls the
 > read-only teleop status API and offers one opt-in system stop proxy
 > (`POST /v1/motion/stop`) with no lease and no motion execution. The
-> robot-side gateway remains outside this repository, and no
+> 2026-11-28 device-first console adds a device picker, a device catalog
+> (`/api/devices`) and per-device workspaces for ArmPi Ultra, PiPER X and AR5.
+> The robot-side gateway remains outside this repository, and no
 > hardware session was run here.
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the
 ecosystem home of the ArmPi Debug Studio. It is the human-facing surface for
 connection and diagnostics, joint and gripper debugging, trajectory inspection
-and experiment records on the ArmPi Ultra. It reaches the robot only through a
+and experiment records. It reaches the robot only through a
 `jcheng-system` gateway over HTTP/WS: it joins no DDS domain, opens no device
 and never executes motion. Every action it proposes is validated and executed
 — or rejected — by the system layer.
+
+## Device-first console (2026-11-28)
+
+The console opens on `/` with a device picker. Each registered device has its
+own workspace, and the workspace shows exactly the functions that the device
+capability profiles enable. The catalog is
+[`configs/devices/catalog.yaml`](configs/devices/catalog.yaml), served
+read-only by `GET /api/devices`; it is a Studio presentation projection, not a
+device fact source, a contract or a runtime authority.
+
+| Device | State | Binding | Workspace |
+|---|---|---|---|
+| `hiwonder.armpi-ultra` | Frozen (2026-11-28) | local ArmPi adapter | the existing 11 surfaces, read-only/gated as before |
+| `agilex.piper-x` | Experimental, unverified | `/v1` (P2 not built) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c) |
+| `rokae.ar5` | Planned, P4 identity gate | none | overview and profile only |
+
+One backend binds one device through `ARMPI_DEVICE` and a restart; the picker
+changes the view, not the runtime binding. A non-bound device stays
+inspectable and every live surface reports `not_connected` with the active
+device named. Old top-level paths redirect to the ArmPi workspace.
+
+See [`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md) for the catalog
+schema, status rules, binding model and known gaps. PiPER X has no runtime yet:
+its read surfaces report `not_configured`, and teach/replay/execute stay
+`planned` until `jcheng-system` implements P2/P3.
 
 ## Scope and boundary
 
@@ -58,7 +85,7 @@ repository's boundary. The complete source and exclusion record is in
 | M2a operator-session store and authorization gate | `backend/app/sessions/`; Diagnostics page | Complete; SQLite outside git, seal/export tested |
 | M2b joint/gripper intent forwarding | `backend/app/adapters/gateway_v1_intent.py`; Diagnostics page | Complete; operator-supplied lease, mock validate/execute verified |
 | M3 offline session replay and commanded/measured analysis | `backend/app/analysis/session_replay.py`; Diagnostics page | Complete; provenance-labelled replay and hashed export |
-| React/TypeScript console with eleven pages, including the capability registry | `frontend/` | Ported; production build passes |
+| React/TypeScript console with eleven pages, the device picker and per-device workspaces | `frontend/` | Ported; production build passes |
 | Capability registry (always-visible status for every surface) | `backend/app/application/capability_ops.py`; `/capabilities` page | Complete; hardware read-only and demo probes recorded |
 | Offline demo mode | `tools/studio/start_studio.sh --demo`; `ARMPI_DEMO=1` | Complete; mock data labelled `SIMULATION`, no motion |
 | Joint mapping, pose/task contract and visual model | `configs/` | Ported |
@@ -86,7 +113,9 @@ jcheng-studio/
 │   ├── app/                     # FastAPI app, adapters, safety core, domain, persistence
 │   └── tests/                   # 191 passed; REST/WS, session, intent and replay paths
 ├── packages/jcheng_core/        # shared pure-Python stats and point-cloud primitives
-├── configs/                     # joint mapping, takeover contract, visual model, calibration
+├── configs/                     # joint mapping, takeover contract, visual model, calibration,
+│                                # device catalog (Studio presentation projection)
+├── configs/devices/catalog.yaml # registered devices, functions and provenance pins
 ├── frontend/
 │   ├── src/                     # React console pages and typed API client
 │   └── e2e/                     # Playwright specs; mock suite only in CI
@@ -95,6 +124,7 @@ jcheng-studio/
 │   └── ...                      # TF snapshot helper and S-curve reference
 ├── docs/
 │   ├── ARCHITECTURE.md          # console, backend, session and gateway planes
+│   ├── DEVICE_WORKSPACES.md     # device catalog, picker, binding and status rules
 │   ├── INTEGRATION.md           # gateway contract, admission and failure semantics
 │   ├── SESSIONS.md              # operator sessions, authorization and records
 │   ├── MIGRATION.md             # source, exclusions and boundary adaptations

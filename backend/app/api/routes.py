@@ -248,6 +248,23 @@ def capabilities(request: Request) -> dict[str, Any]:
     return _service(request).capabilities()
 
 
+@router.get("/devices")
+def devices(request: Request) -> dict[str, Any]:
+    """Device-first catalog with per-device, per-function availability.
+
+    Read-only projection of configs/devices/catalog.yaml. It never opens a
+    device and never changes the active binding; the binding is the backend's
+    ARMPI_DEVICE setting and a restart is required to change it.
+    """
+    return _service(request).devices()
+
+
+@router.get("/devices/{device_id}")
+def device(request: Request, device_id: str) -> dict[str, Any]:
+    """One catalog entry plus the full catalog for the picker."""
+    return _service(request).device(device_id)
+
+
 @router.get("/gateway/v1/status")
 def gateway_v1_status(request: Request) -> dict[str, Any]:
     """Read-only health/contract/state/safety probe; no lease, no motion."""

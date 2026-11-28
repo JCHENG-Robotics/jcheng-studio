@@ -1,12 +1,14 @@
 # jcheng-studio roadmap
 
-> Status: **v0.8.0** as of 2026-11-26. The frozen console is ported; the
+> Status: **v0.8.0** as of 2026-11-28. The frozen console is ported; the
 > read-only `/v1` REST/WS clients, the M2a session store, the M2b intent path,
 > the M3 offline replay and the M5 teleop panel (status + opt-in system stop)
 > are verified against local/mock endpoints. The 2026-11-27 authority-hardening
 > pass default-disabled the legacy motion dispatch path and reduced the local
 > lease to a UI concurrency lock; the Studio now has one intent path and one
-> stop path. Hardware acceptance is not implemented.
+> stop path. The 2026-11-28 device-first console adds a device picker, a
+> device catalog and per-device workspaces (ArmPi Frozen, PiPER X admission
+> scaffold, AR5 planned). Hardware acceptance is not implemented.
 
 ## Current state
 
@@ -24,6 +26,7 @@
 | M3 offline session replay and commanded/measured analysis | Complete (2026-11-26) | [`backend/app/analysis/session_replay.py`](backend/app/analysis/session_replay.py); `evidence/20261126_replay/` |
 | M5 teleop panel: read-only status + opt-in system stop | Complete (mock/loopback, 2026-11-26) | [`docs/TELEOP_PANEL.md`](docs/TELEOP_PANEL.md); `backend/tests/test_teleop_panel.py`; `frontend/src/pages/Teleop.tsx` |
 | Authority hardening: legacy motion default-disabled; System-only intent and stop; local lease reduced to a UI lock | Complete (2026-11-27) | `backend/tests/test_legacy_motion_disabled.py`; [`backend/app/legacy_motion.py`](backend/app/legacy_motion.py); [`docs/INTEGRATION.md`](docs/INTEGRATION.md#legacy-motion-deprecation) |
+| Device-first console: device catalog, picker, per-device workspaces, PiPER X/AR5 admission scaffolds | Complete (admission/scaffold, 2026-11-28) | [`configs/devices/catalog.yaml`](configs/devices/catalog.yaml); `backend/tests/test_devices.py`; [`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md) |
 | Playwright browser E2E in CI | Planned | Ported specs; not run here |
 | Hardware acceptance | Not started | — |
 
@@ -47,7 +50,13 @@
    session against the real system gateway: the operator supplies the lease,
    the system layer applies limits/deadman/stop latch, and the Studio records
    L5 evidence alongside the system layer's own. Never from CI or unattended.
-2. **Gateway disposition — decided 2026-11-26, hardened 2026-11-27.** The
+2. **PiPER X P2 read-only binding.** When `jcheng-system` lands the P2
+   read-only backend, point `ARMPI_GATEWAY_V1_URL` at it, set
+   `ARMPI_DEVICE=agilex.piper-x`, and replace the PiPER X read surfaces'
+   `not_configured` status with live measured joint feedback. P3a/P3b/P3c stay
+   `planned` until their own evidence exists. This repository gains no device
+   access; only the HTTP/WS client is extended.
+3. **Gateway disposition — decided 2026-11-26, hardened 2026-11-27.** The
    frozen DDS `ros2_gateway` is not ported into this repository;
    `jcheng-system`'s `/v1` gateway is the target. The legacy HTTP adapter and
    the legacy G7/G8 runners remain a transitional operator path only, are

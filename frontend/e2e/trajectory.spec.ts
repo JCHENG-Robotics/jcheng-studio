@@ -4,7 +4,7 @@ test.describe("Trajectory Inspector (offline, mock backend)", () => {
   test("loads the simulated demo, shows metrics, and replays without backend writes", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/#/devices/hiwonder.armpi-ultra");
     await page.getByRole("link", { name: "轨迹检查" }).click();
     await expect(page.getByRole("heading", { name: "轨迹检查", level: 1 })).toBeVisible();
 

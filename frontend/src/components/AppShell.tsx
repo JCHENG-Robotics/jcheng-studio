@@ -1,26 +1,15 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, Outlet, useMatch } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { StopResult } from "../api/types";
+import { useDeviceCatalog } from "../devices/DeviceCatalog";
+import { DeviceStatusChip } from "../devices/ui";
 import { formatAge, formatClock, highestFaultLevel, maxFeedbackAge } from "../format";
 import { connectionLabel, modeLabel, severityLabel, stopStateLabel } from "../labels";
 import { usePreferences, useRobotStore } from "../store/robotStore";
 import { getSessionId } from "../session";
 import { Button, SourceBadge, StatusChip } from "./ui";
-
-const NAV_ITEMS = [
-  { to: "/", label: "总览", end: true },
-  { to: "/capabilities", label: "功能总览" },
-  { to: "/joints", label: "关节控制" },
-  { to: "/teleop", label: "遥操作" },
-  { to: "/task", label: "任务接管" },
-  { to: "/diagnostics", label: "诊断" },
-  { to: "/trajectory", label: "轨迹检查" },
-  { to: "/experiments", label: "实验台" },
-  { to: "/visual", label: "可视化工作台" },
-  { to: "/events", label: "事件时间线" },
-  { to: "/settings", label: "设置" },
-];
+import { DeviceSidebar } from "../pages/devices/DeviceSidebar";
 
 function connectionTone(state: string | undefined): "ok" | "warning" | "fault" | "neutral" {
   if (!state) return "neutral";
@@ -39,10 +28,25 @@ export function AppShell() {
   const error = useRobotStore((store) => store.error);
   const setLease = useRobotStore((store) => store.setLease);
   const preferences = usePreferences();
+  const { catalog } = useDeviceCatalog();
   const [stopResult, setStopResult] = useState<StopResult | null>(null);
   const [stopBusy, setStopBusy] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
   const sessionId = getSessionId();
+
+  const surfaceMatch = useMatch("/devices/:deviceId/*");
+  const exactMatch = useMatch("/devices/:deviceId");
+  const currentDeviceId = surfaceMatch?.params.deviceId ?? exactMatch?.params.deviceId;
+  const currentDevice = currentDeviceId
+    ? catalog?.devices.find((device) => device.id === currentDeviceId) ?? null
+    : null;
+  const activeDevice =
+    catalog?.devices.find((device) => device.id === catalog.active_device_id) ??
+    null;
+  // The local live-state pipeline is still the ArmPi adapter. When the
+  // backend is bound to another device, do not present ArmPi mock state as if
+  // it belonged to that device.
+  const armPiActive = catalog?.active_device_id === "hiwonder.armpi-ultra";
 
   useEffect(() => {
     if (!lease) {
@@ -85,75 +89,153 @@ export function AppShell() {
   return (
     <div className={`app-shell density-${preferences.density}`}>
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark">ARM</span>
+        <Link to="/" className="brand">
+          <span className="brand-mark">JCS</span>
           <div>
-            <strong>ArmPi 调试工作台</strong>
-            <span className="brand-sub">安全调试控制台 · G8 快路径</span>
+            <strong>JCHENG Studio</strong>
+            <span className="brand-sub">设备优先控制台 · 只转发意图</span>
           </div>
-        </div>
+        </Link>
+
+        <Link to="/" className="device-switcher" title="返回设备选择">
+          <span className="topbar-label">当前设备</span>
+          <span className="device-switcher-value">
+            <strong>{currentDevice?.display_name ?? "设备选择"}</strong>
+            {currentDevice && (
+              <DeviceStatusChip
+                status={currentDevice.binding.status}
+                detail={currentDevice.binding.detail}
+              />
+            )}
+          </span>
+          <span className="device-switcher-hint">切换</span>
+        </Link>
 
         <div className="topbar-status">
-          <div className="topbar-field">
-            <span className="topbar-label">机器人</span>
-            <strong>{robot?.robot_id ?? "—"}</strong>
-          </div>
-          <div className="topbar-field">
-            <span className="topbar-label">来源</span>
-            <SourceBadge source={sourceLabel} />
-          </div>
-          <div className="topbar-field">
-            <span className="topbar-label">连接</span>
-            <StatusChip
-              tone={connectionTone(robot?.connection_state)}
-              label={robot?.connection_state ? connectionLabel(robot.connection_state) : "未连接"}
-              detail={robot?.connection_state}
-            />
-          </div>
-          <div className="topbar-field">
-            <span className="topbar-label">控制权</span>
-            <strong className="mono">
-              {lease ? lease.session_id.slice(0, 8) : robot?.control_owner ? robot.control_owner.slice(0, 8) : "无"}
-            </strong>
-          </div>
-          <div className="topbar-field">
-            <span className="topbar-label">反馈时延</span>
-            <StatusChip
-              tone={feedbackAge === null ? "neutral" : feedbackAge > 500 ? "fault" : "ok"}
-              label={formatAge(feedbackAge)}
-            />
-          </div>
-          <div className="topbar-field">
-            <span className="topbar-label">故障</span>
-            <StatusChip
-              tone={
-                faultLevel === "critical"
-                  ? "critical"
-                  : faultLevel === "fault"
-                    ? "fault"
-                    : faultLevel === "warning"
-                      ? "warning"
-                      : "ok"
-              }
-              label={faultLevel ? `${severityLabel(faultLevel)} (${robot?.faults.length ?? 0})` : "无"}
-              detail={faultLevel ?? undefined}
-            />
-          </div>
-          <div className="topbar-field">
-            <span className="topbar-label">安全门禁</span>
-            <StatusChip
-              tone={ready ? "ok" : "warning"}
-              label={ready ? "就绪" : "已阻止"}
-              detail={diagnostics?.safety.blockers.join(", ")}
-            />
-          </div>
+          {armPiActive ? (
+            <>
+              <div className="topbar-field">
+                <span className="topbar-label">后端机器人</span>
+                <strong>{robot?.robot_id ?? "—"}</strong>
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">来源</span>
+                <SourceBadge source={sourceLabel} />
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">连接</span>
+                <StatusChip
+                  tone={connectionTone(robot?.connection_state)}
+                  label={
+                    robot?.connection_state
+                      ? connectionLabel(robot.connection_state)
+                      : "未连接"
+                  }
+                  detail={robot?.connection_state}
+                />
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">控制权</span>
+                <strong className="mono">
+                  {lease
+                    ? lease.session_id.slice(0, 8)
+                    : robot?.control_owner
+                      ? robot.control_owner.slice(0, 8)
+                      : "无"}
+                </strong>
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">反馈时延</span>
+                <StatusChip
+                  tone={
+                    feedbackAge === null
+                      ? "neutral"
+                      : feedbackAge > 500
+                        ? "fault"
+                        : "ok"
+                  }
+                  label={formatAge(feedbackAge)}
+                />
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">故障</span>
+                <StatusChip
+                  tone={
+                    faultLevel === "critical"
+                      ? "critical"
+                      : faultLevel === "fault"
+                        ? "fault"
+                        : faultLevel === "warning"
+                          ? "warning"
+                          : "ok"
+                  }
+                  label={
+                    faultLevel
+                      ? `${severityLabel(faultLevel)} (${robot?.faults.length ?? 0})`
+                      : "无"
+                  }
+                  detail={faultLevel ?? undefined}
+                />
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">安全门禁</span>
+                <StatusChip
+                  tone={ready ? "ok" : "warning"}
+                  label={ready ? "就绪" : "已阻止"}
+                  detail={diagnostics?.safety.blockers.join(", ")}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="topbar-field">
+                <span className="topbar-label">后端设备</span>
+                <strong>
+                  {activeDevice?.display_name ??
+                    catalog?.active_device_id ??
+                    "—"}
+                </strong>
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">绑定</span>
+                {activeDevice ? (
+                  <DeviceStatusChip
+                    status={activeDevice.binding.status}
+                    detail={activeDevice.binding.detail}
+                  />
+                ) : (
+                  <StatusChip tone="neutral" label="未知" />
+                )}
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">本地适配器</span>
+                <strong className="mono">ArmPi（未绑定）</strong>
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">运动权威</span>
+                <StatusChip
+                  tone="warning"
+                  label="无"
+                  detail="当前绑定设备没有运动路径；本地 ArmPi 适配器不是该设备的权威"
+                />
+              </div>
+              <div className="topbar-field">
+                <span className="topbar-label">设备访问</span>
+                <strong className="mono">none</strong>
+              </div>
+            </>
+          )}
           <Button
             variant="danger"
             onClick={() => void handleStop()}
             disabled={stopBusy}
-            title="软件停止请求，非急停；物理断电是最终防护"
+            title="软件停止请求，作用于本后端的本地适配器；非急停，物理断电是最终防护"
           >
-            {stopBusy ? "停止请求中…" : "停止请求"}
+            {stopBusy
+              ? "停止请求中…"
+              : armPiActive
+                ? "停止请求"
+                : "停止本后端"}
           </Button>
         </div>
       </header>
@@ -192,37 +274,31 @@ export function AppShell() {
         </div>
       )}
 
-      <div className="layout">
-        <nav className="left-nav" aria-label="主导航">
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => `nav-link${isActive ? " nav-link-active" : ""}`}
-            >
-              {item.label}
-            </NavLink>
-          ))}
-          <div className="nav-note">
-            <strong>G1–G8.1 范围</strong>
-            <p>
-              Mock 完整演示；硬件默认只读，运动需显式接管（G6 单关节 / G7 姿态 / G8 任务）。
-              G8 快路径一次运行完成底盘接近 + 7 个臂阶段 + 放回。
-            </p>
-          </div>
-        </nav>
-
+      <div className="layout device-layout">
+        {currentDevice && <DeviceSidebar device={currentDevice} />}
         <main className="page-content">
           <Outlet />
         </main>
       </div>
 
       <footer className="statusbar">
-        <span>模式：{modeLabel(mode)}</span>
-        <span>映射：{robot?.mapping_version ?? "—"}</span>
-        <span>限位：{robot?.limit_version ?? "—"}</span>
-        <span>最近事件：{lastEvent ? formatClock(lastEvent.wall_time, preferences.timeMode) : "—"}</span>
+        <span>后端设备：{catalog?.active_device_id ?? "—"}</span>
+        <span>当前设备：{currentDevice?.display_name ?? "未选择"}</span>
+        {armPiActive ? (
+          <>
+            <span>模式：{modeLabel(mode)}</span>
+            <span>映射：{robot?.mapping_version ?? "—"}</span>
+            <span>限位：{robot?.limit_version ?? "—"}</span>
+          </>
+        ) : (
+          <span>本地适配器：ArmPi（未绑定为当前设备）</span>
+        )}
+        <span>
+          最近事件：
+          {lastEvent
+            ? formatClock(lastEvent.wall_time, preferences.timeMode)
+            : "—"}
+        </span>
         <span>后端：{String(diagnostics?.environment.backend_version ?? "—")}</span>
         <span>时钟：{preferences.timeMode === "utc" ? "UTC" : "本地"}</span>
       </footer>

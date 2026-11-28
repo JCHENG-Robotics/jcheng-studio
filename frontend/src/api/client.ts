@@ -5,6 +5,8 @@ import type {
   CapabilitiesPayload,
   CommandRecord,
   ConnectionReport,
+  DeviceCatalogPayload,
+  DeviceDetailPayload,
   Diagnostics,
   EventRecord,
   EventsPayload,
@@ -198,6 +200,12 @@ export const api = {
   },
   async capabilities(): Promise<CapabilitiesPayload> {
     return request<CapabilitiesPayload>("/api/capabilities");
+  },
+  async devices(): Promise<DeviceCatalogPayload> {
+    return request<DeviceCatalogPayload>("/api/devices");
+  },
+  async device(deviceId: string): Promise<DeviceDetailPayload> {
+    return request<DeviceDetailPayload>(`/api/devices/${encodeURIComponent(deviceId)}`);
   },
   async gatewayV1Status(): Promise<GatewayV1Status> {
     return request<GatewayV1Status>("/api/gateway/v1/status");

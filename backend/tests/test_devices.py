@@ -1,0 +1,201 @@
+"""Device-first catalog and device-scoped availability.
+
+These tests pin the operator-facing contract: every registered device stays in
+the picker, a surface whose runtime is not built stays visible as ``planned``,
+and an unknown active device fails closed instead of guessing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+import yaml
+
+from app.adapters.mock import MockRobotAdapter
+from app.config import Settings
+from app.domain.device_catalog import DeviceCatalogError, load_device_catalog
+from app.persistence.store import EventStore
+from app.service import RobotService
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CATALOG_PATH = PROJECT_ROOT / "configs" / "devices" / "catalog.yaml"
+
+
+def test_catalog_covers_the_pivot_devices() -> None:
+    catalog = load_device_catalog(CATALOG_PATH)
+
+    assert catalog.default_device == "hiwonder.armpi-ultra"
+    assert catalog.device_ids() == (
+        "hiwonder.armpi-ultra",
+        "agilex.piper-x",
+        "rokae.ar5",
+    )
+    piper = catalog.get_device("agilex.piper-x")
+    assert piper is not None
+    assert piper.platform_status == "experimental"
+    assert piper.binding_kind == "gateway_v1"
+    assert len(piper.joints) == 6
+    assert {joint.name for joint in piper.joints} == {
+        f"joint{index}" for index in range(1, 7)
+    }
+    assert all(joint.verified is False for joint in piper.joints)
+    assert [function.id for function in piper.functions] == [
+        "overview",
+        "joints",
+        "profile",
+        "teach",
+        "replay",
+        "execute",
+        "diagnostics",
+    ]
+    # The catalog is a projection: every reference resolves to a definition.
+    for device in catalog.devices:
+        for function in device.functions:
+            assert function.capability in catalog.capabilities
+
+
+def test_device_api_keeps_every_surface_visible(client) -> None:
+    response = client.get("/api/devices")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["active_device_id"] == "hiwonder.armpi-ultra"
+    devices = {device["id"]: device for device in payload["devices"]}
+    assert set(devices) == {
+        "hiwonder.armpi-ultra",
+        "agilex.piper-x",
+        "rokae.ar5",
+    }
+
+    armpi = devices["hiwonder.armpi-ultra"]
+    assert armpi["active"] is True
+    assert armpi["binding"]["status"] == "simulated"
+    assert all(function["status"] != "not_connected" for function in armpi["functions"])
+
+    piper = devices["agilex.piper-x"]
+    assert piper["active"] is False
+    assert piper["binding"]["status"] == "not_connected"
+    piper_functions = {item["id"]: item for item in piper["functions"]}
+    # Static profile is readable without a runtime; every live surface says why.
+    assert piper_functions["profile"]["status"] == "available"
+    assert piper_functions["overview"]["status"] == "not_connected"
+    assert piper_functions["teach"]["status"] == "planned"
+    assert piper_functions["replay"]["status"] == "planned"
+    assert piper_functions["execute"]["status"] == "planned"
+    assert piper_functions["teach"]["phase"] == "P3a"
+
+    ar5 = devices["rokae.ar5"]
+    assert ar5["binding"]["status"] == "planned"
+    assert all(function["status"] == "planned" for function in ar5["functions"])
+
+
+def test_device_detail_and_unknown_device(client) -> None:
+    found = client.get("/api/devices/agilex.piper-x")
+    assert found.status_code == 200
+    payload = found.json()
+    assert payload["device"]["display_name"] == "AgileX PiPER X"
+    assert payload["device"]["profile_sha256"] is not None
+    assert len(payload["device"]["joints"]) == 6
+    assert payload["device"]["accessories"][0]["id"] == "agilex.agx-gripper"
+
+    missing = client.get("/api/devices/not.a.device")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "DEVICE_NOT_FOUND"
+
+
+def test_active_piper_without_gateway_is_explicitly_unconfigured(
+    settings: Settings, mapping, clock
+) -> None:
+    piper_settings = replace(
+        settings,
+        device_id="agilex.piper-x",
+        gateway_v1_url=None,
+    )
+    adapter = MockRobotAdapter(mapping, clock=clock)
+    store = EventStore(piper_settings.db_path)
+    service = RobotService(piper_settings, mapping, adapter, store, clock=clock)
+    try:
+        payload = service.devices()
+        piper = next(
+            device
+            for device in payload["devices"]
+            if device["id"] == "agilex.piper-x"
+        )
+        assert piper["active"] is True
+        assert piper["binding"]["status"] == "not_configured"
+        functions = {item["id"]: item for item in piper["functions"]}
+        assert functions["overview"]["status"] == "not_configured"
+        assert functions["profile"]["status"] == "available"
+        assert functions["execute"]["status"] == "planned"
+        # ArmPi is retained but explicitly not this backend's active device.
+        armpi = next(
+            device
+            for device in payload["devices"]
+            if device["id"] == "hiwonder.armpi-ultra"
+        )
+        assert armpi["binding"]["status"] == "not_connected"
+    finally:
+        service.close()
+
+
+def test_active_piper_with_unreachable_gateway_is_degraded(
+    settings: Settings, mapping, clock
+) -> None:
+    piper_settings = replace(
+        settings,
+        device_id="agilex.piper-x",
+        gateway_v1_url="http://127.0.0.1:1",
+        gateway_v1_timeout_s=0.5,
+    )
+    adapter = MockRobotAdapter(mapping, clock=clock)
+    store = EventStore(piper_settings.db_path)
+    service = RobotService(piper_settings, mapping, adapter, store, clock=clock)
+    try:
+        payload = service.devices()
+        piper = next(
+            device
+            for device in payload["devices"]
+            if device["id"] == "agilex.piper-x"
+        )
+        assert piper["binding"]["status"] == "degraded"
+        assert piper["binding"]["note"]
+        functions = {item["id"]: item for item in piper["functions"]}
+        assert functions["overview"]["status"] == "degraded"
+        assert functions["profile"]["status"] == "available"
+        assert functions["execute"]["status"] == "planned"
+    finally:
+        service.close()
+
+
+def test_unknown_active_device_fails_closed(
+    settings: Settings, mapping, clock
+) -> None:
+    bad_settings = replace(settings, device_id="vendor.unknown")
+    adapter = MockRobotAdapter(mapping, clock=clock)
+    store = EventStore(bad_settings.db_path)
+
+    with pytest.raises(ValueError, match="ARMPI_DEVICE"):
+        RobotService(bad_settings, mapping, adapter, store, clock=clock)
+
+
+def test_catalog_rejects_unknown_capability(tmp_path: Path) -> None:
+    raw = yaml.safe_load(CATALOG_PATH.read_text(encoding="utf-8"))
+    raw["devices"][1]["capabilities"].append("arm.not_registered")
+    broken = tmp_path / "catalog.yaml"
+    broken.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+
+    with pytest.raises(DeviceCatalogError, match="unknown capability"):
+        load_device_catalog(broken)
+
+
+def test_catalog_rejects_duplicate_function_route(tmp_path: Path) -> None:
+    raw = yaml.safe_load(CATALOG_PATH.read_text(encoding="utf-8"))
+    functions = raw["devices"][1]["functions"]
+    functions[1]["route"] = functions[0]["route"]
+    broken = tmp_path / "catalog.yaml"
+    broken.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+
+    with pytest.raises(DeviceCatalogError, match="duplicate routes"):
+        load_device_catalog(broken)
