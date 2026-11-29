@@ -1,0 +1,10 @@
+episode   : /home/ckw/Areas/robotics-lab/piper_datasets/piper_20261129_085556 #50 (393 frames @ 30 fps)
+column    : observation.state (['joint1.pos', 'joint2.pos', 'joint3.pos', 'joint4.pos', 'joint5.pos', 'joint6.pos', 'gripper.pos'])
+window    : frames 311..335, time-scale 19.5x
+transition: +7.860, +0.000, -0.295, +31.306, +14.416, +4.350 -> recorded start, 8.4s
+points    : 20 (from 25 frames), 24.0s
+max speed : 3.00 deg/s (limit 3.0)
+start deg : +7.860, +0.000, -0.295, +31.306, +14.416, +4.350
+end deg   : +12.328, +1.819, -0.295, +29.028, +11.798, +11.808
+source sha: sha256:6a9ebbac98435827…
+dry run: no file written

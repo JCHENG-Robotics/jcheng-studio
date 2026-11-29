@@ -3,12 +3,17 @@
 > Status: **Partially verified**, 2026-11-29. The Studio relay, local
 > trajectory store, preview token and mock-gateway tests are implemented. A
 > first supervised hardware replay through the Studio completed one 8 s smoke
-> and aborted one in-flight replay on a system stop. The **physical stop is
-> unverified**: the quick stop left the firmware in emergency-stop/standby,
-> the unbraked arm sagged outside the envelope (j2/j3/j5) and is stable at
-> rest, not holding. Do not move the arm until it is supported, repositioned
-> and the emergency stop is cleared. Evidence:
-> `jcheng-system/e2e/reports/20261129_piper_replay/`.
+> and aborted one in-flight replay on a system stop. On the same day the first
+> **real teach-episode replay** completed through the same path: EP50 of the
+> 51-episode 商品整理 dataset, a 20-point / 24.0 s segment at ≤3 deg/s, executed
+> as `COMPLETED` (`bus verified final target`, ≤0.14 deg final error, leader tx
+> unchanged). The **physical stop is unverified**: the quick stop left the
+> firmware in emergency-stop/standby, the unbraked arm sagged outside the
+> envelope (j2/j3/j5) and is stable at rest, not holding. Do not move the arm
+> until it is supported, repositioned and the emergency stop is cleared.
+> Evidence: `jcheng-system/e2e/reports/20261129_piper_replay/` (smoke/stop) and
+> `jcheng-system/e2e/reports/20261129_piper_teach_replay/` plus
+> `evidence/20261129_piper_teach_replay/` (real teach segment).
 
 The PiPER X workspace exposes an `execute` surface at
 `/devices/agilex.piper-x/execute`. It previews and executes one bounded

@@ -1,30 +1,44 @@
 #!/usr/bin/env python3
 """Export a recorded LeRobot episode as a bounded PiPER replay trajectory.
 
-The capture service stores the commanded joint action in the episode parquet
-``action`` column (float32). For the single-arm left pair the vector is six
-joint angles in degrees plus a normalized gripper value; the exact feature
-names come from ``meta/info.json``. This tool:
+The capture service stores two 7-vectors per frame: ``action`` (the commanded
+teleop target) and ``observation.state`` (the follower's measured position).
+For the single-arm left pair both are six joints plus a gripper; the exact
+feature names come from ``meta/info.json``.
 
-1. reads one episode's action column (pyarrow, installed with the lerobot
+The capture stack normalizes the joints with the plugin calibration
+(``RANGE_M100_100``: -100..100 over the vendor range) and stores the gripper
+separately. A raw ``action`` replay therefore cannot be sent to the firmware:
+it is normalized, the follower frame uses different zeros, and a teleop
+episode can move at >100 deg/s. This tool:
+
+1. reads one episode column with pyarrow (installed with the lerobot
    environment; the tool imports it lazily);
-2. selects the six joints of one arm and converts degrees to radians;
-3. checks every point against the PiPER firmware command envelope;
-4. downsamples to at most ``--max-waypoints`` points and refuses a motion
-   faster than ``--max-speed-deg-s`` (no time scaling in this version);
-5. writes a replay JSON with source provenance and a canonical start pose.
+2. optionally selects a frame window and unnormalizes ``m100_100`` values with
+   the plugin's per-joint calibration (``--norm-mode m100_100``);
+3. converts to radians and checks every point against the PiPER firmware
+   command envelope;
+4. downsamples to at most ``--max-waypoints`` points, time-scales the window
+   with ``--time-scale``, and refuses a plan faster than
+   ``--max-speed-deg-s``;
+5. optionally prepends a slow transition from the measured ``--start-pose`` to
+   the recorded window start, because the system executor requires the first
+   point to match the measured pose within 0.09 rad and never pulls the arm to
+   the start;
+6. writes a replay JSON with source provenance and a canonical start pose.
 
-The first point is the recorded start pose. The system executor requires the
-measured pose to be within 0.09 rad of it; it never pulls the arm to the start.
-The JSON is imported into the Studio replay surface, which forwards the
-``JOINT_TRAJECTORY`` command to the system gateway.
+Without ``--start-pose`` the first point is the recorded window start and the
+arm must already be there. The JSON is imported into the Studio replay surface,
+which forwards the ``JOINT_TRAJECTORY`` command to the system gateway.
 
 Usage on the Orin (lerobot python):
 
     /opt/miniforge3/envs/lerobot/bin/python tools/piper/export_episode.py \
       --dataset ~/Areas/robotics-lab/piper_datasets/<dataset> \
-      --episode 0 --arm left \
-      --out-dir ~/jcheng/piper_trajectories
+      --episode 50 --column observation.state --norm-mode m100_100 \
+      --start-frame 311 --end-frame 336 --time-scale 19.5 \
+      --start-pose 7.86,0.0,-0.295,31.306,14.416,4.35 \
+      --name merch_ep50_return --out-dir ~/jcheng/piper_trajectories
 """
 
 from __future__ import annotations
@@ -52,6 +66,19 @@ FIRMWARE_ENVELOPE_DEG = {
     "joint6": (-120.0, 120.0),
 }
 ENVELOPE_TOLERANCE_DEG = 0.25
+
+# Plugin calibration (lerobot_robot_piper.piper_follower) in degrees. Captured
+# m100_100 values unnormalize over these ranges; the firmware envelope above is
+# the command limit, not this calibration. joint5 is the plugin's +/-65; the
+# firmware accepts +/-70.
+JOINT_CALIBRATION_DEG = {
+    "joint1": (-150.0, 150.0),
+    "joint2": (0.0, 180.0),
+    "joint3": (-170.0, 0.0),
+    "joint4": (-100.0, 100.0),
+    "joint5": (-65.0, 65.0),
+    "joint6": (-100.0, 130.0),
+}
 
 DEFAULT_MAX_WAYPOINTS = 20
 DEFAULT_MAX_SPEED_DEG_S = 3.0
@@ -154,14 +181,64 @@ def _downsample(count: int, maximum: int) -> list[int]:
     return unique
 
 
+def _check_envelope(name: str, value_deg: float, label: str) -> None:
+    lower, upper = FIRMWARE_ENVELOPE_DEG[name]
+    if not (
+        lower - ENVELOPE_TOLERANCE_DEG
+        <= value_deg
+        <= upper + ENVELOPE_TOLERANCE_DEG
+    ):
+        _fail(
+            f"{label}: {name}={value_deg:+.2f} deg is outside the firmware "
+            "envelope; check the column, norm mode and the episode"
+        )
+
+
+def _parse_start_pose(text: str) -> list[float]:
+    parts = [part.strip() for part in text.split(",")]
+    if len(parts) != len(JOINT_NAMES):
+        _fail("--start-pose must be six comma-separated degrees")
+    try:
+        values = [float(part) for part in parts]
+    except ValueError:
+        _fail("--start-pose must be six comma-separated degrees")
+        raise AssertionError("unreachable")
+    for name, value in zip(JOINT_NAMES, values):
+        _check_envelope(name, value, "start pose")
+    return values
+
+
+def _to_positions(values: list[float], norm_mode: str, unit: str) -> list[float]:
+    if norm_mode == "m100_100":
+        positions: list[float] = []
+        for name, value in zip(JOINT_NAMES, values):
+            if not -100.5 <= value <= 100.5:
+                _fail(
+                    f"{name}={value:+.2f} is not an m100_100 value; the column "
+                    "may already be in degrees"
+                )
+            lower, upper = JOINT_CALIBRATION_DEG[name]
+            degrees = lower + (value + 100.0) / 200.0 * (upper - lower)
+            positions.append(math.radians(degrees))
+        return positions
+    return [math.radians(value) if unit == "deg" else value for value in values]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Export a PiPER teach episode as a replay JSON")
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--episode", type=int, default=0)
     parser.add_argument("--column", default="action")
+    parser.add_argument("--norm-mode", choices=("none", "m100_100"), default="none")
     parser.add_argument("--arm", choices=("auto", "left", "right", "single"), default="auto")
     parser.add_argument("--unit", choices=("deg", "rad"), default="deg")
     parser.add_argument("--fps", type=float, default=0.0)
+    parser.add_argument("--start-frame", type=int, default=0)
+    parser.add_argument("--end-frame", type=int, default=-1)
+    parser.add_argument("--time-scale", type=float, default=1.0)
+    parser.add_argument("--start-pose", default="")
+    parser.add_argument("--transition-speed-deg-s", type=float, default=0.0)
+    parser.add_argument("--task", default="")
     parser.add_argument("--max-waypoints", type=int, default=DEFAULT_MAX_WAYPOINTS)
     parser.add_argument("--max-speed-deg-s", type=float, default=DEFAULT_MAX_SPEED_DEG_S)
     parser.add_argument("--max-duration-s", type=float, default=DEFAULT_MAX_DURATION_S)
@@ -186,60 +263,111 @@ def main(argv: list[str] | None = None) -> int:
 
     rows, parquet_path = _read_episode(dataset, args.episode, args.column)
     if not rows:
-        _fail("the episode has no action rows")
+        _fail("the episode has no rows")
     names = _feature_names(info, args.column)
     joint_indices, gripper_index = _joint_index(names, args.arm)
     width = len(rows[0])
     if max(joint_indices) >= width:
         _fail(
-            f"action width {width} is smaller than the selected joint indices "
+            f"column width {width} is smaller than the selected joint indices "
             f"{joint_indices}; feature names: {names}"
         )
     _ = gripper_index  # recorded but not replayed in this version
 
-    indices = _downsample(len(rows), args.max_waypoints)
-    points: list[dict[str, Any]] = []
-    previous: list[float] | None = None
-    previous_time = 0.0
-    max_speed = 0.0
-    for order, row_index in enumerate(indices):
-        values = [float(rows[row_index][index]) for index in joint_indices]
-        positions = [
-            math.radians(value) if args.unit == "deg" else value for value in values
-        ]
+    if args.start_frame < 0:
+        _fail("--start-frame must be >= 0")
+    if args.end_frame < 0:
+        end_frame = len(rows)
+    else:
+        end_frame = args.end_frame
+    if end_frame > len(rows) or end_frame - args.start_frame < 2:
+        _fail(
+            f"frame window {args.start_frame}..{end_frame} must contain at "
+            f"least 2 of {len(rows)} frames"
+        )
+    window = rows[args.start_frame:end_frame]
+    if args.time_scale <= 0 or args.time_scale > 60:
+        _fail("--time-scale must be in (0, 60]")
+    if args.norm_mode == "m100_100" and args.unit != "deg":
+        _fail("--norm-mode m100_100 produces degrees; --unit must be deg")
+    transition_speed = args.transition_speed_deg_s or args.max_speed_deg_s
+    if transition_speed <= 0 or transition_speed > args.max_speed_deg_s:
+        _fail("--transition-speed-deg-s must be in (0, --max-speed-deg-s]")
+    start_pose_deg = (
+        _parse_start_pose(args.start_pose) if args.start_pose.strip() else None
+    )
+
+    window_positions: list[list[float]] = []
+    for offset, row in enumerate(window):
+        values = [float(row[index]) for index in joint_indices]
+        positions = _to_positions(values, args.norm_mode, args.unit)
         for name, value in zip(JOINT_NAMES, positions):
-            lower, upper = FIRMWARE_ENVELOPE_DEG[name]
-            value_deg = math.degrees(value)
-            if not (
-                lower - ENVELOPE_TOLERANCE_DEG
-                <= value_deg
-                <= upper + ENVELOPE_TOLERANCE_DEG
-            ):
+            _check_envelope(
+                name,
+                math.degrees(value),
+                f"frame {args.start_frame + offset}",
+            )
+        window_positions.append(positions)
+
+    recorded_max = max(
+        1, args.max_waypoints - (1 if start_pose_deg is not None else 0)
+    )
+    indices = _downsample(len(window), recorded_max)
+    points: list[dict[str, Any]] = []
+    transition_duration = 0.0
+    if start_pose_deg is not None:
+        first = window_positions[indices[0]]
+        max_delta = max(
+            abs(math.degrees(new) - old)
+            for old, new in zip(start_pose_deg, first)
+        )
+        transition_duration = max(0.5, max_delta / transition_speed)
+        points.append(
+            {
+                "positions": [math.radians(value) for value in start_pose_deg],
+                "time_from_start": 0.0,
+            }
+        )
+    for row_index in indices:
+        points.append(
+            {
+                "positions": window_positions[row_index],
+                "time_from_start": transition_duration
+                + row_index / fps * args.time_scale,
+            }
+        )
+
+    max_speed = 0.0
+    previous_point = points[0]
+    for current_point in points[1:]:
+        dt = (
+            current_point["time_from_start"]
+            - previous_point["time_from_start"]
+        )
+        if dt <= 0:
+            _fail("timestamps are not increasing; check the window and fps")
+        for name, old, new in zip(
+            JOINT_NAMES,
+            previous_point["positions"],
+            current_point["positions"],
+        ):
+            speed = abs(math.degrees(new - old)) / dt
+            max_speed = max(max_speed, speed)
+            if speed > args.max_speed_deg_s + 1e-9:
                 _fail(
-                    f"frame {row_index}: {name}={value_deg:+.2f} deg is outside "
-                    "the firmware envelope; check --unit and the episode"
+                    f"{name} moves {speed:.2f} deg/s at "
+                    f"{current_point['time_from_start']:.2f}s, above "
+                    f"{args.max_speed_deg_s:.1f} deg/s; lower --time-scale "
+                    "or select a slower window"
                 )
-        offset = row_index / fps
-        if order and previous is not None:
-            dt = offset - previous_time
-            if dt <= 0:
-                _fail("timestamp is not increasing; pass --fps")
-            for name, old, new in zip(JOINT_NAMES, previous, positions):
-                speed = abs(math.degrees(new - old)) / dt
-                max_speed = max(max_speed, speed)
-                if speed > args.max_speed_deg_s + 1e-9:
-                    _fail(
-                        f"{name} moves {speed:.2f} deg/s at frame {row_index}, "
-                        f"above {args.max_speed_deg_s:.1f} deg/s; pick a slower "
-                        "episode (no time scaling in this version)"
-                    )
-        points.append({"positions": positions, "time_from_start": offset})
-        previous = positions
-        previous_time = offset
+        previous_point = current_point
 
     duration = points[-1]["time_from_start"]
     if duration > args.max_duration_s:
-        _fail(f"episode duration {duration:.1f}s exceeds {args.max_duration_s:.0f}s")
+        _fail(
+            f"plan duration {duration:.1f}s exceeds "
+            f"{args.max_duration_s:.0f}s"
+        )
 
     name = args.name.strip() or datetime.now(timezone.utc).strftime(
         f"episode{args.episode}-%Y%m%dT%H%M%SZ"
@@ -250,6 +378,32 @@ def main(argv: list[str] | None = None) -> int:
     ):
         _fail("--name may contain letters, digits, '.', '_' and '-' only")
     digest = hashlib.sha256(parquet_path.read_bytes()).hexdigest()
+    source: dict[str, Any] = {
+        "kind": "lerobot_episode",
+        "dataset": str(dataset),
+        "episode": int(args.episode),
+        "task": str(args.task or info.get("task", "") or ""),
+        "unit": "m100_100" if args.norm_mode == "m100_100" else args.unit,
+        "column": args.column,
+        "arm": args.arm,
+        "feature_names": names,
+        "frames": len(rows),
+        "fps": fps,
+        "parquet": str(parquet_path),
+        "norm_mode": args.norm_mode,
+        "calibration_deg": {
+            name: list(bounds)
+            for name, bounds in JOINT_CALIBRATION_DEG.items()
+        },
+        "frame_window": [args.start_frame, end_frame],
+        "time_scale": args.time_scale,
+    }
+    if start_pose_deg is not None:
+        source["transition"] = {
+            "start_pose_deg": start_pose_deg,
+            "duration_s": transition_duration,
+            "speed_deg_s": transition_speed,
+        }
     document = {
         "schema_version": 1,
         "id": name,
@@ -257,30 +411,38 @@ def main(argv: list[str] | None = None) -> int:
         "joint_names": list(JOINT_NAMES),
         "unit": "rad",
         "points": points,
-        "source": {
-            "kind": "lerobot_episode",
-            "dataset": str(dataset),
-            "episode": int(args.episode),
-            "task": str(info.get("task", "") or ""),
-            "unit": args.unit,
-            "column": args.column,
-            "arm": args.arm,
-            "feature_names": names,
-            "frames": len(rows),
-            "fps": fps,
-            "parquet": str(parquet_path),
-        },
+        "source": source,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "operator": args.operator,
         "source_sha256": f"sha256:{digest}",
     }
-    print(f"episode   : {dataset} #{args.episode} ({len(rows)} frames @ {fps:g} fps)")
-    print(f"action    : {names or 'unnamed 7/14 vector'}")
-    print(f"points    : {len(points)} (from {len(rows)} frames), {duration:.1f}s")
+    print(
+        f"episode   : {dataset} #{args.episode} "
+        f"({len(rows)} frames @ {fps:g} fps)"
+    )
+    print(f"column    : {args.column} ({names or 'unnamed 7/14 vector'})")
+    print(
+        f"window    : frames {args.start_frame}..{end_frame - 1}, "
+        f"time-scale {args.time_scale:g}x"
+    )
+    if start_pose_deg is not None:
+        print(
+            "transition: "
+            + ", ".join(f"{value:+.3f}" for value in start_pose_deg)
+            + f" -> recorded start, {transition_duration:.1f}s"
+        )
+    print(
+        f"points    : {len(points)} "
+        f"(from {end_frame - args.start_frame} frames), {duration:.1f}s"
+    )
     print(f"max speed : {max_speed:.2f} deg/s (limit {args.max_speed_deg_s:.1f})")
     print(
         "start deg : "
         + ", ".join(f"{math.degrees(value):+.3f}" for value in points[0]["positions"])
+    )
+    print(
+        "end deg   : "
+        + ", ".join(f"{math.degrees(value):+.3f}" for value in points[-1]["positions"])
     )
     print(f"source sha: sha256:{digest[:16]}…")
     if args.dry_run:

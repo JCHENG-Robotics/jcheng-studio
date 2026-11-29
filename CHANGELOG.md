@@ -8,6 +8,14 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Real teach-episode replay (2026-11-29): `tools/piper/export_episode.py` can
+  read the follower's `observation.state`, unnormalize the capture stack's
+  `m100_100` values with the plugin calibration, select a frame window,
+  time-scale it, and prepend a slow transition from the measured start pose.
+  The first EP50 商品整理 segment (20 points, 24.0 s, 3 deg/s) was previewed and
+  executed through the router: `COMPLETED`, bus verified, ≤0.14 deg final
+  error, leader tx unchanged. Evidence: `evidence/20261129_piper_teach_replay/`
+  and `jcheng-system/e2e/reports/20261129_piper_teach_replay/`.
 - Device-first console (2026-11-28): `configs/devices/catalog.yaml` is a
   Studio-owned projection of the `jcheng-devices` registry; `GET /api/devices`
   and `GET /api/devices/{device_id}` resolve per-device binding and
