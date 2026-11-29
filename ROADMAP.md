@@ -42,6 +42,8 @@
 | M2b | Console `/v1` joint/gripper intent | Complete (2026-11-26) | One operator intent is validated and submitted through `/v1/motion/validate` and `/v1/motion/execute` with an **operator-supplied system lease**; the Studio never calls `/v1/leases`; refusal and UNKNOWN outcomes are recorded and fail closed; mock gateway only, no hardware | `evidence/20261126_intent/` |
 | M3 | Trajectory inspection and experiment records | Complete (2026-11-26) | Recorded sessions replay offline; commanded and measured values stay separate; a joint delta is computed only when the session recorded the joint order; exports carry versions, contract hash and calibration identifiers and a verified analysis hash | `evidence/20261126_replay/` |
 | M5 | Teleop panel (ecosystem M5) | Complete (mock/loopback, 2026-11-26) | A live teleop status is shown with explicit stale/degraded state; the opt-in stop calls the system `/v1/motion/stop` (no Studio lease, no motion); both URLs are loopback-only; no hardware | `docs/TELEOP_PANEL.md`; `backend/tests/test_teleop_panel.py` |
+| 0.10 | Device console router | Complete (mock, 2026-11-29) | `configs/consoles.yaml`, one logical backend per device, a single SPA, `/api/consoles` and a guarded `/api/active-device`; forwarded `/api`, WebSocket and MJPEG; no device, lease or motion authority | `backend/tests/test_console_router.py`; `docs/DEVICE_WORKSPACES.md` |
+| P3c | PiPER X replay relay | Partially verified (first supervised replay, 2026-11-29) | One `JOINT_TRAJECTORY` is previewed and executed through the system PiPER gateway with an operator-supplied lease id and holder; an 8 s smoke completed with a bus-confirmed pose and a stop test aborted in flight; the physical stop is unverified and the post-stop pose left the firmware envelope (j2/j3); the Studio never calls `/v1/leases` | `backend/tests/test_piper_replay.py`; `docs/PIPER_REPLAY.md`; `jcheng-system/e2e/reports/20261129_piper_replay/` |
 | M4 | Supervised hardware acceptance | Planned | Every motion session is separately authorized; the system layer applies the lease, limits and stop latch; L5 evidence is recorded alongside the system layer's own | — |
 
 ## Next
@@ -50,12 +52,14 @@
    session against the real system gateway: the operator supplies the lease,
    the system layer applies limits/deadman/stop latch, and the Studio records
    L5 evidence alongside the system layer's own. Never from CI or unattended.
-2. **PiPER X P2 read-only binding.** When `jcheng-system` lands the P2
-   read-only backend, point `ARMPI_GATEWAY_V1_URL` at it, set
-   `ARMPI_DEVICE=agilex.piper-x`, and replace the PiPER X read surfaces'
-   `not_configured` status with live measured joint feedback. P3a/P3b/P3c stay
-   `planned` until their own evidence exists. This repository gains no device
-   access; only the HTTP/WS client is extended.
+2. **PiPER X replay recovery and teach-episode run.** The first supervised
+   session is recorded in `jcheng-system/e2e/reports/20261129_piper_replay/`.
+   Next: a supported-cell recovery/reset procedure after the post-stop pose
+   left the envelope, a physical stop measurement, the ABORTED
+   `measured_positions`/empty-gateway-evidence defects, and a real
+   teach-episode export/import. P3b offline decision replay remains a
+   system-side tool. This repository gains no device access; only the HTTP
+   client is used.
 3. **Gateway disposition — decided 2026-11-26, hardened 2026-11-27.** The
    frozen DDS `ros2_gateway` is not ported into this repository;
    `jcheng-system`'s `/v1` gateway is the target. The legacy HTTP adapter and

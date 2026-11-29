@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-11-28。版本 0.8.0。
+> 状态：**实验性**，2026-11-29。版本 0.10.0。
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
 > `/v1` REST 客户端（health、contract、state、safety）与只读 `/v1/ws/state` 订阅；
 > 已用 mock 网关和真实的 `jcheng-system` 只读网关验证。M2a 操作会话存储、M2b
@@ -10,14 +10,25 @@
 > Studio 不申请、不持有。M5 新增遥操作面板：轮询只读 teleop 状态 API，并提供
 > 一个需显式开启的系统停止代理（`POST /v1/motion/stop`），不持有 lease、不执行运动。
 > 2026-11-28 新增设备优先控制台：设备选择页、`/api/devices` 设备目录，以及
-> ArmPi Ultra、PiPER X 与 AR5 的设备工作区。机器人侧网关仍不在本仓库，
-> 本仓库尚未执行任何实机会话。
+> ArmPi Ultra、PiPER X 与 AR5 的设备工作区。2026-11-29 新增 PiPER X 回放面：
+> 把一条 `JOINT_TRAJECTORY` 的 validate/execute 意图转发给 `jcheng-system`
+> PiPER 网关，轨迹是 Studio 本地的 JSON 文件，lease 由操作员提供，Studio
+> 不持有 lease、不打开设备。机器人侧
+> 2026-11-29 新增设备控制台 router：`configs/consoles.yaml`、每设备一个逻辑后端、
+> picker 受门禁切换；单设备 `ARMPI_DEVICE` 控制台仍保留。每个控制台有独立的
+> adapter、状态、DB 和安全门禁；运动/租约/停止锁存期间拒绝切换。PiPER 采集服务
+> 连接时回放被拒绝（同一 CAN 写者）。
+> 网关仍不在本仓库。2026-11-29 首次通过本控制台完成 PiPER 受监督回放并记录在
+> `jcheng-system/e2e/reports/20261129_piper_replay/`：**Partially verified**；
+> 物理停止未验证；快停后固件处于 emergency-stop/standby，无抱闸的臂缓降到
+j2 -2.46°、j3 +1.87°、j5 -8.93° 并静止、不在保持。下一次 CAN 运动前必须支撑/复位
+机械臂并清除急停。
 > 英文为正式版本，见 [README.md](README.md)；本文为中文对照。
 
 `jcheng-studio` 是 JCHENG 生态的 L4 操作台，也是 ArmPi Debug Studio 在生态中的
 归属仓库。它是面向人的界面：连接与诊断、关节与夹爪调试、轨迹检查和实验记录。
 它只通过 HTTP/WS 访问 `jcheng-system` 网关：不加入任何 DDS 域、不打开设备、
-不执行运动。它提出的每个动作都由系统层校验并执行（或拒绝）。
+不在本地执行运动。它提出的每个动作都由系统层校验并执行（或拒绝）。
 
 ## 设备优先控制台（2026-11-28）
 
@@ -30,7 +41,7 @@
 | 设备 | 状态 | 绑定 | 工作区 |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen（2026-11-28） | 本地 ArmPi 适配器 | 原有 11 个页面，只读/门禁行为不变 |
-| `agilex.piper-x` | Experimental，未验证 | `/v1`（P2 未实现） | 总览、关节与限位、设备档案、诊断、示教（P3a）、回放（P3b）、执行（P3c） |
+| `agilex.piper-x` | Experimental，未验证 | 系统 `/v1`（P2 只读 + P3 回放网关，需单独部署） | 总览、关节与限位、设备档案、诊断、示教（P3a）、回放（P3b）、执行（P3c 回放面） |
 | `rokae.ar5` | Planned，P4 身份门禁 | 无 | 仅总览与设备档案 |
 
 一个后端通过 `ARMPI_DEVICE` 绑定一台设备，切换后需重启；选择页只切换查看，不切换
@@ -38,9 +49,12 @@
 当前绑定设备。旧的一级路径会重定向到 ArmPi 工作区。
 
 完整目录结构、状态规则、绑定模型与已知缺口见
-[`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md)。PiPER X 尚无运行面：
-读取入口显示 `not_configured`，示教/回放/执行在 `jcheng-system` 实现 P2/P3 前
-保持 `planned`。
+[`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md)。PiPER X 的运行面在
+`jcheng-system`（P2 只读反馈与 P3 回放网关），不在本仓库。未配置网关时实时入口
+显示 `not_configured`；只有在 `ARMPI_PIPER_REPLAY=1` 且网关就绪时 `execute`
+回放面才为 `available`。实机路径已完成首次授权会话（2026-11-29），状态为
+**Partially verified**：冒烟回放 COMPLETED，停止测试 ABORTED；物理停止未验证，
+停止后 j2/j3 在包络外，下一次运动前必须人工复位。
 
 ## 范围与边界
 

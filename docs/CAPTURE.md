@@ -29,8 +29,11 @@ browser (Studio surface)
 ```
 
 The capture service is the only owner of the cameras and the arm. The leader
-stays read-only; the follower executes the taught motion. Studio has no device
-or motion path.
+stays read-only; the follower executes the taught motion. Studio has no local
+device or motion path; replay intent is forwarded to the system PiPER gateway
+by the separate replay surface ([PIPER_REPLAY.md](PIPER_REPLAY.md)). The
+capture service must be stopped or disconnected before the system gateway
+writes `can_follower1`: only one process may own the arm.
 
 ## Configuration
 
@@ -62,7 +65,21 @@ tools/studio/start_capture.sh --dry-run
 tools/studio/start_capture.sh --status
 tools/studio/start_capture.sh --stop
 tools/studio/start_capture.sh --stop --no-convert
+
+# replace a Studio that was started before /api/capture existed (same repo only)
+tools/studio/start_capture.sh --restart-studio
 ```
+
+The capture stack starts the **console router** with
+`ARMPI_DEVICE=agilex.piper-x` as the initial console, so the PiPER workspace is
+active and the picker can switch to another device console without a restart.
+Each console has its own adapter, state and DB; a switch is refused while the
+current console has a UI lease, active motion or a latched stop. The PiPER
+console carries both teach and replay clients, but replay is refused while the
+capture service reports connected (`REPLAY_CAPTURE_CONNECTED`): the capture
+service and the system gateway must not write the same CAN channel. The router
+base is mock; the child console settings come from the console file and the raw
+`JCHENG_CAPTURE_URL/TOKEN`, `ARMPI_GATEWAY_V1_URL/TOKEN` environment.
 
 The script keeps the token in `~/.config/jcheng/capture-token` (0600), state
 and logs in `~/.local/state/jcheng-capture/`, and refuses to touch a port that
@@ -73,9 +90,8 @@ overwritten.
 ## Operator service
 
 ```bash
-# on the Orin, inside ~/Projects/piper-collection/lerobot_piper_local/scripts
-/opt/miniforge3/envs/lerobot/bin/python piper_web.py \
-  --port 8080 --token change-me --auto-convert
+# on the Orin: same cameras/serials as the record CLI, plus the web port
+PIPER_WEB_TOKEN=change-me ~/Projects/piper-collection/bin/piper_web_start.sh 8081
 ```
 
 `--auto-convert` (default on) builds the training dataset when the service is

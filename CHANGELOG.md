@@ -130,6 +130,88 @@ All notable changes to this project are documented here. Format based on
 - No system, mobile or interface change; no hardware session; no robot
   connection.
 
+## [0.10.0] — 2026-11-29
+
+### Added
+
+- Device console router: `configs/consoles.yaml`, `backend/app/console_config.py`
+  and `backend/app/router.py`. One SPA serves one active logical console per
+  device; each console is a separate Studio backend built with
+  `create_app(serve_frontend=False)` and its own `RobotService`, state, DB and
+  safety gate. The router proxies `/api`, WebSockets and MJPEG to the active
+  console and exposes `GET /api/consoles` and `POST /api/active-device`.
+- Guarded switching: a switch is refused while the current console reports an
+  active local UI lease, an active system motion or a latched stop; a
+  motion-capable or capture console requires explicit confirmation. A switch
+  changes the logical console, not a process and not a device binding.
+- PiPER capture/replay writer guard: the replay status exposes
+  `capture_connected`, `ready` is false while the capture service is connected,
+  and `execute` refuses with `REPLAY_CAPTURE_CONNECTED`. The capture service and
+  the system gateway never write `can_follower1` from this console at once.
+- Frontend device picker/workspace activation (`api.consoles`,
+  `api.activateDevice`), a switching state, per-card switch actions and a
+  capture-connected warning on the replay page.
+- `tools/studio/start_studio.sh --router`; the capture stack starts the router
+  with `agilex.piper-x` as the initial console. A single-device
+  `app.main:create_app` console remains available for focused deployments.
+- `backend/tests/test_console_router.py` (forwarded catalog/devices, switch,
+  unknown console, confirmation, busy lease, WebSocket proxy, config rejection)
+  and the capture-writer guard test.
+
+### Changed
+
+- `create_app` accepts `serve_frontend`/`cors` for child consoles and wires the
+  capture client into the replay guard.
+- Version `0.10.0`. No schema, interface contract, DDS, device, executor or
+  motion-authority change. The router is HTTP/ASGI only; every child remains an
+  observer and the system layer remains the sole motion authority.
+
+## [0.9.0] — 2026-11-29
+
+### Added
+
+- PiPER X replay surface at `/devices/agilex.piper-x/execute`: the operator
+  selects a gateway-registered `JOINT_TRAJECTORY`, previews it through the
+  system `validate` intent, and executes it with a system-issued lease id and
+  holder. The Studio forwards intent only; it never acquires or holds a lease
+  and never opens CAN or DDS. A preview token binds the approved trajectory
+  hash, lease and holder, and the execute call requires the printed
+  confirmation phrase.
+- `backend/app/adapters/piper_replay.py` (loopback HTTP client with two motion
+  intents and no lease method), `backend/app/application/piper_replay_ops.py`
+  and `GET /api/piper/replay/status|trajectories`,
+  `POST /api/piper/replay/validate|execute`.
+- `ARMPI_PIPER_REPLAY=1` (hardware only, requires the `/v1` URL/token) and
+  `JCHENG_PIPER_REPLAY_TIMEOUT_S`; enabling replay also enables the existing
+  system stop proxy so a stop stays reachable.
+- `backend/tests/test_piper_replay.py`: mock gateway status, trajectory
+  listing, validate/execute, preview-token enforcement, confirmation mismatch,
+  UNKNOWN result and the no-`/v1/leases` assertion.
+- `docs/PIPER_REPLAY.md`, the available PiPER `execute` catalog function and
+  status resolution for a motion-capable gateway.
+
+### Verified
+
+- First supervised PiPER replay through the Studio (2026-11-29): the 8 s
+  smoke plan completed with a bus-confirmed pose (follower tx +493, leader
+  unchanged) and a system stop aborted an in-flight replay with a 9 ms HTTP
+  latency and the safety latch. Status **Partially verified**: the physical
+  stop is unverified; the post-stop pose (j2 -2.04 deg, j3 +1.80 deg) left the
+  firmware envelope, so the arm must be physically repositioned before another
+  CAN move. Evidence:
+  `jcheng-system/e2e/reports/20261129_piper_replay/`.
+- The session also found that the merged executor reports all-zero
+  `measured_positions` on ABORTED and leaves the gateway evidence JSONL empty;
+  use `/v1/state` for the truth. A 1000 ms lease deadman was too short for the
+  UI flow; the CLI default is now 30 s.
+
+### Changed
+
+- An active PiPER X workspace with the replay surface enabled reports its
+  `execute` function as `available`; with replay disabled it reports
+  `not_configured`; an unreachable gateway stays `degraded`. The `teach`
+  surface now reports `available` when `JCHENG_CAPTURE_URL` is configured.
+
 ## [0.8.0] — 2026-11-26
 
 ### Added

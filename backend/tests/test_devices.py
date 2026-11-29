@@ -85,7 +85,8 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
     # service configured in this mock deployment it reports not_connected.
     assert piper_functions["teach"]["status"] == "not_connected"
     assert piper_functions["replay"]["status"] == "planned"
-    assert piper_functions["execute"]["status"] == "planned"
+    # A non-active device reports not_connected before any intent status.
+    assert piper_functions["execute"]["status"] == "not_connected"
 
     ar5 = devices["rokae.ar5"]
     assert ar5["binding"]["status"] == "planned"
@@ -129,7 +130,7 @@ def test_active_piper_without_gateway_is_explicitly_unconfigured(
         functions = {item["id"]: item for item in piper["functions"]}
         assert functions["overview"]["status"] == "not_configured"
         assert functions["profile"]["status"] == "available"
-        assert functions["execute"]["status"] == "planned"
+        assert functions["execute"]["status"] == "not_configured"
         # ArmPi is retained but explicitly not this backend's active device.
         armpi = next(
             device
@@ -165,7 +166,7 @@ def test_active_piper_with_unreachable_gateway_is_degraded(
         functions = {item["id"]: item for item in piper["functions"]}
         assert functions["overview"]["status"] == "degraded"
         assert functions["profile"]["status"] == "available"
-        assert functions["execute"]["status"] == "planned"
+        assert functions["execute"]["status"] == "not_configured"
     finally:
         service.close()
 

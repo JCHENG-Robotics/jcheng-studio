@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type {
+  ActiveDeviceResult,
   CameraReference,
   CameraReferenceList,
   CapabilitiesPayload,
@@ -8,6 +9,12 @@ import type {
   CaptureStatus,
   CaptureTasks,
   CommandRecord,
+  ConsoleCatalogPayload,
+  PiperReplayExecuteResult,
+  PiperReplayStatus,
+  PiperReplayTrajectories,
+  PiperReplayTrajectorySummary,
+  PiperReplayValidation,
   ConnectionReport,
   DeviceCatalogPayload,
   DeviceDetailPayload,
@@ -210,6 +217,25 @@ export const api = {
   },
   async device(deviceId: string): Promise<DeviceDetailPayload> {
     return request<DeviceDetailPayload>(`/api/devices/${encodeURIComponent(deviceId)}`);
+  },
+  async consoles(): Promise<ConsoleCatalogPayload | null> {
+    try {
+      return await request<ConsoleCatalogPayload>("/api/consoles");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
+  },
+  async activateDevice(
+    deviceId: string,
+    confirm = true,
+  ): Promise<ActiveDeviceResult> {
+    return request<ActiveDeviceResult>("/api/active-device", {
+      method: "POST",
+      body: JSON.stringify({ device_id: deviceId, confirm }),
+    });
   },
   async gatewayV1Status(): Promise<GatewayV1Status> {
     return request<GatewayV1Status>("/api/gateway/v1/status");
@@ -559,6 +585,56 @@ export const api = {
   },
   async captureConvert(): Promise<Record<string, unknown>> {
     return request("/api/capture/convert", { method: "POST" });
+  },
+  // PiPER X replay: validate/execute intents forwarded to the system gateway.
+  async piperReplayStatus(): Promise<PiperReplayStatus> {
+    return request<PiperReplayStatus>("/api/piper/replay/status");
+  },
+  async piperReplayTrajectories(): Promise<PiperReplayTrajectories> {
+    return request<PiperReplayTrajectories>("/api/piper/replay/trajectories");
+  },
+  async piperReplayImport(document: Record<string, unknown>): Promise<PiperReplayTrajectorySummary> {
+    return request<PiperReplayTrajectorySummary>("/api/piper/replay/trajectories", {
+      method: "POST",
+      body: JSON.stringify(document),
+    });
+  },
+  async piperReplaySmoke(): Promise<PiperReplayTrajectorySummary> {
+    return request<PiperReplayTrajectorySummary>("/api/piper/replay/smoke", {
+      method: "POST",
+    });
+  },
+  async piperReplayValidate(input: {
+    trajectoryId: string;
+    leaseId: string;
+    holder: string;
+  }): Promise<PiperReplayValidation> {
+    return request<PiperReplayValidation>("/api/piper/replay/validate", {
+      method: "POST",
+      body: JSON.stringify({
+        trajectory_id: input.trajectoryId,
+        lease_id: input.leaseId,
+        holder: input.holder,
+      }),
+    });
+  },
+  async piperReplayExecute(input: {
+    trajectoryId: string;
+    leaseId: string;
+    holder: string;
+    previewToken: string;
+    confirm: string;
+  }): Promise<PiperReplayExecuteResult> {
+    return request<PiperReplayExecuteResult>("/api/piper/replay/execute", {
+      method: "POST",
+      body: JSON.stringify({
+        trajectory_id: input.trajectoryId,
+        lease_id: input.leaseId,
+        holder: input.holder,
+        preview_token: input.previewToken,
+        confirm: input.confirm,
+      }),
+    });
   },
   captureStreamUrl(camera: string): string {
     return withToken(`${API_BASE}/api/capture/stream/${encodeURIComponent(camera)}`);

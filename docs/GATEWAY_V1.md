@@ -28,7 +28,7 @@ is hardware-only and opt-in (`ARMPI_MODE=hardware` + `ARMPI_SYSTEM_INTENT=1`).
 | WS endpoint | `GET /v1/ws/state` upgrade; `hello`, then `state` + `safety` at ~10 Hz |
 | Intent endpoints | `POST /v1/motion/validate`, `POST /v1/motion/execute` (Idempotency-Key) |
 | Lease methods | none: the Studio never calls `/v1/leases`; the operator supplies the lease |
-| Contract identity | pinned to `sha256:afca22…c35b1c`; a mismatch is reported and fails closed |
+| Contract identity | pinned to `sha256:8bc92d…a5d3358`; a mismatch is reported and fails closed |
 | Backend routes | `GET /api/gateway/v1/status`, `GET /api/gateway/v1/stream`; `POST /api/session/intent/joint|gripper` |
 | UI | Diagnostics → “Gateway v1 · 只读诊断” and the “操作会话 · M2” intent panel |
 
@@ -108,6 +108,17 @@ pinned contract, bus verification and a measured-state requirement. A
 validation refusal is recorded as `intent_rejected`; an UNKNOWN result is
 recorded as `intent_unknown` and degrades the session. No retry is attempted.
 
+The PiPER X replay surface uses a separate POST-only client,
+`backend/app/adapters/piper_replay.py`, against the same two endpoints with a
+`JOINT_TRAJECTORY` command (`profile=fast`). It reads the deployed contract and
+serves trajectories from a Studio-local JSON store. It has no lease method and
+no stop method; its execute call carries an
+operator-supplied `lease_id` and `holder`, and the Studio-side preview token
+binds the trajectory hash, lease and holder to that call. The Studio still
+never calls `/v1/leases`; arm/disarm and lease acquisition are operator CLI
+actions (`jcheng-system/tools/piper/session.py`). See
+[PIPER_REPLAY.md](PIPER_REPLAY.md).
+
 The M5 teleop panel adds one **separate** write outside this client:
 `POST /api/teleop/stop` proxies `POST /v1/motion/stop` with the backend-held
 Bearer token. It is opt-in (`ARMPI_SYSTEM_STOP=1`), loopback-only, acquires no
@@ -117,9 +128,10 @@ lease and executes no motion; it latches the system software stop. See
 ## 7. Not in this slice
 
 - No lease acquisition, renewal, release or revoke.
-- No base pulse or trajectory execution; only one joint step or one gripper
-  command. The only stop is the separate M5 system stop proxy above, not an
-  intent-side stop endpoint.
+- No base pulse or local trajectory execution. The only trajectory path is
+  the PiPER X replay relay above, forwarded to the system gateway; only one
+  joint step or one gripper command goes through the M2b client. The only stop
+  is the separate M5 system stop proxy above, not an intent-side stop endpoint.
 - No `lease`/`motion`/`event` envelope handling beyond validating the generic
   envelope shape; only `hello`/`state`/`safety` are surfaced.
 - No persistent stream recording; the probe is deliberately short.

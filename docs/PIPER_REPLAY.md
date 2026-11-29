@@ -1,0 +1,168 @@
+# PiPER X replay (P3c)
+
+> Status: **Partially verified**, 2026-11-29. The Studio relay, local
+> trajectory store, preview token and mock-gateway tests are implemented. A
+> first supervised hardware replay through the Studio completed one 8 s smoke
+> and aborted one in-flight replay on a system stop. The **physical stop is
+> unverified**: the quick stop left the firmware in emergency-stop/standby,
+> the unbraked arm sagged outside the envelope (j2/j3/j5) and is stable at
+> rest, not holding. Do not move the arm until it is supported, repositioned
+> and the emergency stop is cleared. Evidence:
+> `jcheng-system/e2e/reports/20261129_piper_replay/`.
+
+The PiPER X workspace exposes an `execute` surface at
+`/devices/agilex.piper-x/execute`. It previews and executes one bounded
+`JOINT_TRAJECTORY` through the system layer's single motion entry
+(`POST /v1/motion/validate` + `POST /v1/motion/execute`). The Studio is an
+intent forwarder: it never acquires a lease, never opens CAN or DDS, and never
+executes motion locally.
+
+## 1a. Console router and the writer guard
+
+The PiPER surface is a child of the console router (`configs/consoles.yaml`).
+The PiPER console carries both the capture relay and the replay client; the
+picker can switch consoles without restarting the backend. The replay status
+exposes `capture_connected`, sets `ready=false` while the capture service is
+connected, and `execute` refuses with `REPLAY_CAPTURE_CONNECTED`. The capture
+service and the system gateway are separate external writers of the same CAN
+channel, so the operator must stop/disconnect capture before a replay.
+
+The router owns no device, lease or motion path. A console switch is refused
+while the current console has a local UI lease, active motion or a latched
+stop; a motion-capable switch needs explicit confirmation.
+
+## 1. System side
+
+The executor and gateway are `jcheng-system` main (PRs #48/#49/#51/#52/#53):
+
+| Piece | Role |
+|---|---|
+| `jcheng_vendor.piper_executor.PiperTrajectoryExecutor` | `JOINT_TRAJECTORY` only, `profile` `moveit` or `fast`; enables joints 1-6, enters CAN/MOVE J at 10 %, interpolates at 20 Hz, reads feedback every tick, requires a 0.5 deg deviation, holds at the end; stop sends `0x150` and holds |
+| `jcheng_vendor.piper_control.PiperControlBus` | SocketCAN write path with a hard CAN-ID allowlist (`0x150/0x151/0x155/0x156/0x157/0x471`); the gripper `0x159` is absent |
+| `jcheng_vendor.piper_bridge.PiperCanBridge` | follower-only (`can_follower1`); the leader cannot reach a write path |
+| `jcheng_vendor.piper_gateway_node` | `jcheng_piper_gateway`, loopback `127.0.0.1:8768`, token + `enable_motion:=true`, starts `DISARMED` |
+| `deploy/piper-cell/piper-gateway.{service,run.sh}` | manual-start unit and run script; never enabled at boot |
+
+The runtime profile is `configs/robots/piper_x/profile.yaml` (v2). Its limits
+are the URDF values; the executor's per-tick deviation tolerance is 0.5 deg.
+The gateway also exposes `/v1/leases`, `/v1/safety/arm|disarm|reset` and
+`/v1/motion/stop`, so the operator can arm, take a lease and stop without the
+Studio.
+
+## 2. Studio side
+
+| Piece | Role |
+|---|---|
+| `backend/app/adapters/piper_replay.py` | loopback HTTP client: contract/state/safety/health reads and the two motion intents; no lease method |
+| `backend/app/application/piper_replay_ops.py` | local trajectory store, preview token, confirmation phrase, audit events |
+| `/devices/agilex.piper-x/execute` | operator surface: live state/safety, trajectory list, smoke generator, JSON import, preview, execute, stop |
+
+Trajectories are Studio-local JSON files under
+`JCHENG_PIPER_TRAJECTORY_DIR` (default
+`~/.local/state/jcheng-studio/piper-trajectories`), outside git. The operator
+imports an exported teach episode or generates a measured-relative smoke plan;
+the Studio validates the shape, joint order, increasing time and the **firmware
+command envelope** before storing it.
+
+## 3. Configuration
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `ARMPI_PIPER_REPLAY` | enable the replay surface; hardware mode only | unset |
+| `ARMPI_GATEWAY_V1_URL` | PiPER gateway base URL; loopback (SSH tunnel) | unset |
+| `ARMPI_GATEWAY_V1_TOKEN` | gateway bearer token (`JCHENG_PIPER_GATEWAY_TOKEN` on the Orin) | unset |
+| `ARMPI_GATEWAY_V1_CONTRACT_HASH` | optional expected contract hash | Studio pin |
+| `JCHENG_PIPER_REPLAY_TIMEOUT_S` | backend HTTP timeout | `90.0` |
+| `JCHENG_PIPER_TRAJECTORY_DIR` | Studio-local trajectory store | `~/.local/state/jcheng-studio/piper-trajectories` |
+| `ARMPI_SYSTEM_STOP` | implied by `ARMPI_PIPER_REPLAY=1` | unset |
+
+The deployed gateway is contract v0.3.0, which matches the Studio pin
+(`sha256:8bc92d…`). No hash override is needed for that deployment.
+
+## 4. Operator flow
+
+1. On the Orin, stop or disconnect the operator-side capture service: only one
+   process may write `can_follower1`. Check the follower/leader tx counters.
+2. Start the deployment gateway (manual start; never at boot):
+
+   ```bash
+   JCHENG_PIPER_GATEWAY_TOKEN=<token> \
+       /usr/local/lib/jcheng-system/piper-gateway-run.sh
+   # or the documented source-run form: python3 -m jcheng_vendor.piper_gateway_node
+   ```
+
+   It binds `127.0.0.1:8768` and starts `DISARMED`.
+3. Start the SSH tunnel `-L 8768:127.0.0.1:8768` and the Studio with
+   `ARMPI_DEVICE=agilex.piper-x`, `ARMPI_MODE=hardware`,
+   `ARMPI_HARDWARE_MOTION=0`, `ARMPI_PIPER_REPLAY=1` and the gateway URL/token.
+4. Arm and take a lease with `tools/piper/session.py` (default URL 8768):
+
+   ```bash
+   python3 tools/piper/session.py arm --operator <name> \
+       --confirm I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT
+   python3 tools/piper/session.py lease --holder <name> --ttl-ms 180000
+   ```
+
+   The CLI defaults the deadman window to 30 s for the UI flow. A 1000 ms
+   window expired between acquisition and preview in the first session; the
+   working session used 60 s.
+5. Generate a smoke trajectory from the live pose or import an exported
+   episode, enter the lease id and holder, and press **预览**. The page shows
+   the system report and the confirmation phrase `RUN <id> <n>wp <duration>s`.
+6. Clear the cell, keep the physical power cutoff and the stop button
+   reachable, confirm the checklist, type the phrase and execute.
+7. **系统停止** calls the existing `POST /v1/motion/stop` proxy (latches the
+   system stop; no lease). On `UNKNOWN`, do not retry: inspect the arm, the
+   gateway evidence and the bus, then reset/disarm explicitly.
+
+## 5. Trajectory export
+
+Run the exporter on the Orin with the lerobot python (it has pyarrow):
+
+```bash
+/opt/miniforge3/envs/lerobot/bin/python tools/piper/export_episode.py \
+  --dataset ~/Areas/robotics-lab/piper_datasets/<dataset> \
+  --episode 0 --arm left --out-dir ~/jcheng/piper_trajectories
+```
+
+It reads the `action` column, selects the six joints of one arm, converts
+degrees to radians, checks every point against the firmware command envelope,
+downsamples to at most 20 points, refuses a motion faster than 3 deg/s and
+writes a JSON with provenance. Copy the JSON to the laptop and import it in
+the replay page. The first point is the recorded start; the system requires the
+measured pose within 0.09 rad of it and never pulls the arm to the start.
+
+## 6. Safety boundary
+
+- The Studio never calls `/v1/leases`, `/v1/safety/arm` or `/v1/safety/reset`;
+  those are operator CLI actions. The preview token binds the trajectory hash,
+  lease and holder to the execute call; it is a UI guard, not an authority.
+- The system's runtime profile uses the URDF limits. The firmware command
+  envelope is narrower on j5 (±70 deg vs ±89 deg) and the firmware clamps
+  out-of-envelope targets (R38). The Studio store and exporter reject points
+  outside the firmware envelope; the operator must not bypass that guard.
+- The first authorized session is recorded in
+  `jcheng-system/e2e/reports/20261129_piper_replay/`: smoke COMPLETED (bus
+  verified), stop accepted (9 ms HTTP) and the replay ABORTED. The physical
+  stop is unverified: the quick stop left the firmware in
+  emergency-stop/standby, the arm sagged (j2 -2.46, j3 +1.87, j5 -8.93 deg at
+  07:22Z) and is stable at rest, not holding. The next CAN move must wait for
+  a physical reposition and an emergency-stop clear; the executor's ABORTED
+  result also reports zeros in `measured_positions` (use `/v1/state`).
+
+## 7. Known gaps
+
+- No gripper replay: the AGX gripper profile and force semantics are
+  unverified; the executor never enables motor 7.
+- No time scaling: a teach episode faster than 3 deg/s is refused by the
+  exporter. Record a slower episode or extend the exporter explicitly.
+- The Studio store is a local UI/operator convenience, not the system
+  authority: the system re-validates every command and owns the lease, limits,
+  per-frame confirmation and stop latch.
+- The evidence schema records the terminal result and a stop event, not a
+  per-tick log; the gateway evidence JSONL was empty in the first session
+  because the executor never calls `record_motion`. The Studio audit events
+  and the system report carry the outcome.
+- The post-stop pose can leave the firmware envelope (no brake): the stop is
+  not a physical guarantee. Support the arm and verify the pose before any
+  reset or new replay.

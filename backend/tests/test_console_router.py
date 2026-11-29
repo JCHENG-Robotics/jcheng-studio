@@ -1,0 +1,205 @@
+"""Console router: per-device logical backends, guarded switching and proxy."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.console_config import ConsoleCatalogError, load_console_catalog
+from app.domain.device_catalog import load_device_catalog
+from app.main import create_app
+from app.router import create_router_app
+
+
+def _write_consoles(tmp_path: Path, consoles: list[dict]) -> Path:
+    path = tmp_path / "consoles.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": 1,
+                "default_device": consoles[0]["device_id"],
+                "consoles": consoles,
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _mock_consoles(tmp_path: Path) -> Path:
+    return _write_consoles(
+        tmp_path,
+        [
+            {"device_id": "hiwonder.armpi-ultra", "mode": "mock"},
+            {"device_id": "agilex.piper-x", "mode": "mock"},
+            {"device_id": "rokae.ar5", "mode": "mock"},
+        ],
+    )
+
+
+def _router_client(settings: Settings, clock, consoles: Path) -> TestClient:
+    app = create_router_app(settings=settings, consoles_path=consoles, clock=clock)
+    return TestClient(app)
+
+
+def test_consoles_and_devices_are_forwarded(settings: Settings, clock) -> None:
+    consoles = _mock_consoles(settings.db_path.parent)
+    with _router_client(settings, clock, consoles) as client:
+        payload = client.get("/api/consoles")
+        assert payload.status_code == 200
+        body = payload.json()
+        assert body["active_device_id"] == "hiwonder.armpi-ultra"
+        assert [item["device_id"] for item in body["consoles"]] == [
+            "hiwonder.armpi-ultra",
+            "agilex.piper-x",
+            "rokae.ar5",
+        ]
+        devices = client.get("/api/devices")
+        assert devices.status_code == 200
+        assert devices.json()["active_device_id"] == "hiwonder.armpi-ultra"
+
+
+def test_switch_changes_the_active_console(settings: Settings, clock) -> None:
+    consoles = _mock_consoles(settings.db_path.parent)
+    with _router_client(settings, clock, consoles) as client:
+        response = client.post(
+            "/api/active-device",
+            json={"device_id": "agilex.piper-x", "confirm": True},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["active_device_id"] == "agilex.piper-x"
+        assert response.json()["previous_device_id"] == "hiwonder.armpi-ultra"
+        devices = client.get("/api/devices")
+        assert devices.json()["active_device_id"] == "agilex.piper-x"
+        piper = next(
+            item for item in devices.json()["devices"] if item["id"] == "agilex.piper-x"
+        )
+        assert piper["active"] is True
+        again = client.post(
+            "/api/active-device",
+            json={"device_id": "agilex.piper-x", "confirm": True},
+        )
+        assert again.status_code == 200
+        assert again.json()["previous_device_id"] == "agilex.piper-x"
+
+
+def test_unknown_console_is_rejected(settings: Settings, clock) -> None:
+    consoles = _mock_consoles(settings.db_path.parent)
+    with _router_client(settings, clock, consoles) as client:
+        response = client.post(
+            "/api/active-device",
+            json={"device_id": "vendor.unknown", "confirm": True},
+        )
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "CONSOLE_NOT_FOUND"
+
+
+def test_hardware_console_requires_confirmation(settings: Settings, clock) -> None:
+    consoles = _write_consoles(
+        settings.db_path.parent,
+        [
+            {"device_id": "hiwonder.armpi-ultra", "mode": "mock"},
+            {"device_id": "agilex.piper-x", "mode": "hardware"},
+        ],
+    )
+    with _router_client(settings, clock, consoles) as client:
+        response = client.post(
+            "/api/active-device", json={"device_id": "agilex.piper-x"}
+        )
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "CONSOLE_CONFIRM_REQUIRED"
+        confirmed = client.post(
+            "/api/active-device",
+            json={"device_id": "agilex.piper-x", "confirm": True},
+        )
+        assert confirmed.status_code == 200
+        assert client.get("/api/devices").json()["active_device_id"] == "agilex.piper-x"
+
+
+def test_local_ui_lease_blocks_a_switch(settings: Settings, clock) -> None:
+    consoles = _mock_consoles(settings.db_path.parent)
+    app = create_router_app(settings=settings, consoles_path=consoles, clock=clock)
+    with TestClient(app) as client:
+        service = app.state.router["children"]["hiwonder.armpi-ultra"].state.service
+        lease = service.leases.acquire("router-test", 60)
+        blocked = client.post(
+            "/api/active-device",
+            json={"device_id": "agilex.piper-x", "confirm": True},
+        )
+        assert blocked.status_code == 409
+        assert blocked.json()["error"]["code"] == "CONSOLE_BUSY"
+        assert blocked.json()["error"]["details"]["reason"] == "LEASE_ACTIVE"
+        service.leases.release(lease.lease_id, "router-test")
+        allowed = client.post(
+            "/api/active-device",
+            json={"device_id": "agilex.piper-x", "confirm": True},
+        )
+        assert allowed.status_code == 200
+
+
+def test_websocket_stream_is_proxied(settings: Settings, clock) -> None:
+    consoles = _mock_consoles(settings.db_path.parent)
+    with _router_client(settings, clock, consoles) as client:
+        with client.websocket_connect("/api/ws/state") as websocket:
+            payload = websocket.receive_json()
+        assert isinstance(payload, dict)
+        assert payload
+
+
+def test_single_device_console_has_no_router_api(client) -> None:
+    response = client.get("/api/consoles")
+    assert response.status_code == 404
+
+
+def test_console_catalog_validates_against_the_device_catalog(
+    settings: Settings, tmp_path: Path
+) -> None:
+    device_catalog = load_device_catalog(settings.device_catalog_path)
+
+    mock_with_gateway = _write_consoles(
+        tmp_path,
+        [{"device_id": "agilex.piper-x", "mode": "mock", "gateway_v1": True}],
+    )
+    with pytest.raises(ConsoleCatalogError):
+        load_console_catalog(mock_with_gateway, device_catalog)
+
+    replay_without_gateway = _write_consoles(
+        tmp_path,
+        [{"device_id": "agilex.piper-x", "mode": "hardware", "piper_replay": True}],
+    )
+    with pytest.raises(ConsoleCatalogError):
+        load_console_catalog(replay_without_gateway, device_catalog)
+
+    unknown_device = _write_consoles(
+        tmp_path, [{"device_id": "vendor.unknown", "mode": "mock"}]
+    )
+    with pytest.raises(ConsoleCatalogError):
+        load_console_catalog(unknown_device, device_catalog)
+
+    duplicate = _write_consoles(
+        tmp_path,
+        [
+            {"device_id": "hiwonder.armpi-ultra", "mode": "mock"},
+            {"device_id": "hiwonder.armpi-ultra", "mode": "mock"},
+        ],
+    )
+    with pytest.raises(ConsoleCatalogError):
+        load_console_catalog(duplicate, device_catalog)
+
+    legacy_on_other_device = _write_consoles(
+        tmp_path,
+        [
+            {
+                "device_id": "agilex.piper-x",
+                "mode": "hardware",
+                "legacy_gateway": True,
+            }
+        ],
+    )
+    with pytest.raises(ConsoleCatalogError):
+        load_console_catalog(legacy_on_other_device, device_catalog)

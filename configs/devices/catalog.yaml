@@ -278,13 +278,15 @@ devices:
         phase: P3b
         description: 复用 SafetySupervisor 判定；回放不直接执行运动。
       - id: execute
-        title: 受监督执行
+        title: 轨迹回放（受监督执行）
         route: "execute"
         capability: arm.position_control
         access: intent
-        implementation: planned
-        phase: P3c
-        description: 轨迹经系统的唯一运动入口下发；逐帧总线确认，停止中止在飞帧。
+        implementation: available
+        requires_gateway: true
+        description: >-
+          预览并回放一条受限关节轨迹；系统层应用租约、限位、逐帧 CAN 确认与
+          停止锁存，Studio 只转发意图，不持有租约。
       - id: diagnostics
         title: 诊断
         route: "diagnostics"

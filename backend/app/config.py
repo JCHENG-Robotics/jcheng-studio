@@ -30,6 +30,8 @@ DEFAULT_SESSION_EXPORTS = Path.home() / ".local" / "state" / "armpi-studio" / "e
 # The device catalog is Studio presentation metadata, not a device fact source
 # or a runtime authority. It is validated at startup; see docs/DEVICE_WORKSPACES.md.
 DEFAULT_DEVICE_CATALOG = PROJECT_ROOT / "configs" / "devices" / "catalog.yaml"
+# Console-router deployment metadata: one logical Studio backend per device.
+DEFAULT_CONSOLES = PROJECT_ROOT / "configs" / "consoles.yaml"
 
 
 def _studio_version() -> str:
@@ -81,6 +83,13 @@ class Settings:
     teleop_status_url: str | None = None
     teleop_status_timeout_s: float = 1.0
     system_stop_enabled: bool = False
+    # PiPER X replay surface: two system intents (validate/execute) with an
+    # operator-supplied lease. It never acquires a lease and never opens CAN.
+    piper_replay_enabled: bool = False
+    piper_replay_timeout_s: float = 90.0
+    # Studio-local replay trajectories (outside git). The system gateway owns
+    # the only motion authority; these files are operator-imported data.
+    piper_replay_trajectory_dir: Path = Path.home() / ".local" / "state" / "jcheng-studio" / "piper-trajectories"
     # Operator-side PiPER capture service (HTTP, loopback + token). It owns the
     # cameras and the dataset; the Studio only relays status/controls/preview.
     capture_url: str | None = None
@@ -255,6 +264,41 @@ class Settings:
                 "ARMPI_SYSTEM_STOP=1 requires ARMPI_GATEWAY_V1_URL and "
                 "ARMPI_GATEWAY_V1_TOKEN"
             )
+        # PiPER replay is a hardware-only intent surface. It reuses the /v1
+        # coordinates, requires an operator lease, and implies the system stop
+        # so a stop is always reachable from the same console.
+        piper_replay_flag = _env_bool("ARMPI_PIPER_REPLAY", False)
+        piper_replay_enabled = piper_replay_flag and resolved_mode is Mode.HARDWARE
+        if piper_replay_flag and resolved_mode is not Mode.HARDWARE:
+            message = (
+                "ARMPI_PIPER_REPLAY=1 requires ARMPI_MODE=hardware; the replay "
+                "surface stays disabled"
+            )
+            warnings.append(message)
+            LOGGER.warning(message)
+        if piper_replay_enabled and not (gateway_v1_url and gateway_v1_token):
+            raise ValueError(
+                "ARMPI_PIPER_REPLAY=1 requires ARMPI_GATEWAY_V1_URL and "
+                "ARMPI_GATEWAY_V1_TOKEN"
+            )
+        if piper_replay_enabled:
+            system_stop_enabled = True
+        try:
+            piper_replay_timeout_s = float(
+                os.getenv("JCHENG_PIPER_REPLAY_TIMEOUT_S", "90.0")
+            )
+        except ValueError as exc:
+            raise ValueError(
+                "JCHENG_PIPER_REPLAY_TIMEOUT_S must be a number"
+            ) from exc
+        if piper_replay_timeout_s <= 0:
+            raise ValueError("JCHENG_PIPER_REPLAY_TIMEOUT_S must be positive")
+        piper_replay_trajectory_dir = Path(
+            os.getenv(
+                "JCHENG_PIPER_TRAJECTORY_DIR",
+                str(Path.home() / ".local" / "state" / "jcheng-studio" / "piper-trajectories"),
+            )
+        ).expanduser()
         demo = _env_bool("ARMPI_DEMO", False)
         if demo and resolved_mode is not Mode.MOCK:
             raise ValueError(
@@ -346,6 +390,9 @@ class Settings:
             teleop_status_url=teleop_status_url,
             teleop_status_timeout_s=teleop_status_timeout_s,
             system_stop_enabled=system_stop_enabled,
+            piper_replay_enabled=piper_replay_enabled,
+            piper_replay_timeout_s=piper_replay_timeout_s,
+            piper_replay_trajectory_dir=piper_replay_trajectory_dir,
             capture_url=capture_url,
             capture_token=capture_token,
             capture_timeout_s=capture_timeout_s,
