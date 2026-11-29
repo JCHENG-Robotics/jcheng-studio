@@ -4,7 +4,8 @@
 # Starts, in order:
 #   1. the operator-side capture service (piper_web.py) on the Orin,
 #   2. an SSH tunnel to 127.0.0.1 (the Studio only talks to loopback),
-#   3. the Studio console with JCHENG_CAPTURE_URL/TOKEN wired.
+#   3. the Studio console with JCHENG_CAPTURE_URL/TOKEN wired and
+#      ARMPI_DEVICE defaulting to agilex.piper-x.
 #
 # The Studio stays an HTTP client: no DDS, no camera, no CAN. The capture
 # service is the only owner of the arm and the cameras. Starting a session is
@@ -156,15 +157,10 @@ start_tunnel() {
 
 start_studio() {
     if ss -ltn 2>/dev/null | grep -q ":$STUDIO_PORT "; then
-        local code
+        local code pid cwd cmd
         code="$(curl -s -o /dev/null -w '%{http_code}' -m 2 \
             "http://127.0.0.1:$STUDIO_PORT/api/capture/status" 2>/dev/null || true)"
-        if [[ "$code" == "200" || "$code" == "502" ]]; then
-            echo "Studio already listening on :$STUDIO_PORT and capture-configured (reusing)"
-            return 0
-        fi
         if [[ "$RESTART_STUDIO" == "1" ]]; then
-            local pid cwd cmd
             pid="$(ss -ltnp 2>/dev/null | grep ":$STUDIO_PORT " | grep -oP 'pid=\K[0-9]+' | head -1)"
             [[ -n "$pid" ]] || fail "cannot find the process on :$STUDIO_PORT; stop it manually"
             cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
@@ -175,13 +171,17 @@ start_studio() {
             kill "$pid" 2>/dev/null || true
             for _ in $(seq 1 8); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
             kill -9 "$pid" 2>/dev/null || true
-            echo "stopped stale Studio pid $pid (it predates /api/capture)"
+            echo "stopped Studio pid $pid"
+        elif [[ "$code" == "200" || "$code" == "502" ]]; then
+            echo "Studio already listening on :$STUDIO_PORT and capture-configured (reusing)"
+            return 0
         else
             fail "Studio on :$STUDIO_PORT is not capture-configured (http ${code:-none}); restart it with --restart-studio or set STUDIO_PORT=8020"
         fi
     fi
     JCHENG_CAPTURE_URL="http://127.0.0.1:$LOCAL_PORT" \
     JCHENG_CAPTURE_TOKEN="$TOKEN" \
+    ARMPI_DEVICE="${ARMPI_DEVICE:-agilex.piper-x}" \
     ARMPI_STUDIO_STATE_DIR="$STATE_DIR/studio" \
     PORT="$STUDIO_PORT" \
         "$REPO_ROOT/tools/studio/start_studio.sh" "${STUDIO_ARGS[@]}" \

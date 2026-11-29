@@ -70,6 +70,13 @@ tools/studio/start_capture.sh --stop --no-convert
 tools/studio/start_capture.sh --restart-studio
 ```
 
+The capture Studio binds `ARMPI_DEVICE=agilex.piper-x` by default so the PiPER
+workspace is the active device instead of the ArmPi archive view; set
+`ARMPI_DEVICE` explicitly to override it. The Studio is in mock mode and the
+capture relay is independent of the `/v1` gateway, so the PiPER read/execute
+surfaces remain `not_configured` on this console; live state and replay belong
+to the replay Studio (8123) with the PiPER gateway running.
+
 The script keeps the token in `~/.config/jcheng/capture-token` (0600), state
 and logs in `~/.local/state/jcheng-capture/`, and refuses to touch a port that
 belongs to another service (the llama-server on 8080). A remote service that is
