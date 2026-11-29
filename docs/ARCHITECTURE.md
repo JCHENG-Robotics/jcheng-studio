@@ -1,11 +1,13 @@
 # Architecture — jcheng-studio
 
-> Status: **Experimental** as of 2026-11-28. Version 0.8.0.
+> Status: **Experimental** as of 2026-11-29. Version 0.9.0.
 > v0.7.0 ports the frozen console backend and UI, adds the read-only `/v1`
 > REST and `/v1/ws/state` clients, the M2a session store, the M2b joint/gripper
-> intent path and the M3 offline replay. v0.8.0 adds the M5 teleop panel; the
-> 2026-11-28 device-first console (device catalog, picker and per-device
-> workspaces) is in the Unreleased section. See
+> intent path and the M3 offline replay. v0.8.0 adds the M5 teleop panel; v0.9.0
+> adds the PiPER X replay relay (a `JOINT_TRAJECTORY` validate/execute pair
+> with an operator-supplied lease and a Studio preview token); the 2026-11-28
+> device-first console (device catalog, picker and per-device workspaces) is in
+> the Unreleased section. See
 > [`DEVICE_WORKSPACES.md`](DEVICE_WORKSPACES.md). The ported legacy HTTP
 > adapter is documented in [`MIGRATION.md`](MIGRATION.md) and is not the
 > ecosystem contract.
@@ -56,6 +58,7 @@ Rules that come from the ecosystem and are not negotiable here:
 | `/v1` read-only REST client | `backend/app/adapters/gateway_v1.py` | HTTP, Bearer, GET only | health/contract/state/safety; no lease, motion or stop |
 | `/v1/ws/state` read-only client | `backend/app/adapters/gateway_v1_stream.py` | WebSocket, Bearer, one subscription | hello/state/safety; bounded reconnect; no intent |
 | `/v1` intent client | `backend/app/adapters/gateway_v1_intent.py` | HTTP POST, Bearer | validate/execute one joint/gripper intent; operator-supplied lease; no lease acquisition |
+| PiPER replay client | `backend/app/adapters/piper_replay.py` | HTTP POST/GET, Bearer, loopback | validate/execute one `JOINT_TRAJECTORY`, read the deployed contract; Studio-local trajectory JSON store; operator-supplied lease and holder; no lease or stop method |
 | Offline replay | `backend/app/analysis/session_replay.py` | In-process, files | commanded/measured separated; delta only with joint order; hashed export |
 | Session store | `backend/app/sessions/store.py` | SQLite outside git | Append-only events; authorization gate; no lease |
 | Mock adapter | `backend/app/adapters/mock.py` | In-process | Synthetic data; labelled `simulated` |
@@ -83,7 +86,10 @@ Failures degrade the session. No token is stored; the gateway URL drops
 userinfo, query and fragment. A restart closes sessions left active. M2b adds
 joint/gripper intent: the operator supplies a system-issued lease, the Studio
 submits validate/execute, records the result, and never acquires or holds a
-lease itself. There is no base pulse, trajectory or stop endpoint in M2b. M3
+lease itself. There is no base pulse or intent-side stop endpoint in M2b. The
+PiPER X replay surface is a separate relay for one `JOINT_TRAJECTORY`
+(`profile=fast`) with a Studio preview token, a confirmation phrase and an
+operator-supplied lease id and holder ([PIPER_REPLAY.md](PIPER_REPLAY.md)). M3
 replays a session record offline: `commanded` targets and gateway `measured`
 positions stay separate, a joint delta is computed only for a COMPLETED step
 with a recorded joint order, and the export is hashed with versions, contract
@@ -108,9 +114,11 @@ The console opens on a device picker instead of a single hard-coded robot:
   inspectable and every live surface reports `not_connected` with the active
   device named.
 - `hiwonder.armpi-ultra` keeps the existing console and is `Frozen`;
-  `agilex.piper-x` is an admission scaffold (`teach`/`replay`/`execute` are
-  `planned` P3a/P3b/P3c; read surfaces are `not_configured` until the P2
-  gateway exists); `rokae.ar5` is `planned` behind the P4 identity gate.
+  `agilex.piper-x` has an operator-side teach surface and a system-gateway
+  replay surface (`execute`); its live status is `not_configured` without a
+  gateway, `degraded` when unreachable, and the replay surface is `available`
+  only with `ARMPI_PIPER_REPLAY=1` and a ready gateway. `rokae.ar5` is
+  `planned` behind the P4 identity gate.
 
 The full catalog schema, status rules, binding model and known gaps are in
 [`DEVICE_WORKSPACES.md`](DEVICE_WORKSPACES.md).

@@ -2,6 +2,14 @@
 # jcheng-studio is an L4 operator application: the ArmPi Debug Studio console
 # and its backend (JCHENG-Robotics/.github docs/repo-taxonomy.md, layer L4).
 #
+# v0.9.0 adds the PiPER X replay surface: two system intents
+# (`JOINT_TRAJECTORY` validate and execute) forwarded to the system PiPER
+# gateway with an operator-supplied lease id and holder. The Studio still has
+# no lease method, no device/CAN/DDS path and no local motion execution; the
+# system layer owns the lease, limits, per-frame bus confirmation and the stop
+# latch. A Studio-side preview token binds the approved trajectory hash, lease
+# and holder to the execute call. The teach surface stays operator-side HTTP.
+#
 # v0.8.0 adds the M5 teleop panel: a read-only teleop status poll and one
 # opt-in system stop proxy (`POST /v1/motion/stop`, latches; no lease, no
 # motion execution). The Studio still has no ROS runtime surface: no DDS
@@ -27,7 +35,7 @@
 # scopes, not authority. No ROS runtime surface is gained by the /v1 clients.
 schema_version: 1
 name: jcheng-studio
-version: 0.8.0
+version: 0.9.0
 contract:
   interfaces: ">=0.3,<0.4"
   contract_hash: "sha256:8bc92d18a503ec54db443596eec232b5117f4c6d510f7493d4e107b93a5d3358"

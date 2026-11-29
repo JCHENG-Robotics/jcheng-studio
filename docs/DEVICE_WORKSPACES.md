@@ -1,9 +1,11 @@
 # Device-first console — workspaces, catalog and binding
 
-> Status: **Experimental** as of 2026-11-28. The catalog, the picker and the
-> device workspaces are implemented and covered by the mock/offline suite. No
-> PiPER X hardware is present; no live PiPER X gateway exists in this
-> workspace. Nothing here is a safety envelope or a hardware validation.
+> Status: **Experimental** as of 2026-11-29. The catalog, the picker and the
+> device workspaces are implemented and covered by the mock/offline suite. The
+> PiPER X replay relay is mock-gateway verified; the PiPER gateway and executor
+> live in `jcheng-system` and are deployed separately. No PiPER X hardware
+> session is recorded in this repository. Nothing here is a safety envelope or
+> a hardware validation.
 
 The console is no longer one hard-coded robot. It opens on a **device picker**:
 
@@ -80,12 +82,12 @@ devices:
         implementation: available    # available | planned
         description: ...
       - id: execute
-        title: 受监督执行
+        title: 轨迹回放（受监督执行）
         route: "execute"
         capability: arm.position_control
         access: intent
-        implementation: planned
-        phase: P3c
+        implementation: available
+        requires_gateway: true
         description: ...
 ```
 
@@ -126,12 +128,16 @@ Resolution order for a function:
 4. the active device is the ArmPi adapter → reuse the existing capability
    registry status for that surface (`overview`, `joints`, `teleop`, …);
 5. the active device is a `gateway_v1` device → read surfaces inherit the
-   gateway status; intent surfaces stay `not_configured` until the execution
-   path exists.
+   gateway status; an `intent` function with `requires_gateway: true` resolves
+   from the replay gate: `not_configured` when `ARMPI_PIPER_REPLAY` is off or
+   the gateway URL is unset, `degraded` when the gateway is unreachable or not
+   ready, and `available` when the gate and gateway are ready. The `teach`
+   intent function resolves from `JCHENG_CAPTURE_URL`.
 
-PiPER X's P3a/P3b/P3c entries are therefore visible as `planned` on every
-build, and its read surfaces become `read_only` only when a PiPER X `/v1`
-gateway is configured and ready.
+PiPER X's `replay` (P3b offline decision) stays `planned`; its `execute`
+surface is the P3c replay relay and is available only with the gate and a
+ready system gateway. Its read surfaces become `read_only` (or `available`
+when the replay gate is on) only when a PiPER X `/v1` gateway is configured.
 
 ## 4. Binding model
 
@@ -166,20 +172,22 @@ read-only PiPER X gateway for a diagnostic probe, use hardware mode with
 `ARMPI_HARDWARE_MOTION=0`; the local adapter is still the ArmPi one, so this
 does not create a PiPER X motion path.
 
-PiPER X's binding kind is `gateway_v1`, but the P2 read-only backend and P3
-execution path are **not implemented** in `jcheng-system` yet. Until they are:
+PiPER X's binding kind is `gateway_v1`; the P2 read-only backend and the P3
+replay gateway live in `jcheng-system` and are deployed separately. Until a
+gateway is configured:
 
 - `GET /api/devices` reports `not_configured` for live PiPER X surfaces;
 - the device diagnostics page can probe `ARMPI_GATEWAY_V1_URL` and shows
   `NOT_CONFIGURED` rather than fabricating state;
-- `teach`, `replay` and `execute` are `planned` with their P2/P3 phases.
+- `teach` depends on `JCHENG_CAPTURE_URL`; `execute` is `not_configured`
+  unless `ARMPI_PIPER_REPLAY=1`; `replay` stays an offline P3b placeholder.
 
 ## 5. Registered devices
 
 | Device | Platform | Binding | Workspace |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen (2026-11-28) | `local_armpi` | 11 existing surfaces, read-only / gated as before |
-| `agilex.piper-x` | Experimental, unverified | `gateway_v1` (not built) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c) |
+| `agilex.piper-x` | Experimental, unverified | `gateway_v1` (system PiPER gateway, separate deployment) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c replay relay) |
 | `rokae.ar5` | Planned, P4 identity gate | `none` | overview and profile only; all `planned` |
 
 The ArmPi entry keeps the existing console and its `Frozen` status. It is not
@@ -226,17 +234,20 @@ dependency changes only a status and its detail.
 | Viewed device is not bound | Workspace shows a profile view; live surfaces `not_connected` |
 | Gateway URL unset | Binding `not_configured`; diagnostics probe returns `NOT_CONFIGURED` |
 | Gateway configured but unreachable | Binding `degraded` with the first error |
-| PiPER X P3 surface selected | Page explains the phase and the prerequisites; no controls pretend to work |
+| PiPER X replay selected without the gate or gateway | The page shows `not_configured`/`degraded` and the env/CLI guidance; no control pretends to work |
 | ArmPi frozen | Existing read-only/blocked statuses are unchanged; no new ArmPi feature is added |
 
 ## 9. Known gaps
 
-- The PiPER X runtime does not exist: there is no P2 read-only backend, no P3
-  capture/replay/execution, and no live joint feedback in this workspace.
-- Even with `ARMPI_GATEWAY_V1_URL` configured, the PiPER X workspace does not
-  stream state. The backend's live state pipeline is still the ArmPi adapter;
-  the `/v1` probe is a diagnostic read, not a PiPER X state feed. Adding the
-  read-only feedback surface is part of the P2 follow-up.
+- The PiPER X runtime lives in `jcheng-system`: the P2 read-only backend and
+  the P3 replay gateway are separate deployments. The Studio relay is
+  mock-gateway verified; no hardware session is recorded in this repository.
+- The replay page reads live state from the PiPER `/v1` gateway. The backend's
+  local live-state pipeline is still the ArmPi adapter; the PiPER status is a
+  gateway read, not the local adapter.
+- The replay surface requires an operator CLI for arm/lease (the Studio never
+  calls `/v1/leases` or the arm/disarm endpoints); the page shows the exact
+  commands.
 - The catalog facts and SHA-256 pins were read from the `jcheng-devices`
   **working tree** on 2026-11-28. That repository had uncommitted device
   registration work at snapshot time. Recompute the pins after it lands.

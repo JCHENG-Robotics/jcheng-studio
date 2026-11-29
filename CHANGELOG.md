@@ -130,6 +130,37 @@ All notable changes to this project are documented here. Format based on
 - No system, mobile or interface change; no hardware session; no robot
   connection.
 
+## [0.9.0] — 2026-11-29
+
+### Added
+
+- PiPER X replay surface at `/devices/agilex.piper-x/execute`: the operator
+  selects a gateway-registered `JOINT_TRAJECTORY`, previews it through the
+  system `validate` intent, and executes it with a system-issued lease id and
+  holder. The Studio forwards intent only; it never acquires or holds a lease
+  and never opens CAN or DDS. A preview token binds the approved trajectory
+  hash, lease and holder, and the execute call requires the printed
+  confirmation phrase.
+- `backend/app/adapters/piper_replay.py` (loopback HTTP client with two motion
+  intents and no lease method), `backend/app/application/piper_replay_ops.py`
+  and `GET /api/piper/replay/status|trajectories`,
+  `POST /api/piper/replay/validate|execute`.
+- `ARMPI_PIPER_REPLAY=1` (hardware only, requires the `/v1` URL/token) and
+  `JCHENG_PIPER_REPLAY_TIMEOUT_S`; enabling replay also enables the existing
+  system stop proxy so a stop stays reachable.
+- `backend/tests/test_piper_replay.py`: mock gateway status, trajectory
+  listing, validate/execute, preview-token enforcement, confirmation mismatch,
+  UNKNOWN result and the no-`/v1/leases` assertion.
+- `docs/PIPER_REPLAY.md`, the available PiPER `execute` catalog function and
+  status resolution for a motion-capable gateway.
+
+### Changed
+
+- An active PiPER X workspace with the replay surface enabled reports its
+  `execute` function as `available`; with replay disabled it reports
+  `not_configured`; an unreachable gateway stays `degraded`. The `teach`
+  surface now reports `available` when `JCHENG_CAPTURE_URL` is configured.
+
 ## [0.8.0] — 2026-11-26
 
 ### Added

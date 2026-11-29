@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-11-28. Version 0.8.0.
+> Status: **Experimental** as of 2026-11-29. Version 0.9.0.
 > The frozen ArmPi Debug Studio console has been ported from the
 > `jcheng-manipulation` baseline. The read-only `/v1` REST client
 > (health, contract, state, safety) and `/v1/ws/state` subscription are
@@ -23,8 +23,8 @@ ecosystem home of the ArmPi Debug Studio. It is the human-facing surface for
 connection and diagnostics, joint and gripper debugging, trajectory inspection
 and experiment records. It reaches the robot only through a
 `jcheng-system` gateway over HTTP/WS: it joins no DDS domain, opens no device
-and never executes motion. Every action it proposes is validated and executed
-— or rejected — by the system layer.
+and never executes motion locally. Every action it proposes is validated and
+executed — or rejected — by the system layer.
 
 ## Device-first console (2026-11-28)
 
@@ -38,7 +38,7 @@ device fact source, a contract or a runtime authority.
 | Device | State | Binding | Workspace |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen (2026-11-28) | local ArmPi adapter | the existing 11 surfaces, read-only/gated as before |
-| `agilex.piper-x` | Experimental, unverified | `/v1` (P2 not built) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c) |
+| `agilex.piper-x` | Experimental, unverified | system `/v1` (P2 read-only + P3 replay gateway; deployed separately) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c replay surface) |
 | `rokae.ar5` | Planned, P4 identity gate | none | overview and profile only |
 
 One backend binds one device through `ARMPI_DEVICE` and a restart; the picker
@@ -47,9 +47,13 @@ inspectable and every live surface reports `not_connected` with the active
 device named. Old top-level paths redirect to the ArmPi workspace.
 
 See [`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md) for the catalog
-schema, status rules, binding model and known gaps. PiPER X has no runtime yet:
-its read surfaces report `not_configured`, and teach/replay/execute stay
-`planned` until `jcheng-system` implements P2/P3.
+schema, status rules, binding model and known gaps. The PiPER X runtime lives
+in `jcheng-system` (P2 read-only feedback and the P3 replay gateway), not in
+this repository. Without a configured gateway the live surfaces report
+`not_configured`; the `execute` replay surface is `available` only with
+`ARMPI_PIPER_REPLAY=1` and a ready gateway, and its hardware path is
+**Unverified** until an authorized session records evidence in
+`jcheng-system/e2e/reports/`.
 
 ## Scope and boundary
 
@@ -85,6 +89,7 @@ repository's boundary. The complete source and exclusion record is in
 | M2a operator-session store and authorization gate | `backend/app/sessions/`; Diagnostics page | Complete; SQLite outside git, seal/export tested |
 | M2b joint/gripper intent forwarding | `backend/app/adapters/gateway_v1_intent.py`; Diagnostics page | Complete; operator-supplied lease, mock validate/execute verified |
 | M3 offline session replay and commanded/measured analysis | `backend/app/analysis/session_replay.py`; Diagnostics page | Complete; provenance-labelled replay and hashed export |
+| PiPER X replay relay (`validate` + `execute`) | `backend/app/adapters/piper_replay.py`; `backend/app/application/piper_replay_ops.py`; `/execute` page | Complete against a mock gateway; hardware path Unverified |
 | React/TypeScript console with eleven pages, the device picker and per-device workspaces | `frontend/` | Ported; production build passes |
 | Capability registry (always-visible status for every surface) | `backend/app/application/capability_ops.py`; `/capabilities` page | Complete; hardware read-only and demo probes recorded |
 | Offline demo mode | `tools/studio/start_studio.sh --demo`; `ARMPI_DEMO=1` | Complete; mock data labelled `SIMULATION`, no motion |
@@ -111,7 +116,7 @@ acquires, renews, releases or holds a lease.
 jcheng-studio/
 ├── backend/
 │   ├── app/                     # FastAPI app, adapters, safety core, domain, persistence
-│   └── tests/                   # 191 passed; REST/WS, session, intent and replay paths
+│   └── tests/                   # backend suite passes; REST/WS, session, intent, capture and replay paths
 ├── packages/jcheng_core/        # shared pure-Python stats and point-cloud primitives
 ├── configs/                     # joint mapping, takeover contract, visual model, calibration,
 │                                # device catalog (Studio presentation projection)
@@ -214,13 +219,14 @@ domain.
 | M2a session lifecycle, authorization refusal, seal/export hash and redaction | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py); [evidence](evidence/20261126_sessions/README.md) |
 | M2b joint/gripper intent validate + execute, lease supplied by operator, no `/v1/leases` call | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [evidence](evidence/20261126_intent/README.md) |
 | M3 offline replay keeps commanded and measured separate, computes a joint delta only when the joint order is recorded, and exports a hashed analysis | Verified (L2, offline, 2026-11-26) | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py); [evidence](evidence/20261126_replay/README.md) |
+| PiPER X replay relay: validate/execute with an operator-supplied lease and holder, a Studio preview token, a confirmation phrase and no `/v1/leases` call | Verified (L2, mock gateway, 2026-11-29) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
 | Frontend production build passes | Verified (L0, 2026-11-26) | [`evidence/20261126_replay/frontend-build.txt`](evidence/20261126_replay/frontend-build.txt) |
 | No device path, DDS/ROS interface, vendor topic or motion call appears in scanned code, config or scripts | Verified (L0, 2026-11-26) | `tests/test_no_hardware.py`; [gate record](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API paths (preview, execute, peripherals, task plan) | Verified (L2, mock only, 2026-11-26) | `backend/tests/` |
 | Playwright browser E2E | Unverified | Not run in this port |
 | Legacy gateway integration (read-only or motion) | Unverified | The legacy adapter is not exercised here |
 | Hardware acceptance (M4) | Not started | M4 roadmap |
-| Hardware motion | Unverified | No session authorized; no hardware evidence in this repository |
+| Hardware motion | Unverified | No hardware session recorded in this repository; the PiPER gateway evidence lives in `jcheng-system/e2e/reports/` |
 
 Full report: [ACCEPTANCE.md](ACCEPTANCE.md).
 

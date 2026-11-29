@@ -18,7 +18,7 @@ it finds:
 | `name` | `jcheng-studio` | application identity |
 | `version` | `0.7.0` | must match `VERSION` |
 | `contract.interfaces` | `>=0.2,<0.3` | pinned contract range |
-| `contract.contract_hash` | `sha256:afca22…c35b1c` | must match the interfaces manifest |
+| `contract.contract_hash` | `sha256:8bc92d…a5d3358` | must match the interfaces manifest |
 | `safety.class` | `observer` | intent forwarder; the system layer executes motion |
 | `safety.scopes` | `["arm", "gripper"]` | intent scopes; the Studio holds no authority |
 | `safety.requires_lease` | `true` | the operator supplies a system-issued lease; the Studio is never the lease holder |
@@ -52,7 +52,8 @@ no second path: no SSH, no vendor SDK, no ROS topic, no serial device.
 | State and safety | `GET /v1/state`, `GET /v1/safety` (M1a); the live stream is `/v1/ws/state` (M1b) |
 | WebSocket | One `/v1/ws/state` subscription using `jcheng-ws.v1.json` (`hello`, `state`, `safety`, `lease`, `motion`, `event`, `ping`, `pong`); `hello`/`state`/`safety` surfaced |
 | Intent (M2b) | `POST /v1/motion/validate` and `/v1/motion/execute` for one joint/gripper command, hardware-only and opt-in (`ARMPI_SYSTEM_INTENT=1`), only in an authorized session and with an operator-supplied system lease; no `/v1/leases` call |
-| Ports | Deployment detail, not contract: `jcheng-system` documents 8766 (supervised) and 8767 (read-only). The Studio reads the configured URL and assumes nothing |
+| PiPER replay (P3c) | `POST /v1/motion/validate` and `/v1/motion/execute` for one `JOINT_TRAJECTORY` (`profile=fast`), hardware-only and opt-in (`ARMPI_PIPER_REPLAY=1`), with an operator-supplied lease id and holder, a Studio preview token and the printed confirmation phrase; trajectories come from the Studio-local JSON store; no `/v1/leases` call |
+| Ports | Deployment detail, not contract: `jcheng-system` documents 8766 (ArmPi supervised), 8767 (read-only telemetry) and 8768 (PiPER gateway). The Studio reads the configured URL and assumes nothing |
 | Middleware | No DDS, no RMW, no `CYCLONEDDS_URI`. HTTP/WS only |
 
 The legacy adapter uses the separate `ARMPI_GATEWAY_URL` and

@@ -1359,3 +1359,79 @@ export interface CaptureEpisodePayload {
   ok: boolean;
   episode: CaptureEpisode;
 }
+
+// PiPER X replay (system /v1 gateway; the Studio forwards intent only).
+export interface PiperReplayState {
+  joint_names: string[];
+  positions: number[];
+  fresh: boolean;
+  truth?: string;
+  verification?: string;
+  profile_hash?: string;
+}
+
+export interface PiperReplaySafety {
+  state: string;
+  stop_latched: boolean;
+  violation_codes?: string[];
+  violations?: string[];
+}
+
+export interface PiperReplayStatus {
+  enabled: boolean;
+  configured: boolean;
+  reachable: boolean;
+  ready: boolean;
+  health_status?: string;
+  contract?: Record<string, unknown>;
+  contract_hash?: string;
+  state?: PiperReplayState;
+  safety?: PiperReplaySafety;
+  trajectory_dir?: string;
+  error?: { code: string; message: string; status?: number | null };
+}
+
+export interface PiperReplayTrajectorySummary {
+  id: string;
+  name?: string;
+  valid: boolean;
+  point_count?: number;
+  duration_s?: number;
+  source?: {
+    kind?: string;
+    dataset?: string;
+    episode?: number | null;
+    task?: string;
+    unit?: string;
+  };
+  points_sha256?: string;
+  error?: string;
+}
+
+export interface PiperReplayTrajectories {
+  directory: string;
+  count: number;
+  items: PiperReplayTrajectorySummary[];
+}
+
+export interface PiperReplayValidation {
+  approved: boolean;
+  trajectory: {
+    id: string;
+    point_count: number;
+    duration_s: number;
+    points_sha256?: string;
+    source?: Record<string, unknown>;
+  };
+  validation: IntentValidation;
+  preview_token: string;
+  confirm_phrase: string;
+  expires_at: string;
+  contract_hash?: string;
+}
+
+export interface PiperReplayExecuteResult {
+  trajectory_id: string;
+  points_sha256?: string;
+  result: IntentMotionResult;
+}

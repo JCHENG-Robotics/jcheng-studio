@@ -29,8 +29,11 @@ browser (Studio surface)
 ```
 
 The capture service is the only owner of the cameras and the arm. The leader
-stays read-only; the follower executes the taught motion. Studio has no device
-or motion path.
+stays read-only; the follower executes the taught motion. Studio has no local
+device or motion path; replay intent is forwarded to the system PiPER gateway
+by the separate replay surface ([PIPER_REPLAY.md](PIPER_REPLAY.md)). The
+capture service must be stopped or disconnected before the system gateway
+writes `can_follower1`: only one process may own the arm.
 
 ## Configuration
 

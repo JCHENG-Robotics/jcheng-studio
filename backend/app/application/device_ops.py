@@ -203,11 +203,19 @@ class DeviceOperations:
                     "kind": kind,
                     "status": NOT_CONFIGURED,
                     "detail": (
-                        "ARMPI_GATEWAY_V1_URL 未配置；P2 只读后端与 P3 执行尚未"
-                        "在 jcheng-system 实现。"
+                        "ARMPI_GATEWAY_V1_URL 未配置；设置 PiPER /v1 网关地址后可用。"
                     ),
                 }
             if probe.get("ready"):
+                if self.settings.piper_replay_enabled:
+                    return {
+                        "kind": kind,
+                        "status": AVAILABLE,
+                        "detail": (
+                            "系统 /v1 已连接；只读 + 意图（租约由操作员提供，"
+                            "Studio 不持有租约）。"
+                        ),
+                    }
                 return {
                     "kind": kind,
                     "status": READ_ONLY,
@@ -273,6 +281,36 @@ class DeviceOperations:
             if function.access == "offline":
                 return AVAILABLE, "离线工具可用；不接触设备。"
             if function.access == "intent":
+                if function.requires_gateway:
+                    if not self.settings.piper_replay_enabled:
+                        return (
+                            NOT_CONFIGURED,
+                            "PiPER 回放未启用；设置 ARMPI_PIPER_REPLAY=1 并配置 /v1 网关。",
+                        )
+                    probe = self.gateway_v1_status()
+                    if not probe.get("configured"):
+                        return (
+                            NOT_CONFIGURED,
+                            "ARMPI_GATEWAY_V1_URL 未配置；回放入口不可用。",
+                        )
+                    if probe.get("ready"):
+                        return (
+                            AVAILABLE,
+                            "系统意图已启用；租约、限位与停止仍由系统层执行。",
+                        )
+                    errors = probe.get("errors") or []
+                    message = errors[0].get("message") if errors else "网关未就绪"
+                    return DEGRADED, str(message)
+                if function.id == "teach":
+                    if self.settings.capture_url:
+                        return (
+                            AVAILABLE,
+                            "采集服务已配置；连接与录制状态见页面。",
+                        )
+                    return (
+                        NOT_CONFIGURED,
+                        "JCHENG_CAPTURE_URL 未配置；设置后采集面可用。",
+                    )
                 return (
                     NOT_CONFIGURED,
                     "Studio 只转发意图；该执行路径尚未接入 /v1。",

@@ -21,6 +21,7 @@ from .application.diagnostics_ops import DiagnosticsOperations
 from .application.experiment_ops import ExperimentOperations
 from .application.gateway_ops import GatewayV1Operations
 from .application.motion_ops import MotionOperations
+from .application.piper_replay_ops import PiperReplayOperations
 from .application.session_ops import SessionOperations
 from .application.teleop_ops import TeleopOperations
 # Re-exported for the existing task tests; the implementation now lives in
@@ -95,6 +96,7 @@ class RobotService(
     TeleopOperations,
     CapabilityOperations,
     DeviceOperations,
+    PiperReplayOperations,
 ):
     def __init__(
         self,

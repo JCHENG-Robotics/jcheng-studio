@@ -82,8 +82,9 @@
 | The local `/api/control/*` lock is a UI concurrency lock (`motion_authorization: false`); motion ops contain no `self.leases.check` and the safety report marks the check advisory | L1/L2 | `backend/tests/test_legacy_motion_disabled.py`; `backend/app/safety/lease.py` |
 | A mock process cannot call a real system: `Settings.from_env` clears the `/v1` URL/token, disables the system stop and records a startup warning | L1 | `backend/tests/test_legacy_motion_disabled.py` |
 | `GET /api/devices` returns the three registered devices; the catalog is a Studio projection and no device, DDS or vendor path is added | L0/L1 | `backend/tests/test_devices.py`; `tests/test_no_hardware.py`; `evidence/20261128_device_workspaces/devices-api.json` |
-| A non-bound device stays visible; its static profile is `available`, live surfaces are `not_connected`, and PiPER X teach/replay/execute are `planned` (P3a/P3b/P3c) | L1 | `backend/tests/test_devices.py` |
-| An active PiPER X with no gateway reports `not_configured`; with an unreachable gateway it reports `degraded`; the P3 surfaces stay `planned` | L1 | `backend/tests/test_devices.py` |
+| A non-bound device stays visible; its static profile is `available`, live surfaces are `not_connected`, and the PiPER X replay `execute` surface is `not_connected` before any intent status is resolved | L1 | `backend/tests/test_devices.py` |
+| An active PiPER X with no gateway reports `not_configured`; with an unreachable gateway it reports `degraded`; the replay `execute` surface is `not_configured` when `ARMPI_PIPER_REPLAY` is off and `available` when the replay gate and gateway are ready | L1 | `backend/tests/test_devices.py`; `backend/tests/test_piper_replay.py` |
+| PiPER X replay relay: the operator supplies the lease id and holder; `validate` returns a preview token bound to the trajectory hash, and `execute` requires the confirmation phrase; the Studio never calls `/v1/leases` | L2 (mock gateway) | `backend/tests/test_piper_replay.py` |
 | An unknown `ARMPI_DEVICE`, an unknown capability reference or a duplicate function route fails closed at startup/load | L1 | `backend/tests/test_devices.py` |
 | The SPA root is the device picker; `/devices/<id>/<surface>` is the canonical workspace; the old top-level paths redirect to the ArmPi workspace | L0/L1 | `frontend/src/App.tsx`; `npm run build`; `evidence/20261128_device_workspaces/` |
 
@@ -97,8 +98,8 @@
 | Teleop panel browser E2E and a real teleop process | Backend routes tested; panel is build-verified; the live run used the demo harness | UI/staleness rendering is not browser-tested |
 | Legacy gateway integration | No gateway in this repository | The ported hardware path is unproven here |
 | Legacy motion under the double switch | Mock adapter only in this pass; the frozen gateway is not in this repository | The deprecated transport is unproven here and is not a supported default |
-| PiPER X live read-only feedback (P2) | The `jcheng-system` P2 backend and a PiPER X unit are not present | The PiPER X workspace shows `not_configured`; no measured joint data exists here |
-| PiPER X teach/replay/execute (P3a/P3b/P3c) | Runtime not implemented; surfaces are `planned` placeholders | No capture, replay decision or supervised execution evidence |
+| PiPER X live read-only feedback (P2) | The `jcheng-system` P2 backend and the PiPER gateway are deployed outside this repository; no hardware session was recorded here | The workspace shows `not_configured`/`degraded` without a gateway; no hardware evidence is claimed here |
+| PiPER X replay hardware path (P3c) | The Studio relay is mock-gateway tested; the harness/executor live in `jcheng-system` and no authorized hardware session was recorded here | The replay surface is not a hardware validation; `jcheng-system/e2e/reports/` owns that evidence |
 | AR5 identity, SDK, URDF and controller | P4 identity gate not passed; no local assets | The AR5 workspace is `planned`; no code or plan uses it |
 | Device-first browser E2E | Specs were updated to the new entry path but not run here | Redirects and device navigation are build/browser-checked, not CI-tested |
 | Lease acquisition/ownership by the Studio | By design it acquires no motion lease; `/api/control/*` is a UI concurrency lock and the operator supplies the System lease | No end-to-end lease UI in this console yet |
@@ -110,7 +111,8 @@
   The frozen `ros2_gateway` remains in `jcheng-manipulation` and is not part of
   this repository.
 - The `/v1` REST and WebSocket clients are read-only. M2b forwards one
-  joint/gripper intent through `/v1/motion/validate` and `/v1/motion/execute`,
+  joint/gripper intent and the PiPER replay surface forwards one
+  `JOINT_TRAJECTORY` through `/v1/motion/validate` and `/v1/motion/execute`,
   but the operator supplies a system-issued lease and the Studio never
   acquires, renews, releases or holds one. The stream is a short probe plus a
   bounded-reconnect reader; it does not persist a live session.
