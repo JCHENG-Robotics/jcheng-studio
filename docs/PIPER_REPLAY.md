@@ -4,8 +4,10 @@
 > trajectory store, preview token and mock-gateway tests are implemented. A
 > first supervised hardware replay through the Studio completed one 8 s smoke
 > and aborted one in-flight replay on a system stop. The **physical stop is
-> unverified**, and the post-stop pose left the firmware envelope (j2/j3); do
-> not move the arm until it is physically repositioned. Evidence:
+> unverified**: the quick stop left the firmware in emergency-stop/standby,
+> the unbraked arm sagged outside the envelope (j2/j3/j5) and is stable at
+> rest, not holding. Do not move the arm until it is supported, repositioned
+> and the emergency stop is cleared. Evidence:
 > `jcheng-system/e2e/reports/20261129_piper_replay/`.
 
 The PiPER X workspace exposes an `execute` surface at
@@ -128,10 +130,11 @@ measured pose within 0.09 rad of it and never pulls the arm to the start.
 - The first authorized session is recorded in
   `jcheng-system/e2e/reports/20261129_piper_replay/`: smoke COMPLETED (bus
   verified), stop accepted (9 ms HTTP) and the replay ABORTED. The physical
-  stop is unverified, and the post-stop pose (j2 -2.04 deg, j3 +1.80 deg) is
-  outside the firmware envelope. The next CAN move must wait for a physical
-  reposition; the executor's ABORTED result also reports zeros in
-  `measured_positions` (use `/v1/state`).
+  stop is unverified: the quick stop left the firmware in
+  emergency-stop/standby, the arm sagged (j2 -2.46, j3 +1.87, j5 -8.93 deg at
+  07:22Z) and is stable at rest, not holding. The next CAN move must wait for
+  a physical reposition and an emergency-stop clear; the executor's ABORTED
+  result also reports zeros in `measured_positions` (use `/v1/state`).
 
 ## 7. Known gaps
 

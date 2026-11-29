@@ -16,7 +16,9 @@
 > 不持有 lease、不打开设备。机器人侧
 > 网关仍不在本仓库。2026-11-29 首次通过本控制台完成 PiPER 受监督回放并记录在
 > `jcheng-system/e2e/reports/20261129_piper_replay/`：**Partially verified**；
-> 物理停止未验证，停止后 j2/j3 落在固件包络外，下一次 CAN 运动前必须人工复位。
+> 物理停止未验证；快停后固件处于 emergency-stop/standby，无抱闸的臂缓降到
+j2 -2.46°、j3 +1.87°、j5 -8.93° 并静止、不在保持。下一次 CAN 运动前必须支撑/复位
+机械臂并清除急停。
 > 英文为正式版本，见 [README.md](README.md)；本文为中文对照。
 
 `jcheng-studio` 是 JCHENG 生态的 L4 操作台，也是 ArmPi Debug Studio 在生态中的
