@@ -62,6 +62,9 @@ tools/studio/start_capture.sh --dry-run
 tools/studio/start_capture.sh --status
 tools/studio/start_capture.sh --stop
 tools/studio/start_capture.sh --stop --no-convert
+
+# replace a Studio that was started before /api/capture existed (same repo only)
+tools/studio/start_capture.sh --restart-studio
 ```
 
 The script keeps the token in `~/.config/jcheng/capture-token` (0600), state
@@ -73,9 +76,8 @@ overwritten.
 ## Operator service
 
 ```bash
-# on the Orin, inside ~/Projects/piper-collection/lerobot_piper_local/scripts
-/opt/miniforge3/envs/lerobot/bin/python piper_web.py \
-  --port 8080 --token change-me --auto-convert
+# on the Orin: same cameras/serials as the record CLI, plus the web port
+PIPER_WEB_TOKEN=change-me ~/Projects/piper-collection/bin/piper_web_start.sh 8081
 ```
 
 `--auto-convert` (default on) builds the training dataset when the service is

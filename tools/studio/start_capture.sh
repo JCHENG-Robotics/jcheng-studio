@@ -18,12 +18,14 @@
 #   tools/studio/start_capture.sh --status
 #   tools/studio/start_capture.sh --stop          # graceful: finalize + convert
 #   tools/studio/start_capture.sh --stop --no-convert
+#   tools/studio/start_capture.sh --restart-studio   # replace a stale Studio on :8000
 #   tools/studio/start_capture.sh -- --demo       # args after -- go to start_studio.sh
 #
 # Configuration (environment):
 #   ORIN_HOST       default ckw@192.168.10.101
 #   ORIN_SSH_KEY    default ~/ckw-ssh-key (if present)
 #   ORIN_SCRIPTS    default /home/ckw/Projects/piper-collection/lerobot_piper_local/scripts
+#   ORIN_WEB        default /home/ckw/Projects/piper-collection/bin/piper_web_start.sh
 #   ORIN_PYTHON     default /opt/miniforge3/envs/lerobot/bin/python
 #   CAPTURE_REMOTE_PORT / CAPTURE_LOCAL_PORT / STUDIO_PORT
 #   CAPTURE_TOKEN_FILE  default ~/.config/jcheng/capture-token (0600)
@@ -36,6 +38,7 @@ TOKEN_FILE="${CAPTURE_TOKEN_FILE:-$HOME/.config/jcheng/capture-token}"
 ORIN_HOST="${ORIN_HOST:-ckw@192.168.10.101}"
 ORIN_SSH_KEY="${ORIN_SSH_KEY:-$HOME/ckw-ssh-key}"
 ORIN_SCRIPTS="${ORIN_SCRIPTS:-/home/ckw/Projects/piper-collection/lerobot_piper_local/scripts}"
+ORIN_WEB="${ORIN_WEB:-/home/ckw/Projects/piper-collection/bin/piper_web_start.sh}"
 ORIN_PYTHON="${ORIN_PYTHON:-/opt/miniforge3/envs/lerobot/bin/python}"
 REMOTE_PORT="${CAPTURE_REMOTE_PORT:-8081}"
 LOCAL_PORT="${CAPTURE_LOCAL_PORT:-8081}"
@@ -45,6 +48,7 @@ ACTION=start
 DRY=0
 NO_STUDIO=0
 OPEN=0
+RESTART_STUDIO=0
 CONVERT_ON_STOP=1
 STUDIO_ARGS=()
 
@@ -58,6 +62,7 @@ while [[ $# -gt 0 ]]; do
         --status) ACTION=status ;;
         --dry-run) DRY=1 ;;
         --no-studio) NO_STUDIO=1 ;;
+        --restart-studio) RESTART_STUDIO=1 ;;
         --no-convert) CONVERT_ON_STOP=0 ;;
         --open) OPEN=1 ;;
         -h|--help) usage; exit 0 ;;
@@ -107,7 +112,7 @@ start_remote() {
         fail "port $REMOTE_PORT on $ORIN_HOST is already in use by another service; set CAPTURE_REMOTE_PORT (8080 is the llama-server)"
     fi
     [[ "$DRY" == "1" ]] && dry_arg="--dry-run"
-    remote "tmux kill-session -t piper-capture 2>/dev/null || true; tmux new-session -d -s piper-capture -c '$ORIN_SCRIPTS' \"exec env PIPER_WEB_TOKEN='$TOKEN' '$ORIN_PYTHON' piper_web.py --port $REMOTE_PORT --auto-convert $dry_arg > /tmp/piper_web.log 2>&1\"" \
+    remote "tmux kill-session -t piper-capture 2>/dev/null || true; tmux new-session -d -s piper-capture \"exec env PIPER_WEB_TOKEN='$TOKEN' '$ORIN_WEB' $REMOTE_PORT $dry_arg > /tmp/piper_web.log 2>&1\"" \
         || fail "could not start the capture service in tmux on $ORIN_HOST"
     echo "starting capture service on $ORIN_HOST:$REMOTE_PORT (log /tmp/piper_web.log)"
     for _ in $(seq 1 30); do
@@ -158,7 +163,22 @@ start_studio() {
             echo "Studio already listening on :$STUDIO_PORT and capture-configured (reusing)"
             return 0
         fi
-        fail "Studio on :$STUDIO_PORT is not capture-configured (http ${code:-none}); stop it or set STUDIO_PORT=8020"
+        if [[ "$RESTART_STUDIO" == "1" ]]; then
+            local pid cwd cmd
+            pid="$(ss -ltnp 2>/dev/null | grep ":$STUDIO_PORT " | grep -oP 'pid=\K[0-9]+' | head -1)"
+            [[ -n "$pid" ]] || fail "cannot find the process on :$STUDIO_PORT; stop it manually"
+            cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
+            cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+            if [[ "$cwd" != "$REPO_ROOT/backend" || "$cmd" != *"app.main:create_app"* ]]; then
+                fail "port $STUDIO_PORT is held by pid $pid, which is not this Studio; refusing to restart"
+            fi
+            kill "$pid" 2>/dev/null || true
+            for _ in $(seq 1 8); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+            kill -9 "$pid" 2>/dev/null || true
+            echo "stopped stale Studio pid $pid (it predates /api/capture)"
+        else
+            fail "Studio on :$STUDIO_PORT is not capture-configured (http ${code:-none}); restart it with --restart-studio or set STUDIO_PORT=8020"
+        fi
     fi
     JCHENG_CAPTURE_URL="http://127.0.0.1:$LOCAL_PORT" \
     JCHENG_CAPTURE_TOKEN="$TOKEN" \
