@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ..adapters.capture_web import CaptureWebError
 from ..adapters.piper_replay import (
     PiperReplayClient,
     PiperReplayError,
@@ -282,6 +283,20 @@ class PiperReplayOperations:
             self._piper_previews = previews
         return previews
 
+    # ------------------------------------------------------------ capture guard
+    def _capture_status(self) -> dict[str, Any] | None:
+        client = getattr(self, "capture", None)
+        if client is None:
+            return None
+        try:
+            return client.status()
+        except (CaptureWebError, OSError):
+            return None
+
+    def _capture_connected(self) -> bool:
+        status = self._capture_status()
+        return bool(status and status.get("connected"))
+
     # ------------------------------------------------------------- local store
     def _trajectory_dir(self) -> Path:
         directory = Path(self.settings.piper_replay_trajectory_dir).expanduser()
@@ -463,6 +478,8 @@ class PiperReplayOperations:
                 "ready": False,
                 "error": {"code": exc.code, "message": exc.message},
             }
+        capture = self._capture_status()
+        capture_connected = bool(capture and capture.get("connected"))
         return {
             "enabled": True,
             "configured": True,
@@ -471,12 +488,15 @@ class PiperReplayOperations:
                 state.get("fresh")
                 and not safety.get("stop_latched")
                 and safety.get("state") not in {"STOP_LATCHED", "FAULT"}
+                and not capture_connected
             ),
             "health_status": health.get("status"),
             "contract": contract,
             "contract_hash": contract.get("contract_hash"),
             "state": state,
             "safety": safety,
+            "capture_connected": capture_connected,
+            "capture_mode": capture.get("mode") if capture else None,
             "trajectory_dir": str(self._trajectory_dir()),
         }
 
@@ -596,6 +616,13 @@ class PiperReplayOperations:
             raise ServiceError(
                 "REPLAY_CONFIRM_MISMATCH",
                 f"confirmation must be {expected!r}",
+                status_code=409,
+            )
+        if self._capture_connected():
+            raise ServiceError(
+                "REPLAY_CAPTURE_CONNECTED",
+                "the capture service is connected and owns the same arm; "
+                "stop or disconnect it before a replay",
                 status_code=409,
             )
         client = self._piper_client()

@@ -23,6 +23,12 @@
 #   ARMPI_TAKEOVER_ACK=I_AM_AT_THE_ROBOT_WITH_A_CLEAR_WORKSPACE \
 #     tools/studio/start_studio.sh --takeover
 #
+# Device console router (one SPA, one logical backend per device):
+#   ARMPI_DEVICE=agilex.piper-x \
+#   ARMPI_GATEWAY_V1_URL=http://127.0.0.1:8768 ARMPI_GATEWAY_V1_TOKEN=... \
+#   JCHENG_CAPTURE_URL=http://127.0.0.1:8081 JCHENG_CAPTURE_TOKEN=... \
+#     tools/studio/start_studio.sh --router
+#
 # Motion is never enabled by CI, a service unit or an unattended process. The
 # console is not an e-stop. The platform has no e-stop, brake, encoder or
 # self-collision model.
@@ -49,6 +55,7 @@ while [[ $# -gt 0 ]]; do
         --demo) MODE="mock"; DEMO=1; shift ;;
         --hardware) MODE="hardware"; DEMO=0; shift ;;
         --takeover) MODE="hardware"; TAKEOVER=1; DEMO=0; shift ;;
+        --router) MODE="router"; DEMO=0; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -63,7 +70,16 @@ else
     PYTHON="${PYTHON:-python3}"
 fi
 
-if [[ "$MODE" == "hardware" ]]; then
+if [[ "$MODE" == "router" ]]; then
+    # The router base is a mock process; each device console is built with its
+    # own mode and transport. Keep the raw gateway/capture coordinates in the
+    # environment: child_settings reads them, and a mock console never receives
+    # a system gateway coordinate.
+    export ARMPI_MODE=mock
+    export ARMPI_HARDWARE_MOTION=0
+    unset ARMPI_DEMO ARMPI_MOTION_SCOPE ARMPI_TAKEOVER_ACK
+    unset ARMPI_SUPERVISED_MOTION_ACK ARMPI_ENABLE_LEGACY_MOTION
+elif [[ "$MODE" == "hardware" ]]; then
     [[ -n "${ARMPI_GATEWAY_URL:-}" ]] \
         || fail "set ARMPI_GATEWAY_URL to the legacy gateway (e.g. http://<gateway-host>:8765)"
     if [[ -n "${ARMPI_GATEWAY_TOKEN_FILE:-}" ]]; then
@@ -113,8 +129,13 @@ if ss -ltn 2>&1 | grep -q ":$PORT "; then
     fail "port $PORT is already in use; stop the previous console first"
 fi
 
+APP_MODULE="app.main:create_app"
+if [[ "$MODE" == "router" ]]; then
+    APP_MODULE="app.router:create_router_app"
+fi
+
 cd "$BACKEND_DIR"
-nohup "$PYTHON" -m uvicorn app.main:create_app --factory \
+nohup "$PYTHON" -m uvicorn "$APP_MODULE" --factory \
     --host "$HOST" --port "$PORT" > "$LOG" 2>&1 &
 BACKEND_PID=$!
 echo "$BACKEND_PID" > "$STATE_DIR/console.pid"
@@ -132,6 +153,9 @@ rm -f "$health_tmp"
 
 echo "mode: $MODE"
 [[ "$DEMO" == "1" ]] && echo "demo: on (Mock data, no motion)"
+if [[ "$MODE" == "router" ]]; then
+    echo "console router: active initial device ${ARMPI_DEVICE:-<consoles default>}"
+fi
 curl -s "http://$HOST:$PORT/api/health"; echo
 cat <<EOF
 Open http://$HOST:$PORT

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Link, Outlet, useParams } from "react-router-dom";
-import { StatusChip } from "../../components/ui";
+import { ApiError } from "../../api/client";
+import { Button, ErrorBanner, StatusChip } from "../../components/ui";
 import { useDeviceCatalog, useDevice } from "../../devices/DeviceCatalog";
 import {
   DataStatusChip,
@@ -9,8 +11,10 @@ import {
 
 export function DeviceWorkspace() {
   const { deviceId } = useParams<{ deviceId: string }>();
-  const { catalog, loading, error } = useDeviceCatalog();
+  const { catalog, consoles, loading, error, switching, activate } =
+    useDeviceCatalog();
   const device = useDevice(deviceId);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   if (loading && !catalog) {
     return <p className="page-loading">正在读取设备目录…</p>;
@@ -42,11 +46,11 @@ export function DeviceWorkspace() {
             <span>/</span>
             <span>{device.display_name}</span>
             {device.active ? (
-              <StatusChip tone="ok" label="本后端已绑定" detail="ARMPI_DEVICE" />
+              <StatusChip tone="ok" label="当前控制台" detail="active console" />
             ) : (
               <StatusChip
                 tone="warning"
-                label={`未绑定 · 后端为 ${activeDevice?.display_name ?? catalog.active_device_id}`}
+                label={`未绑定 · 当前控制台为 ${activeDevice?.display_name ?? catalog.active_device_id}`}
                 detail={device.binding.detail}
               />
             )}
@@ -64,15 +68,45 @@ export function DeviceWorkspace() {
         </div>
       </header>
 
+      {actionError && (
+        <ErrorBanner message={actionError} onDismiss={() => setActionError(null)} />
+      )}
       {!device.active && (
         <div className="banner banner-warning">
           <strong>此工作区当前是档案视图。</strong>
           <span>
-            本后端只绑定 {activeDevice?.display_name ?? catalog.active_device_id}。
+            当前控制台是 {activeDevice?.display_name ?? catalog.active_device_id}。
             {device.platform_status === "planned"
-              ? " 该设备仍处于 Planned / 身份门禁，切换绑定也不会启用运行面。"
-              : ` 读取、执行与实时状态都需要把 ARMPI_DEVICE 切到 ${device.id} 并重启后端，并完成该设备的运行面接入。`}
+              ? " 该设备仍处于 Planned / 身份门禁，切换控制台也不会启用运行面。"
+              : consoles
+                ? " 切换控制台会为该设备使用独立的适配器、状态和 DB；运动/租约/停止锁存期间会被拒绝。"
+                : ` 读取、执行与实时状态都需要把 ARMPI_DEVICE 切到 ${device.id} 并重启后端，并完成该设备的运行面接入。`}
           </span>
+          {consoles && (
+            <Button
+              variant="secondary"
+              disabled={Boolean(switching)}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    `切换到 ${device.display_name} 的控制台？\n` +
+                      "运动、租约、停止锁存期间切换会被拒绝。",
+                  )
+                ) {
+                  return;
+                }
+                void activate(device.id).catch((caught: unknown) => {
+                  setActionError(
+                    caught instanceof ApiError
+                      ? `${caught.code}: ${caught.message}`
+                      : String(caught),
+                  );
+                });
+              }}
+            >
+              {switching === device.id ? "切换中…" : "切换到此设备"}
+            </Button>
+          )}
         </div>
       )}
       {device.active && device.binding.status === "not_configured" && (

@@ -17,6 +17,20 @@ The PiPER X workspace exposes an `execute` surface at
 intent forwarder: it never acquires a lease, never opens CAN or DDS, and never
 executes motion locally.
 
+## 1a. Console router and the writer guard
+
+The PiPER surface is a child of the console router (`configs/consoles.yaml`).
+The PiPER console carries both the capture relay and the replay client; the
+picker can switch consoles without restarting the backend. The replay status
+exposes `capture_connected`, sets `ready=false` while the capture service is
+connected, and `execute` refuses with `REPLAY_CAPTURE_CONNECTED`. The capture
+service and the system gateway are separate external writers of the same CAN
+channel, so the operator must stop/disconnect capture before a replay.
+
+The router owns no device, lease or motion path. A console switch is refused
+while the current console has a local UI lease, active motion or a latched
+stop; a motion-capable switch needs explicit confirmation.
+
 ## 1. System side
 
 The executor and gateway are `jcheng-system` main (PRs #48/#49/#51/#52/#53):

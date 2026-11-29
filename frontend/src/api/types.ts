@@ -1310,6 +1310,31 @@ export interface DeviceDetailPayload extends DeviceCatalogPayload {
   device: DeviceEntry;
 }
 
+export interface ConsoleEntry {
+  device_id: string;
+  mode: "mock" | "hardware";
+  capture: boolean;
+  gateway_v1: boolean;
+  piper_replay: boolean;
+  legacy_gateway: boolean;
+  note: string;
+  active: boolean;
+}
+
+export interface ConsoleCatalogPayload {
+  schema_version: number;
+  default_device: string;
+  active_device_id: string;
+  config_hash: string;
+  consoles: ConsoleEntry[];
+}
+
+export interface ActiveDeviceResult {
+  active_device_id: string;
+  previous_device_id: string;
+  console: ConsoleEntry;
+}
+
 // ---------------------------------------------------------------------------
 // Operator-side PiPER capture service (relayed by the Studio over HTTP)
 // ---------------------------------------------------------------------------
@@ -1387,6 +1412,8 @@ export interface PiperReplayStatus {
   contract_hash?: string;
   state?: PiperReplayState;
   safety?: PiperReplaySafety;
+  capture_connected?: boolean;
+  capture_mode?: string | null;
   trajectory_dir?: string;
   error?: { code: string; message: string; status?: number | null };
 }

@@ -30,6 +30,8 @@ DEFAULT_SESSION_EXPORTS = Path.home() / ".local" / "state" / "armpi-studio" / "e
 # The device catalog is Studio presentation metadata, not a device fact source
 # or a runtime authority. It is validated at startup; see docs/DEVICE_WORKSPACES.md.
 DEFAULT_DEVICE_CATALOG = PROJECT_ROOT / "configs" / "devices" / "catalog.yaml"
+# Console-router deployment metadata: one logical Studio backend per device.
+DEFAULT_CONSOLES = PROJECT_ROOT / "configs" / "consoles.yaml"
 
 
 def _studio_version() -> str:

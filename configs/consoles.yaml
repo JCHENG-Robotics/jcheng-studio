@@ -1,0 +1,37 @@
+# Studio console router configuration.
+#
+# This is Studio presentation/deployment metadata, not a device fact source, a
+# contract or a runtime authority. Device identities and capabilities come from
+# `configs/devices/catalog.yaml` (the projection of jcheng-devices); the
+# runtime safety authority stays in jcheng-system.
+#
+# The router serves one SPA and picks the active logical console. Each console
+# is an in-process Studio backend with its own device binding, RobotService,
+# state, DB and safety gate. Selecting a device changes the console; it does not
+# restart a process, acquire a lease or touch a device.
+#
+# URLs/tokens are read from the environment by the router; no secret is stored
+# here. `capture` uses JCHENG_CAPTURE_URL/TOKEN, `gateway_v1` uses
+# ARMPI_GATEWAY_V1_URL/TOKEN and `legacy_gateway` uses ARMPI_GATEWAY_URL/TOKEN.
+schema_version: 1
+default_device: hiwonder.armpi-ultra
+consoles:
+  - device_id: hiwonder.armpi-ultra
+    mode: mock
+    note: >-
+      Local ArmPi adapter. Mock by default; set mode hardware and
+      legacy_gateway true for a read-only legacy gateway console.
+  - device_id: agilex.piper-x
+    mode: hardware
+    capture: true
+    gateway_v1: true
+    piper_replay: true
+    note: >-
+      Operator-side capture plus the system /v1 replay intent. The capture
+      service and the system gateway must not write can_follower1 at the same
+      time; replay is refused while the capture service reports connected.
+  - device_id: rokae.ar5
+    mode: mock
+    note: >-
+      Planned device: profile and archive only. Switching to it never enables a
+      runtime surface.

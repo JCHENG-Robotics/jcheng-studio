@@ -2510,3 +2510,13 @@ select:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Console router: the device card is a button-like region. */
+.device-card {
+  cursor: pointer;
+}
+.device-card-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}

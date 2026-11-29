@@ -1,5 +1,8 @@
-import { Link } from "react-router-dom";
-import { EmptyState, StatusChip } from "../../components/ui";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ApiError } from "../../api/client";
+import type { DeviceEntry } from "../../api/types";
+import { EmptyState, ErrorBanner, StatusChip } from "../../components/ui";
 import { useDeviceCatalog } from "../../devices/DeviceCatalog";
 import {
   DataStatusChip,
@@ -9,7 +12,10 @@ import {
 } from "../../devices/ui";
 
 export function DevicePicker() {
-  const { catalog, loading, error, reload } = useDeviceCatalog();
+  const navigate = useNavigate();
+  const { catalog, consoles, loading, error, switching, activate, reload } =
+    useDeviceCatalog();
+  const [actionError, setActionError] = useState<string | null>(null);
 
   if (loading && !catalog) {
     return <EmptyState title="正在读取设备目录…">需要后端 /api/devices。</EmptyState>;
@@ -33,6 +39,42 @@ export function DevicePicker() {
   const active = catalog.devices.find(
     (device) => device.id === catalog.active_device_id,
   );
+  const switchingConsole = Boolean(switching);
+
+  const select = async (device: DeviceEntry) => {
+    setActionError(null);
+    if (device.active) {
+      navigate(`/devices/${device.id}`);
+      return;
+    }
+    if (!consoles) {
+      navigate(`/devices/${device.id}`);
+      return;
+    }
+    const entry = consoles.consoles.find((item) => item.device_id === device.id);
+    const detail =
+      entry?.mode === "hardware"
+        ? "该控制台是 hardware 模式；切换前请确认没有在飞运动或租约。"
+        : "切换只改控制台视图，不重启进程、不获取租约。";
+    if (
+      !window.confirm(
+        `切换到 ${device.display_name} 的控制台？\n${detail}\n` +
+          "运动、租约、停止锁存期间切换会被拒绝。",
+      )
+    ) {
+      return;
+    }
+    try {
+      await activate(device.id);
+      navigate(`/devices/${device.id}`);
+    } catch (caught) {
+      setActionError(
+        caught instanceof ApiError
+          ? `${caught.code}: ${caught.message}`
+          : String(caught),
+      );
+    }
+  };
 
   return (
     <div className="page device-picker">
@@ -55,8 +97,19 @@ export function DevicePicker() {
             label={`${catalog.devices.length} 台设备`}
             detail={catalog.devices.map((device) => device.id).join(", ")}
           />
+          {consoles && (
+            <StatusChip
+              tone="ok"
+              label={`控制台 ${consoles.consoles.length}`}
+              detail={`config=${consoles.config_hash.slice(0, 19)}…`}
+            />
+          )}
         </div>
       </header>
+
+      {actionError && (
+        <ErrorBanner message={actionError} onDismiss={() => setActionError(null)} />
+      )}
 
       <div className="banner banner-warning">
         <strong>运行绑定：{active?.display_name ?? catalog.active_device_id}</strong>
@@ -66,17 +119,31 @@ export function DevicePicker() {
             : "（目录中没有该设备）"}
         </span>
         <span className="muted">
-          本页只切换查看；真正的运行时绑定是后端启动参数 ARMPI_DEVICE，切换后需重启后端。
-          进入非绑定设备时，工作区会明确标注“未接入”。
+          {consoles
+            ? "选择设备会切换控制台逻辑后端；每个设备有独立的适配器、状态和 DB，运动/租约/停止锁存期间拒绝切换。"
+            : "本页只切换查看；真正的运行时绑定是后端启动参数 ARMPI_DEVICE，切换后需重启后端。"}
         </span>
       </div>
 
       <div className="device-grid">
         {catalog.devices.map((device) => (
-          <Link
+          <div
             key={device.id}
-            to={`/devices/${device.id}`}
-            className={`device-card${device.active ? " device-card-active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-disabled={switchingConsole}
+            className={`device-card${device.active ? " device-card-active" : ""}${
+              switching === device.id ? " device-card-busy" : ""
+            }`}
+            onClick={() => {
+              if (!switchingConsole) void select(device);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                if (!switchingConsole) void select(device);
+              }
+            }}
           >
             <header className="device-card-header">
               <div>
@@ -95,7 +162,14 @@ export function DevicePicker() {
                 detail={device.binding.detail}
               />
               {device.active && (
-                <StatusChip tone="ok" label="本后端已绑定" detail="ARMPI_DEVICE" />
+                <StatusChip tone="ok" label="当前控制台" detail="active console" />
+              )}
+              {consoles && !device.active && (
+                <StatusChip
+                  tone="info"
+                  label="可切换"
+                  detail="console router"
+                />
               )}
               <DataStatusChip status={device.data_status} />
             </div>
@@ -119,9 +193,17 @@ export function DevicePicker() {
 
             <footer className="device-card-footer">
               <FunctionSummary device={device} />
-              <span className="device-enter">进入工作区 →</span>
+              <span className="device-enter">
+                {switching === device.id
+                  ? "切换中…"
+                  : device.active
+                    ? "进入工作区 →"
+                    : consoles
+                      ? "切换并进入 →"
+                      : "进入工作区 →"}
+              </span>
             </footer>
-          </Link>
+          </div>
         ))}
       </div>
 

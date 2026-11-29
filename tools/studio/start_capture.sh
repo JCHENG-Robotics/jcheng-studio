@@ -165,7 +165,7 @@ start_studio() {
             [[ -n "$pid" ]] || fail "cannot find the process on :$STUDIO_PORT; stop it manually"
             cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
             cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
-            if [[ "$cwd" != "$REPO_ROOT/backend" || "$cmd" != *"app.main:create_app"* ]]; then
+            if [[ "$cwd" != "$REPO_ROOT/backend" || ( "$cmd" != *"app.main:create_app"* && "$cmd" != *"app.router:create_router_app"* ) ]]; then
                 fail "port $STUDIO_PORT is held by pid $pid, which is not this Studio; refusing to restart"
             fi
             kill "$pid" 2>/dev/null || true
@@ -184,7 +184,7 @@ start_studio() {
     ARMPI_DEVICE="${ARMPI_DEVICE:-agilex.piper-x}" \
     ARMPI_STUDIO_STATE_DIR="$STATE_DIR/studio" \
     PORT="$STUDIO_PORT" \
-        "$REPO_ROOT/tools/studio/start_studio.sh" "${STUDIO_ARGS[@]}" \
+        "$REPO_ROOT/tools/studio/start_studio.sh" "${STUDIO_ARGS[@]}" --router \
         | tee "$STATE_DIR/studio.start.log"
     echo "Studio started; log $STATE_DIR/studio/console.log"
 }

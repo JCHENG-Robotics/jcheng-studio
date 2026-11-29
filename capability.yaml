@@ -2,6 +2,14 @@
 # jcheng-studio is an L4 operator application: the ArmPi Debug Studio console
 # and its backend (JCHENG-Robotics/.github docs/repo-taxonomy.md, layer L4).
 #
+# v0.10.0 adds the device console router: one SPA, one active logical console
+# per device, built in-process from configs/consoles.yaml. The router proxies
+# /api, WebSockets and MJPEG to the active console and exposes /api/consoles
+# plus a guarded POST /api/active-device. It owns no device, lease or motion
+# path; every child keeps its own binding and safety gate, and the PiPER
+# capture and replay clients remain mutually exclusive writers (replay is
+# refused while the capture service reports connected).
+#
 # v0.9.0 adds the PiPER X replay surface: two system intents
 # (`JOINT_TRAJECTORY` validate and execute) forwarded to the system PiPER
 # gateway with an operator-supplied lease id and holder. The Studio still has
@@ -35,7 +43,7 @@
 # scopes, not authority. No ROS runtime surface is gained by the /v1 clients.
 schema_version: 1
 name: jcheng-studio
-version: 0.9.0
+version: 0.10.0
 contract:
   interfaces: ">=0.3,<0.4"
   contract_hash: "sha256:8bc92d18a503ec54db443596eec232b5117f4c6d510f7493d4e107b93a5d3358"

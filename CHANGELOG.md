@@ -130,6 +130,42 @@ All notable changes to this project are documented here. Format based on
 - No system, mobile or interface change; no hardware session; no robot
   connection.
 
+## [0.10.0] — 2026-11-29
+
+### Added
+
+- Device console router: `configs/consoles.yaml`, `backend/app/console_config.py`
+  and `backend/app/router.py`. One SPA serves one active logical console per
+  device; each console is a separate Studio backend built with
+  `create_app(serve_frontend=False)` and its own `RobotService`, state, DB and
+  safety gate. The router proxies `/api`, WebSockets and MJPEG to the active
+  console and exposes `GET /api/consoles` and `POST /api/active-device`.
+- Guarded switching: a switch is refused while the current console reports an
+  active local UI lease, an active system motion or a latched stop; a
+  motion-capable or capture console requires explicit confirmation. A switch
+  changes the logical console, not a process and not a device binding.
+- PiPER capture/replay writer guard: the replay status exposes
+  `capture_connected`, `ready` is false while the capture service is connected,
+  and `execute` refuses with `REPLAY_CAPTURE_CONNECTED`. The capture service and
+  the system gateway never write `can_follower1` from this console at once.
+- Frontend device picker/workspace activation (`api.consoles`,
+  `api.activateDevice`), a switching state, per-card switch actions and a
+  capture-connected warning on the replay page.
+- `tools/studio/start_studio.sh --router`; the capture stack starts the router
+  with `agilex.piper-x` as the initial console. A single-device
+  `app.main:create_app` console remains available for focused deployments.
+- `backend/tests/test_console_router.py` (forwarded catalog/devices, switch,
+  unknown console, confirmation, busy lease, WebSocket proxy, config rejection)
+  and the capture-writer guard test.
+
+### Changed
+
+- `create_app` accepts `serve_frontend`/`cors` for child consoles and wires the
+  capture client into the replay guard.
+- Version `0.10.0`. No schema, interface contract, DDS, device, executor or
+  motion-authority change. The router is HTTP/ASGI only; every child remains an
+  observer and the system layer remains the sole motion authority.
+
 ## [0.9.0] — 2026-11-29
 
 ### Added

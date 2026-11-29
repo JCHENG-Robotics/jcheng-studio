@@ -1,0 +1,328 @@
+"""Device console router.
+
+One Studio SPA, one active logical console. Each console is a separate Studio
+backend built by :func:`app.main.create_app` with its own device binding,
+``RobotService``, state, DB and safety gate. The router serves the SPA, proxies
+``/api`` (including WebSockets and MJPEG relays) to the active console, and
+exposes the console registry plus a guarded switch endpoint.
+
+The router owns no device, lease or motion path. It does not start or stop
+operator-side services: the PiPER capture service and the system gateway remain
+external and mutually exclusive writers. A switch is refused while the current
+console reports an active local UI lease, an active system motion or a latched
+stop; a motion-capable switch needs explicit confirmation.
+
+The child backends are logical, not OS processes: each has its own service and
+adapter instance, so state and safety are never mixed. A process-level
+supervisor would be a deployment refinement, not a safety requirement.
+"""
+
+from __future__ import annotations
+
+import os
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, Callable
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from . import __version__
+from .config import DEFAULT_CONSOLES, Settings
+from .console_config import (
+    ConsoleCatalog,
+    ConsoleCatalogError,
+    ConsoleConfig,
+    load_console_catalog,
+)
+from .domain.device_catalog import load_device_catalog
+from .domain.enums import Mode
+from .errors import ServiceError
+from .main import SPAStaticFiles, create_app
+
+ROUTER_PATHS = ("/api/consoles", "/api/active-device")
+ROUTER_PREFIX = "/api/router/"
+BUSY_REASONS = {"LEASE_ACTIVE", "MOTION_ACTIVE", "STOP_LATCHED"}
+
+
+class ActiveDeviceIn(BaseModel):
+    device_id: str = Field(min_length=1, max_length=64)
+    confirm: bool = False
+
+
+def _raw_env(name: str) -> str | None:
+    value = (os.getenv(name) or "").strip()
+    return value or None
+
+
+def child_settings(base: Settings, console: ConsoleConfig) -> Settings:
+    """Build one console's settings without inheriting another console's paths.
+
+    URLs come from the environment, never from the console file. A mock console
+    gets no system gateway coordinates; the loader already rejects a config that
+    tries to combine them.
+    """
+
+    root = Path(base.db_path).parent / "consoles"
+    v1_url = _raw_env("ARMPI_GATEWAY_V1_URL")
+    v1_token = _raw_env("ARMPI_GATEWAY_V1_TOKEN")
+    v1_hash = _raw_env("ARMPI_GATEWAY_V1_CONTRACT_HASH")
+    capture_url = _raw_env("JCHENG_CAPTURE_URL")
+    capture_token = _raw_env("JCHENG_CAPTURE_TOKEN")
+    legacy_url = _raw_env("ARMPI_GATEWAY_URL")
+    legacy_token = _raw_env("ARMPI_GATEWAY_TOKEN")
+    camera_url = _raw_env("ARMPI_CAMERA_GATEWAY_URL")
+    camera_token = _raw_env("ARMPI_CAMERA_GATEWAY_TOKEN") or legacy_token
+    return replace(
+        base,
+        mode=Mode(console.mode),
+        device_id=console.device_id,
+        db_path=root / f"{console.device_id}.db",
+        session_db_path=root / f"sessions-{console.device_id}.db",
+        session_export_dir=root / f"exports-{console.device_id}",
+        hardware_motion_enabled=False,
+        supervised_motion=False,
+        motion_scope="step",
+        takeover_acknowledged=False,
+        demo=False,
+        legacy_motion_enabled=False,
+        system_intent_enabled=False,
+        gateway_url=legacy_url if console.legacy_gateway else None,
+        gateway_token=legacy_token if console.legacy_gateway else None,
+        camera_gateway_url=camera_url if console.legacy_gateway else None,
+        camera_gateway_token=camera_token if console.legacy_gateway else None,
+        gateway_v1_url=v1_url if console.gateway_v1 else None,
+        gateway_v1_token=v1_token if console.gateway_v1 else None,
+        gateway_v1_contract_hash=v1_hash if console.gateway_v1 else None,
+        capture_url=capture_url if console.capture else None,
+        capture_token=capture_token if console.capture else None,
+        piper_replay_enabled=console.piper_replay,
+        system_stop_enabled=console.piper_replay,
+        startup_warnings=(),
+        port=0,
+    )
+
+
+def _busy_reason(console: ConsoleConfig, child: FastAPI) -> str | None:
+    """Return why the current console must not be switched away from."""
+
+    service = getattr(child.state, "service", None)
+    if service is None:
+        return None
+    snapshot = service.leases.snapshot()
+    if snapshot:
+        return "LEASE_ACTIVE"
+    if console.piper_replay:
+        try:
+            status = service.piper_replay_status()
+        except Exception:  # noqa: BLE001 - a probe failure must not fake a switch
+            status = {}
+        safety = status.get("safety") or {}
+        if safety.get("stop_latched"):
+            return "STOP_LATCHED"
+        if safety.get("state") == "MOTION_ACTIVE":
+            return "MOTION_ACTIVE"
+        if status.get("capture_connected"):
+            return "CAPTURE_CONNECTED"
+    return None
+
+
+class DeviceProxyMiddleware:
+    """Forward every non-router ``/api`` request to the active child backend."""
+
+    def __init__(self, app: ASGIApp, state: dict[str, Any]) -> None:
+        self.app = app
+        self.state = state
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in {"http", "websocket"}:
+            path = scope.get("path", "")
+            if path.startswith("/api") and path not in ROUTER_PATHS and not path.startswith(
+                ROUTER_PREFIX
+            ):
+                child = self.state["children"].get(self.state["active"])
+                if child is not None:
+                    child_scope = dict(scope)
+                    # FastAPI routes read request.app.state; the child must see
+                    # itself as the app for the forwarded request.
+                    child_scope["app"] = child
+                    await child(child_scope, receive, send)
+                    return
+        await self.app(scope, receive, send)
+
+
+def _router_payload(
+    catalog: ConsoleCatalog, active_device_id: str
+) -> dict[str, Any]:
+    return catalog.to_public_dict(active_device_id=active_device_id)
+
+
+def create_router_app(
+    settings: Settings | None = None,
+    *,
+    consoles_path: str | Path | None = None,
+    clock: Callable[[], float] | None = None,
+    initial_device: str | None = None,
+) -> FastAPI:
+    base = settings or Settings.from_env()
+    device_catalog = load_device_catalog(base.device_catalog_path)
+    path = Path(
+        consoles_path
+        or os.getenv("ARMPI_CONSOLES_CONFIG")
+        or DEFAULT_CONSOLES
+    )
+    try:
+        console_catalog = load_console_catalog(path, device_catalog)
+    except ConsoleCatalogError as exc:
+        raise ValueError(f"invalid console config: {exc}") from exc
+
+    requested = (
+        initial_device
+        or os.getenv("ARMPI_CONSOLE_DEVICE")
+        or os.getenv("ARMPI_DEVICE")
+        or console_catalog.default_device
+    ).strip()
+    active_device = (
+        requested if console_catalog.get(requested) is not None
+        else console_catalog.default_device
+    )
+    children: dict[str, FastAPI] = {
+        console.device_id: create_app(
+            child_settings(base, console), clock=clock, serve_frontend=False
+        )
+        for console in console_catalog.consoles
+    }
+    state: dict[str, Any] = {
+        "active": active_device,
+        "consoles": {console.device_id: console for console in console_catalog.consoles},
+        "children": children,
+        "catalog": console_catalog,
+    }
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        async with AsyncExitStack() as stack:
+            for child in children.values():
+                await stack.enter_async_context(child.router.lifespan_context(child))
+            yield
+
+    app = FastAPI(
+        title="ArmPi Debug Studio console router",
+        version=__version__,
+        description=(
+            "One SPA, one active logical device console. The router owns no "
+            "device, lease or motion path; switching is a guarded HTTP route."
+        ),
+        lifespan=lifespan,
+    )
+    app.state.settings = base
+    app.state.console_catalog = console_catalog
+    app.state.router = state
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Content-Type", "Idempotency-Key", "X-Armpi-Token"],
+    )
+    app.add_middleware(DeviceProxyMiddleware, state=state)
+
+    if base.api_token:
+        @app.middleware("http")
+        async def router_token_guard(request: Request, call_next):  # type: ignore[no-untyped-def]
+            if (
+                request.method != "OPTIONS"
+                and request.url.path.startswith("/api")
+                and request.url.path != "/api/health"
+            ):
+                supplied = request.headers.get("X-Armpi-Token") or (
+                    request.query_params.get("token") or ""
+                )
+                if supplied != base.api_token:
+                    return JSONResponse(
+                        status_code=401,
+                        content={
+                            "error": {
+                                "code": "UNAUTHORIZED",
+                                "message": "missing or invalid X-Armpi-Token",
+                            }
+                        },
+                    )
+            return await call_next(request)
+
+    @app.exception_handler(ServiceError)
+    async def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": {
+                    "code": exc.code,
+                    "message": exc.message,
+                    "details": exc.details,
+                }
+            },
+        )
+
+    @app.get("/api/consoles")
+    def consoles(request: Request) -> dict[str, Any]:
+        return _router_payload(
+            request.app.state.console_catalog, state["active"]
+        )
+
+    @app.post("/api/active-device")
+    def activate_device(body: ActiveDeviceIn, request: Request) -> dict[str, Any]:
+        current_device = state["active"]
+        target = state["consoles"].get(body.device_id.strip())
+        if target is None:
+            raise ServiceError(
+                "CONSOLE_NOT_FOUND",
+                f"device {body.device_id!r} has no console entry",
+                status_code=404,
+                details={"known": list(state["consoles"])},
+            )
+        if target.device_id == current_device:
+            return {
+                "active_device_id": current_device,
+                "previous_device_id": current_device,
+                "console": target.to_public_dict(active=True),
+            }
+        current = state["consoles"][current_device]
+        busy = _busy_reason(current, state["children"][current_device])
+        if busy in BUSY_REASONS:
+            raise ServiceError(
+                "CONSOLE_BUSY",
+                f"cannot switch consoles while {busy.lower().replace('_', ' ')}",
+                status_code=409,
+                details={"reason": busy, "device_id": current_device},
+            )
+        confirm_required = (
+            current.motion_capable
+            or target.motion_capable
+            or busy == "CAPTURE_CONNECTED"
+        )
+        if confirm_required and not body.confirm:
+            raise ServiceError(
+                "CONSOLE_CONFIRM_REQUIRED",
+                "switching a motion-capable console requires explicit confirmation",
+                status_code=409,
+                details={"reason": busy, "device_id": current_device},
+            )
+        state["active"] = target.device_id
+        return {
+            "active_device_id": target.device_id,
+            "previous_device_id": current_device,
+            "console": target.to_public_dict(active=True),
+        }
+
+    if (base.frontend_dist / "index.html").is_file():
+        app.mount(
+            "/",
+            SPAStaticFiles(directory=str(base.frontend_dist), html=True),
+            name="frontend",
+        )
+    return app

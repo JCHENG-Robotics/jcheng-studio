@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-11-29。版本 0.9.0。
+> 状态：**实验性**，2026-11-29。版本 0.10.0。
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
 > `/v1` REST 客户端（health、contract、state、safety）与只读 `/v1/ws/state` 订阅；
 > 已用 mock 网关和真实的 `jcheng-system` 只读网关验证。M2a 操作会话存储、M2b
@@ -14,6 +14,10 @@
 > 把一条 `JOINT_TRAJECTORY` 的 validate/execute 意图转发给 `jcheng-system`
 > PiPER 网关，轨迹是 Studio 本地的 JSON 文件，lease 由操作员提供，Studio
 > 不持有 lease、不打开设备。机器人侧
+> 2026-11-29 新增设备控制台 router：`configs/consoles.yaml`、每设备一个逻辑后端、
+> picker 受门禁切换；单设备 `ARMPI_DEVICE` 控制台仍保留。每个控制台有独立的
+> adapter、状态、DB 和安全门禁；运动/租约/停止锁存期间拒绝切换。PiPER 采集服务
+> 连接时回放被拒绝（同一 CAN 写者）。
 > 网关仍不在本仓库。2026-11-29 首次通过本控制台完成 PiPER 受监督回放并记录在
 > `jcheng-system/e2e/reports/20261129_piper_replay/`：**Partially verified**；
 > 物理停止未验证；快停后固件处于 emergency-stop/standby，无抱闸的臂缓降到

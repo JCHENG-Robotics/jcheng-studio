@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-11-29. Version 0.9.0.
+> Status: **Experimental** as of 2026-11-29. Version 0.10.0.
 > The frozen ArmPi Debug Studio console has been ported from the
 > `jcheng-manipulation` baseline. The read-only `/v1` REST client
 > (health, contract, state, safety) and `/v1/ws/state` subscription are
@@ -41,10 +41,15 @@ device fact source, a contract or a runtime authority.
 | `agilex.piper-x` | Experimental, unverified | system `/v1` (P2 read-only + P3 replay gateway; deployed separately) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c replay surface) |
 | `rokae.ar5` | Planned, P4 identity gate | none | overview and profile only |
 
-One backend binds one device through `ARMPI_DEVICE` and a restart; the picker
-changes the view, not the runtime binding. A non-bound device stays
-inspectable and every live surface reports `not_connected` with the active
-device named. Old top-level paths redirect to the ArmPi workspace.
+The console router (`configs/consoles.yaml`) builds one logical backend per
+device and serves one SPA; the picker switches the active console through
+`POST /api/active-device`. Each console keeps its own `ARMPI_DEVICE`-equivalent
+binding, adapter, state, DB and safety gate, so a switch never mixes device
+state or leases. The switch is refused while the current console reports an
+active local UI lease, an active system motion or a latched stop, and a
+motion-capable or capture console needs explicit confirmation. A single-device
+`ARMPI_DEVICE` backend remains available; the picker then only changes the view.
+Old top-level paths redirect to the ArmPi workspace.
 
 See [`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md) for the catalog
 schema, status rules, binding model and known gaps. The PiPER X runtime lives
@@ -220,7 +225,9 @@ domain.
 | M2b joint/gripper intent validate + execute, lease supplied by operator, no `/v1/leases` call | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [evidence](evidence/20261126_intent/README.md) |
 | M3 offline replay keeps commanded and measured separate, computes a joint delta only when the joint order is recorded, and exports a hashed analysis | Verified (L2, offline, 2026-11-26) | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py); [evidence](evidence/20261126_replay/README.md) |
 | PiPER X replay relay: validate/execute with an operator-supplied lease and holder, a Studio preview token, a confirmation phrase and no `/v1/leases` call | Verified (L2, mock gateway, 2026-11-29) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
-| Frontend production build passes | Verified (L0, 2026-11-26) | [`evidence/20261126_replay/frontend-build.txt`](evidence/20261126_replay/frontend-build.txt) |
+| Device console router: forwarded catalog/devices, guarded switch, busy lease refusal, WebSocket proxy and per-console config validation | Verified (L1/L2, mock, 2026-11-29) | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |
+| PiPER capture-vs-replay writer guard: `capture_connected`, `ready=false` and `REPLAY_CAPTURE_CONNECTED` | Verified (L1, mock, 2026-11-29) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
+| Frontend production build passes | Verified (L0, 2026-11-29) | `npm run build`; [console-router evidence](evidence/20261129_console_router/README.md) |
 | No device path, DDS/ROS interface, vendor topic or motion call appears in scanned code, config or scripts | Verified (L0, 2026-11-26) | `tests/test_no_hardware.py`; [gate record](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API paths (preview, execute, peripherals, task plan) | Verified (L2, mock only, 2026-11-26) | `backend/tests/` |
 | Playwright browser E2E | Unverified | Not run in this port |

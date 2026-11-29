@@ -141,17 +141,41 @@ when the replay gate is on) only when a PiPER X `/v1` gateway is configured.
 
 ## 4. Binding model
 
-The backend has one adapter and one active device:
+Two deployment shapes share the same Studio backend code:
+
+1. **Single-device** (`app.main:create_app`): one adapter and one active device,
+   selected by `ARMPI_DEVICE` and a restart. It remains the fallback for a
+   focused deployment and for the legacy console.
+2. **Console router** (`app.router:create_router_app`): one SPA and one active
+   logical console per device, built from [`configs/consoles.yaml`](../configs/consoles.yaml).
+   Each console is a separate `RobotService`/adapter/DB/safety gate; the router
+   proxies `/api`, WebSockets and MJPEG to the active console and exposes
+   `GET /api/consoles` plus `POST /api/active-device`.
 
 ```text
-ARMPI_DEVICE=hiwonder.armpi-ultra   # default; existing ArmPi adapter
-ARMPI_DEVICE=agilex.piper-x         # PiPER X workspace; needs a PiPER X /v1 gateway
+ARMPI_DEVICE=hiwonder.armpi-ultra   # single-device default; also the router initial if set
+ARMPI_DEVICE=agilex.piper-x         # single-device PiPER X console
 ARMPI_DEVICE=rokae.ar5              # planned; the workspace stays planned
+ARMPI_CONSOLES_CONFIG=...           # optional console-router config path
 ```
 
-- The picker **does not hot-switch** the runtime. Selecting a device changes
-  the view; changing the binding requires the environment variable and a
-  backend restart.
+- The picker **does not hot-switch a single-device backend**. Selecting a
+  device only changes the view there; changing the binding requires
+  `ARMPI_DEVICE` and a restart.
+- With the router, the picker calls `POST /api/active-device`. The switch
+  changes the logical console, not a process restart and not a device lease.
+  Each child keeps its own binding, state and safety gate, so state is never
+  mixed between devices.
+- A switch is refused while the current console has an active local UI lease,
+  an active system motion or a latched stop (`409 CONSOLE_BUSY`). A
+  motion-capable or capture console needs explicit confirmation
+  (`409 CONSOLE_CONFIRM_REQUIRED` without `confirm=true`).
+- PiPER replay is additionally refused while the operator-side capture service
+  reports connected (`409 REPLAY_CAPTURE_CONNECTED`), because both write the
+  same CAN channel. The capture and replay clients are separate transports;
+  the console never becomes a lease holder or a motion authority.
+- A mock console may not be configured with a system gateway; the console
+  loader fails closed at startup.
 - An unknown `ARMPI_DEVICE` fails startup with the list of registered devices.
 - A non-active device remains fully inspectable: its profile, joints, sources
   and capability map are readable, and every live surface says
@@ -167,20 +191,21 @@ ARMPI_DEVICE=rokae.ar5              # planned; the workspace stays planned
   presented as the other device's state.
 
 The existing `Settings.from_env` rule clears `ARMPI_GATEWAY_V1_URL` in mock
-mode so a mock process cannot call a real system. To point the console at a
-read-only PiPER X gateway for a diagnostic probe, use hardware mode with
-`ARMPI_HARDWARE_MOTION=0`; the local adapter is still the ArmPi one, so this
-does not create a PiPER X motion path.
+mode so a mock process cannot call a real system. The router enforces the same
+rule per console at load time; a mock console cannot declare a system gateway.
 
 PiPER X's binding kind is `gateway_v1`; the P2 read-only backend and the P3
-replay gateway live in `jcheng-system` and are deployed separately. Until a
-gateway is configured:
+replay gateway live in `jcheng-system` and are deployed separately. The Studio
+relay and first supervised replay are recorded in `evidence/20261129_piper_replay/`
+and `jcheng-system/e2e/reports/20261129_piper_replay/` (Partially verified).
 
-- `GET /api/devices` reports `not_configured` for live PiPER X surfaces;
+- `GET /api/devices` reports `not_configured` for live PiPER X surfaces without
+  a configured gateway;
 - the device diagnostics page can probe `ARMPI_GATEWAY_V1_URL` and shows
   `NOT_CONFIGURED` rather than fabricating state;
 - `teach` depends on `JCHENG_CAPTURE_URL`; `execute` is `not_configured`
-  unless `ARMPI_PIPER_REPLAY=1`; `replay` stays an offline P3b placeholder.
+  unless the replay gate and gateway are configured; `replay` stays an
+  offline P3b placeholder.
 
 ## 5. Registered devices
 
@@ -235,29 +260,39 @@ dependency changes only a status and its detail.
 | Gateway URL unset | Binding `not_configured`; diagnostics probe returns `NOT_CONFIGURED` |
 | Gateway configured but unreachable | Binding `degraded` with the first error |
 | PiPER X replay selected without the gate or gateway | The page shows `not_configured`/`degraded` and the env/CLI guidance; no control pretends to work |
+| Console switch while a UI lease, motion or stop latch is active | `409 CONSOLE_BUSY`; the active console does not change |
+| Console switch of a hardware/capture console without confirmation | `409 CONSOLE_CONFIRM_REQUIRED`; no console change |
+| Mock console configured with a system gateway | Startup fails closed; no console is guessed |
+| Capture service connected while replay is attempted | `409 REPLAY_CAPTURE_CONNECTED`; replay status `ready=false` |
 | ArmPi frozen | Existing read-only/blocked statuses are unchanged; no new ArmPi feature is added |
 
 ## 9. Known gaps
 
 - The PiPER X runtime lives in `jcheng-system`: the P2 read-only backend and
   the P3 replay gateway are separate deployments. The Studio relay is
-  mock-gateway verified; no hardware session is recorded in this repository.
+  mock-gateway verified; the first supervised replay (2026-11-29) is
+  **Partially verified** in `jcheng-system/e2e/reports/20261129_piper_replay/`.
+  The physical stop is unverified and the post-stop arm rested outside the
+  firmware envelope.
 - The replay page reads live state from the PiPER `/v1` gateway. The backend's
   local live-state pipeline is still the ArmPi adapter; the PiPER status is a
   gateway read, not the local adapter.
 - The replay surface requires an operator CLI for arm/lease (the Studio never
   calls `/v1/leases` or the arm/disarm endpoints); the page shows the exact
   commands.
+- The console router is mock-verified. Child consoles are in-process logical
+  backends, not OS processes; a process-per-console supervisor remains a
+  deployment refinement. No hardware switch is claimed.
+- The real 11-28 teach episode is not replayable as-is: the stored action is
+  normalized teleop at 50–150 deg/s and the gripper is not in the executor.
+  Follower-frame plans remain the verified path.
 - The catalog facts and SHA-256 pins were read from the `jcheng-devices`
   **working tree** on 2026-11-28. That repository had uncommitted device
   registration work at snapshot time. Recompute the pins after it lands.
-- The picker lists devices; it does not manage multiple live gateways. One
-  backend still binds one device.
 - The ArmPi workspace keeps its existing pages. Their internal links use the
   legacy paths and rely on the redirects; moving them to device-relative links
   is a follow-up.
-- No hardware session, no PiPER X unit measurement and no AR5 identity
-  verification was performed. The catalog is not evidence of either.
+- No AR5 identity verification was performed. The catalog is not evidence of it.
 
 ## 10. Verification
 
@@ -265,6 +300,11 @@ dependency changes only a status and its detail.
   devices, static-versus-live status resolution, the non-bound workspace, the
   active PiPER X `not_configured` path, unknown-device startup failure and two
   malformed-catalog rejections.
+- `backend/tests/test_console_router.py` covers forwarded catalog/devices,
+  switching, unknown consoles, confirmation, a busy UI lease, the WebSocket
+  proxy and console-config rejection.
+- `backend/tests/test_piper_replay.py` covers the replay relay, the capture
+  writer guard and the mock gateway path.
 - `bash scripts/check_repo_gate.sh` and `backend/.venv/bin/python -m pytest`
   must pass.
 - The UI was exercised in the offline demo against

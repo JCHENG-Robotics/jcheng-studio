@@ -70,12 +70,16 @@ tools/studio/start_capture.sh --stop --no-convert
 tools/studio/start_capture.sh --restart-studio
 ```
 
-The capture Studio binds `ARMPI_DEVICE=agilex.piper-x` by default so the PiPER
-workspace is the active device instead of the ArmPi archive view; set
-`ARMPI_DEVICE` explicitly to override it. The Studio is in mock mode and the
-capture relay is independent of the `/v1` gateway, so the PiPER read/execute
-surfaces remain `not_configured` on this console; live state and replay belong
-to the replay Studio (8123) with the PiPER gateway running.
+The capture stack starts the **console router** with
+`ARMPI_DEVICE=agilex.piper-x` as the initial console, so the PiPER workspace is
+active and the picker can switch to another device console without a restart.
+Each console has its own adapter, state and DB; a switch is refused while the
+current console has a UI lease, active motion or a latched stop. The PiPER
+console carries both teach and replay clients, but replay is refused while the
+capture service reports connected (`REPLAY_CAPTURE_CONNECTED`): the capture
+service and the system gateway must not write the same CAN channel. The router
+base is mock; the child console settings come from the console file and the raw
+`JCHENG_CAPTURE_URL/TOKEN`, `ARMPI_GATEWAY_V1_URL/TOKEN` environment.
 
 The script keeps the token in `~/.config/jcheng/capture-token` (0600), state
 and logs in `~/.local/state/jcheng-capture/`, and refuses to touch a port that

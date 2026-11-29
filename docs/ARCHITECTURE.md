@@ -1,6 +1,6 @@
 # Architecture — jcheng-studio
 
-> Status: **Experimental** as of 2026-11-29. Version 0.9.0.
+> Status: **Experimental** as of 2026-11-29. Version 0.10.0.
 > v0.7.0 ports the frozen console backend and UI, adds the read-only `/v1`
 > REST and `/v1/ws/state` clients, the M2a session store, the M2b joint/gripper
 > intent path and the M3 offline replay. v0.8.0 adds the M5 teleop panel; v0.9.0
@@ -55,6 +55,7 @@ Rules that come from the ecosystem and are not negotiable here:
 |---|---|---|---|
 | Browser UI | `frontend/` | HTTP/WS to the local backend | Holds no gateway token; never calls the gateway directly |
 | Backend | `backend/` | HTTP/WS to the browser; read-only `/v1` HTTP/WS and legacy HTTP | No DDS, device, vendor SDK or motion execution |
+| Console router | `backend/app/router.py` | HTTP/ASGI, in-process child apps | One SPA, one active logical console per device; proxies `/api`, WebSockets and MJPEG; no DDS, device, lease or motion |
 | `/v1` read-only REST client | `backend/app/adapters/gateway_v1.py` | HTTP, Bearer, GET only | health/contract/state/safety; no lease, motion or stop |
 | `/v1/ws/state` read-only client | `backend/app/adapters/gateway_v1_stream.py` | WebSocket, Bearer, one subscription | hello/state/safety; bounded reconnect; no intent |
 | `/v1` intent client | `backend/app/adapters/gateway_v1_intent.py` | HTTP POST, Bearer | validate/execute one joint/gripper intent; operator-supplied lease; no lease acquisition |

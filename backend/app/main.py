@@ -108,12 +108,18 @@ def create_app(
     mode: str | None = None,
     db_path: str | None = None,
     clock: Callable[[], float] | None = None,
+    serve_frontend: bool = True,
+    cors: bool = True,
 ) -> FastAPI:
     resolved = settings or Settings.from_env(mode=mode, db_path=db_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         service = _make_service(resolved, clock)
+        # The replay route must know whether the operator-side capture service
+        # is connected: both write can_follower1, so a replay while capturing is
+        # refused. The client is HTTP-only and loopback-checked at construction.
+        service.capture = app.state.capture
         app.state.service = service
         ticker = asyncio.create_task(_ticker(service))
         try:
@@ -147,16 +153,17 @@ def create_app(
         else None
     )
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[
-            "http://127.0.0.1:5173",
-            "http://localhost:5173",
-        ],
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "Idempotency-Key", "X-Armpi-Token"],
-    )
+    if cors:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[
+                "http://127.0.0.1:5173",
+                "http://localhost:5173",
+            ],
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "PATCH", "DELETE"],
+            allow_headers=["Content-Type", "Idempotency-Key", "X-Armpi-Token"],
+        )
 
     @app.middleware("http")
     async def backend_token_guard(request: Request, call_next):
@@ -219,7 +226,7 @@ def create_app(
         )
 
     dist = resolved.frontend_dist
-    if (dist / "index.html").is_file():
+    if serve_frontend and (dist / "index.html").is_file():
         app.mount("/", SPAStaticFiles(directory=str(dist), html=True), name="frontend")
 
     return app

@@ -187,7 +187,8 @@ export function PiperExecute() {
     Boolean(preview) &&
     confirm.trim() === preview?.confirm_phrase &&
     acknowledged &&
-    !busy;
+    !busy &&
+    !status?.capture_connected;
 
   return (
     <div className="page">
@@ -211,6 +212,15 @@ export function PiperExecute() {
 
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
       {notice && <div className="banner banner-info">{notice}</div>}
+      {status?.capture_connected && (
+        <div className="banner banner-warning">
+          <strong>采集服务已连接。</strong>
+          <span>
+            采集服务和系统网关会写同一根 CAN（{status.capture_mode ?? "采集"}）；
+            回放已被禁用。先到示教页停止/断开采集服务，再回放。
+          </span>
+        </div>
+      )}
 
       {!enabled && (
         <Card title="回放面未启用" subtitle="Studio 只转发意图；租约、限位与停止由系统层执行。">

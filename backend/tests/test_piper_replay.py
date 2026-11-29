@@ -212,6 +212,38 @@ def test_status_trajectories_validate_execute(settings, mapping, clock, gateway)
         service.close()
 
 
+class _FakeCapture:
+    def __init__(self, connected: bool = True) -> None:
+        self.connected = connected
+
+    def status(self) -> dict:
+        return {"connected": self.connected, "mode": "teleop"}
+
+
+def test_capture_connection_blocks_replay(settings, mapping, clock, gateway) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    service.capture = _FakeCapture(True)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        status = service.piper_replay_status()
+        assert status["capture_connected"] is True
+        assert status["ready"] is False
+        preview = service.piper_replay_validate(
+            trajectory_id="smoke", lease_id="lease-1", holder="tester"
+        )
+        with pytest.raises(ServiceError) as blocked:
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                lease_id="lease-1",
+                holder="tester",
+                preview_token=preview["preview_token"],
+                confirm=preview["confirm_phrase"],
+            )
+        assert blocked.value.code == "REPLAY_CAPTURE_CONNECTED"
+    finally:
+        service.close()
+
+
 def test_smoke_plan_is_measured_relative(settings, mapping, clock, gateway) -> None:
     service = _service(settings, mapping, clock, gateway)
     try:

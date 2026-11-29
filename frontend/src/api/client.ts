@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type {
+  ActiveDeviceResult,
   CameraReference,
   CameraReferenceList,
   CapabilitiesPayload,
@@ -8,6 +9,7 @@ import type {
   CaptureStatus,
   CaptureTasks,
   CommandRecord,
+  ConsoleCatalogPayload,
   PiperReplayExecuteResult,
   PiperReplayStatus,
   PiperReplayTrajectories,
@@ -215,6 +217,25 @@ export const api = {
   },
   async device(deviceId: string): Promise<DeviceDetailPayload> {
     return request<DeviceDetailPayload>(`/api/devices/${encodeURIComponent(deviceId)}`);
+  },
+  async consoles(): Promise<ConsoleCatalogPayload | null> {
+    try {
+      return await request<ConsoleCatalogPayload>("/api/consoles");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
+  },
+  async activateDevice(
+    deviceId: string,
+    confirm = true,
+  ): Promise<ActiveDeviceResult> {
+    return request<ActiveDeviceResult>("/api/active-device", {
+      method: "POST",
+      body: JSON.stringify({ device_id: deviceId, confirm }),
+    });
   },
   async gatewayV1Status(): Promise<GatewayV1Status> {
     return request<GatewayV1Status>("/api/gateway/v1/status");
