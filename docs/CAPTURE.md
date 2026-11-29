@@ -41,13 +41,34 @@ or motion path.
 | `JCHENG_CAPTURE_TIMEOUT_S` | JSON request timeout | `2.0` |
 
 The service is reached through an SSH tunnel, which is why the loopback rule is
-enforced:
+enforced. Port **8081** is the default: 8080 is the Orin's llama-server.
 
 ```bash
-ssh -N -L 8080:127.0.0.1:8080 ckw@192.168.10.101
-export JCHENG_CAPTURE_URL=http://127.0.0.1:8080
+ssh -N -L 8081:127.0.0.1:8081 ckw@192.168.10.101
+export JCHENG_CAPTURE_URL=http://127.0.0.1:8081
 export JCHENG_CAPTURE_TOKEN=change-me
 ```
+
+## One-command start/stop
+
+```bash
+# service on the Orin + SSH tunnel + Studio, all wired
+tools/studio/start_capture.sh
+
+# without hardware (service preview/dry-run only)
+tools/studio/start_capture.sh --dry-run
+
+# status / graceful stop (finalize + convert) / stop without converting
+tools/studio/start_capture.sh --status
+tools/studio/start_capture.sh --stop
+tools/studio/start_capture.sh --stop --no-convert
+```
+
+The script keeps the token in `~/.config/jcheng/capture-token` (0600), state
+and logs in `~/.local/state/jcheng-capture/`, and refuses to touch a port that
+belongs to another service (the llama-server on 8080). A remote service that is
+already running is reused; a service with a different token is reported, never
+overwritten.
 
 ## Operator service
 

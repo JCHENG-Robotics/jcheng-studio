@@ -93,6 +93,8 @@ class _CaptureHandler(BaseHTTPRequestHandler):
             self._send(202, {"ok": True, "message": "conversion started"})
             return
         if method == "POST" and path in {
+            "/api/connect",
+            "/api/disconnect",
             "/api/episode/start",
             "/api/episode/stop",
             "/api/teleop/start",
@@ -199,6 +201,8 @@ def test_routes_relay_and_require_configuration(capture_server) -> None:
         assert started.json()["ok"] is True
         stopped = client.post("/api/capture/episode/stop", json={"save": False})
         assert stopped.json()["body"] == {"save": False}
+        assert client.post("/api/capture/connect").json()["ok"] is True
+        assert client.post("/api/capture/disconnect").json()["ok"] is True
 
     app = create_app(settings=replace(Settings.from_env(mode="mock"), capture_url=None))
     with TestClient(app) as client:

@@ -539,6 +539,12 @@ export const api = {
       body: JSON.stringify({ task }),
     });
   },
+  async captureConnect(): Promise<Record<string, unknown>> {
+    return request("/api/capture/connect", { method: "POST" });
+  },
+  async captureDisconnect(): Promise<Record<string, unknown>> {
+    return request("/api/capture/disconnect", { method: "POST" });
+  },
   async captureStopEpisode(save: boolean): Promise<Record<string, unknown>> {
     return request("/api/capture/episode/stop", {
       method: "POST",
