@@ -132,8 +132,8 @@ def main(argv: list[str] | None = None) -> int:
     lease.add_argument(
         "--deadman-ms",
         type=int,
-        default=1000,
-        help="deadman window; 1000 ms covers the enable + first-frame preflight",
+        default=30000,
+        help="deadman window; the UI preview/execute flow needs more than 1 s",
     )
     lease.add_argument("--priority", type=int, default=100)
 
