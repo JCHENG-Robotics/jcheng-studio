@@ -12,7 +12,7 @@
 
 ## Hardware session
 
-- System evidence: [`jcheng-system/e2e/reports/20261129_piper_replay/`](../../../jcheng-system/e2e/reports/20261129_piper_replay/README.md)
+- System evidence: [`jcheng-system/e2e/reports/20261129_piper_replay/`](https://github.com/JCHENG-Robotics/jcheng-system/blob/feat/piper-replay-evidence-20261129/e2e/reports/20261129_piper_replay/README.md)
   (the PiPER gateway/executor live in `jcheng-system`, PRs #48/#49/#51/#52/#53).
 - Host: AGX Orin, `can_follower1` / `can_leader1` 1 Mbps; gateway
   `127.0.0.1:8768`, contract v0.3.0 `sha256:8bc92d…`, started `DISARMED`.
