@@ -97,6 +97,22 @@ export function PiperTeach() {
     }
   };
 
+  const connect = () => {
+    if (
+      !window.confirm(
+        "连接采集设备会使能从臂（可能 parking）并打开相机。确认行程内无人无物后继续。",
+      )
+    ) {
+      return;
+    }
+    void run(() => api.captureConnect(), "采集设备已连接");
+  };
+
+  const disconnect = () => {
+    if (!window.confirm("断开采集设备？从臂保持力矩，相机停止。")) return;
+    void run(() => api.captureDisconnect(), "采集设备已断开");
+  };
+
   const startEpisode = () => {
     if (!task.trim()) {
       setError("任务名不能为空");
@@ -229,6 +245,15 @@ export function PiperTeach() {
           <Button variant="danger" onClick={() => stopEpisode(false)} disabled={busy || !recording}>
             丢弃本集
           </Button>
+          {connected ? (
+            <Button variant="ghost" onClick={disconnect} disabled={busy || recording}>
+              断开设备
+            </Button>
+          ) : (
+            <Button variant="secondary" onClick={connect} disabled={busy}>
+              连接设备
+            </Button>
+          )}
         </div>
         <p className="hint">
           开始后录制当前任务的一集；停止并保存会写入数据集。所有录制都在采集服务的 worker

@@ -831,6 +831,17 @@ def capture_episode_start(body: CaptureEpisodeStartIn, request: Request) -> dict
     return _capture_call(lambda: _capture_client(request).episode_start(body.task))
 
 
+@router.post("/capture/connect")
+def capture_connect(request: Request) -> dict[str, Any]:
+    """Ask the operator service to connect the leader/follower and cameras."""
+    return _capture_call(lambda: _capture_client(request).connect())
+
+
+@router.post("/capture/disconnect")
+def capture_disconnect(request: Request) -> dict[str, Any]:
+    return _capture_call(lambda: _capture_client(request).disconnect())
+
+
 @router.post("/capture/episode/stop")
 def capture_episode_stop(body: CaptureEpisodeStopIn, request: Request) -> dict[str, Any]:
     return _capture_call(lambda: _capture_client(request).episode_stop(save=body.save))

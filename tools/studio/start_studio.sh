@@ -117,6 +117,7 @@ cd "$BACKEND_DIR"
 nohup "$PYTHON" -m uvicorn app.main:create_app --factory \
     --host "$HOST" --port "$PORT" > "$LOG" 2>&1 &
 BACKEND_PID=$!
+echo "$BACKEND_PID" > "$STATE_DIR/console.pid"
 echo "pid $BACKEND_PID, log $LOG"
 
 up=0

@@ -171,6 +171,12 @@ class CaptureWebClient:
     def episode_start(self, task: str) -> dict[str, Any]:
         return self._request("POST", "/api/episode/start", {"task": task})
 
+    def connect(self) -> dict[str, Any]:
+        return self._request("POST", "/api/connect", {})
+
+    def disconnect(self) -> dict[str, Any]:
+        return self._request("POST", "/api/disconnect", {})
+
     def episode_stop(self, *, save: bool = True) -> dict[str, Any]:
         return self._request("POST", "/api/episode/stop", {"save": bool(save)})
 
