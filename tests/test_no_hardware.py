@@ -102,6 +102,9 @@ def test_no_hardware_dds_or_motion_tokens():
     problems = []
     for path in _scanned_files():
         text = path.read_text(encoding="utf-8", errors="replace")
+        # /dev/null is a benign output sink (e.g. curl -o), not a device path.
+        # Drop only that exact literal; every other /dev/* path still matches.
+        text = text.replace("/dev/null", "")
         for token in FORBIDDEN:
             if token in text:
                 problems.append(f"{path.relative_to(ROOT)}: {token}")
