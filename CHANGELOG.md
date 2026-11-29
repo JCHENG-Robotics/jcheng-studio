@@ -154,6 +154,21 @@ All notable changes to this project are documented here. Format based on
 - `docs/PIPER_REPLAY.md`, the available PiPER `execute` catalog function and
   status resolution for a motion-capable gateway.
 
+### Verified
+
+- First supervised PiPER replay through the Studio (2026-11-29): the 8 s
+  smoke plan completed with a bus-confirmed pose (follower tx +493, leader
+  unchanged) and a system stop aborted an in-flight replay with a 9 ms HTTP
+  latency and the safety latch. Status **Partially verified**: the physical
+  stop is unverified; the post-stop pose (j2 -2.04 deg, j3 +1.80 deg) left the
+  firmware envelope, so the arm must be physically repositioned before another
+  CAN move. Evidence:
+  `jcheng-system/e2e/reports/20261129_piper_replay/`.
+- The session also found that the merged executor reports all-zero
+  `measured_positions` on ABORTED and leaves the gateway evidence JSONL empty;
+  use `/v1/state` for the truth. A 1000 ms lease deadman was too short for the
+  UI flow; the CLI default is now 30 s.
+
 ### Changed
 
 - An active PiPER X workspace with the replay surface enabled reports its

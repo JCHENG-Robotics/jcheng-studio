@@ -14,7 +14,9 @@
 > 把一条 `JOINT_TRAJECTORY` 的 validate/execute 意图转发给 `jcheng-system`
 > PiPER 网关，轨迹是 Studio 本地的 JSON 文件，lease 由操作员提供，Studio
 > 不持有 lease、不打开设备。机器人侧
-> 网关仍不在本仓库，本仓库尚未执行任何实机会话。
+> 网关仍不在本仓库。2026-11-29 首次通过本控制台完成 PiPER 受监督回放并记录在
+> `jcheng-system/e2e/reports/20261129_piper_replay/`：**Partially verified**；
+> 物理停止未验证，停止后 j2/j3 落在固件包络外，下一次 CAN 运动前必须人工复位。
 > 英文为正式版本，见 [README.md](README.md)；本文为中文对照。
 
 `jcheng-studio` 是 JCHENG 生态的 L4 操作台，也是 ArmPi Debug Studio 在生态中的
@@ -44,8 +46,9 @@
 [`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md)。PiPER X 的运行面在
 `jcheng-system`（P2 只读反馈与 P3 回放网关），不在本仓库。未配置网关时实时入口
 显示 `not_configured`；只有在 `ARMPI_PIPER_REPLAY=1` 且网关就绪时 `execute`
-回放面才为 `available`，其实机路径在完成授权会话并在
-`jcheng-system/e2e/reports/` 记录证据前保持 **Unverified**。
+回放面才为 `available`。实机路径已完成首次授权会话（2026-11-29），状态为
+**Partially verified**：冒烟回放 COMPLETED，停止测试 ABORTED；物理停止未验证，
+停止后 j2/j3 在包络外，下一次运动前必须人工复位。
 
 ## 范围与边界
 

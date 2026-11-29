@@ -99,7 +99,7 @@
 | Legacy gateway integration | No gateway in this repository | The ported hardware path is unproven here |
 | Legacy motion under the double switch | Mock adapter only in this pass; the frozen gateway is not in this repository | The deprecated transport is unproven here and is not a supported default |
 | PiPER X live read-only feedback (P2) | The `jcheng-system` P2 backend and the PiPER gateway are deployed outside this repository; no hardware session was recorded here | The workspace shows `not_configured`/`degraded` without a gateway; no hardware evidence is claimed here |
-| PiPER X replay hardware path (P3c) | The Studio relay is mock-gateway tested; the harness/executor live in `jcheng-system` and no authorized hardware session was recorded here | The replay surface is not a hardware validation; `jcheng-system/e2e/reports/` owns that evidence |
+| PiPER X replay hardware path (P3c) | The first supervised replay (2026-11-29) completed a smoke run and aborted a stop test; the physical stop and post-stop envelope are not verified | The post-stop pose left j2/j3 outside the firmware envelope; the arm needs physical repositioning before another move |
 | AR5 identity, SDK, URDF and controller | P4 identity gate not passed; no local assets | The AR5 workspace is `planned`; no code or plan uses it |
 | Device-first browser E2E | Specs were updated to the new entry path but not run here | Redirects and device navigation are build/browser-checked, not CI-tested |
 | Lease acquisition/ownership by the Studio | By design it acquires no motion lease; `/api/control/*` is a UI concurrency lock and the operator supplies the System lease | No end-to-end lease UI in this console yet |

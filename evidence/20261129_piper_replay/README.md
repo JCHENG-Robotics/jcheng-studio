@@ -1,14 +1,41 @@
-# PiPER X replay relay — mock/offline verification (2026-11-29)
+# PiPER X replay — verification record (2026-11-29)
 
 > Status: **Partially verified**. The Studio relay, local trajectory store,
 > preview token and confirmation phrase are verified against a loopback mock
-> gateway and the backend/frontend suites. **No hardware motion was run from
-> this repository in this pass.** The PiPER executor and gateway live in
-> `jcheng-system` (PRs #48/#49/#51/#52/#53) and were deployed by a separate
-> operator session; hardware evidence belongs in
-> `jcheng-system/e2e/reports/`.
+> gateway and the backend/frontend suites. A first supervised hardware replay
+> was run through the Studio on 2026-11-29: one 8 s smoke replay completed with
+> a bus-confirmed pose, and one controlled stop test aborted an in-flight
+> replay and latched the system stop. The **physical stop is unverified**, and
+> after the stop the follower sagged **outside the firmware command envelope**
+> (j2 -2.04 deg, j3 +1.80 deg). Do not send another CAN move until the arm is
+> physically supported and repositioned.
 
-## What was verified
+## Hardware session
+
+- System evidence: [`jcheng-system/e2e/reports/20261129_piper_replay/`](../../../jcheng-system/e2e/reports/20261129_piper_replay/README.md)
+  (the PiPER gateway/executor live in `jcheng-system`, PRs #48/#49/#51/#52/#53).
+- Host: AGX Orin, `can_follower1` / `can_leader1` 1 Mbps; gateway
+  `127.0.0.1:8768`, contract v0.3.0 `sha256:8bc92d…`, started `DISARMED`.
+- Studio: commit `f782a69`, backend `127.0.0.1:8123`,
+  `ARMPI_DEVICE=agilex.piper-x`, `ARMPI_PIPER_REPLAY=1`.
+- Authorization: the owner confirmed "实现后今天实机回放", then the other
+  operator session finished, then explicitly answered **执行** to the
+  checklist "行程内无人无物，停止按钮和物理断电可达，已知 PiPER 无抱闸".
+- Smoke: `smoke-20261129T071705Z`, 5 points, 8 s, j1/j5/j6 +2 deg and back,
+  10 % speed → **COMPLETED**, bus verified; follower tx 56513 → 57006
+  (+493); leader tx 125 unchanged; final pose within 0.07 deg of start.
+- Stop test: `POST /v1/motion/stop` accepted with **9 ms HTTP latency**; safety
+  `STOP_LATCHED`; in-flight replay **ABORTED / SAFETY_STOP_LATCHED**;
+  follower tx 57006 → 57333 (+327); leader tx unchanged.
+- Post-stop pose: j1 +7.31, j2 **-2.04**, j3 **+1.80**, j4 +34.45,
+  j5 +2.77, j6 +13.42 deg; j2/j3 outside the vendor envelope.
+- Findings: the executor's `ABORTED` result reports `measured_positions` as
+  all zeros (the live `/v1/state` is the truth); the gateway evidence JSONL is
+  empty (the executor never calls `record_motion`); a 1000 ms lease deadman was
+  too short for the UI flow (the session used 60 s); the stop did not keep
+  j2/j3 inside the envelope (no brake, quick-stop/damping sag).
+
+## Offline verification
 
 | Claim | Class | Evidence |
 |---|---|---|
@@ -20,20 +47,13 @@
 | Frontend production build passes | L0 | `frontend-build.txt` |
 | Repository gate and backend suite pass | L0/L1 | `gate.txt`, `backend-tests.txt` |
 
-## What was not verified
+## Still not verified
 
-- Hardware motion: a concurrent operator session was active on the Orin; this
-  session did not start a second writer or send a CAN frame.
-- The exporter against a real LeRobot parquet: the action column/unit is
-  documented but was not re-measured here. Run `tools/piper/export_episode.py`
-  with the lerobot python on the Orin and import the JSON in the replay page.
-- The system executor's hardware behaviour, stop latency and R38 envelope on
-  a real unit; `jcheng-system` owns that evidence.
-
-## Commands
-
-```bash
-backend/.venv/bin/python -m pytest backend/tests -q
-bash scripts/check_repo_gate.sh
-npm --prefix frontend run build
-```
+- A teach-episode replay from a real LeRobot parquet: the exporter's `action`
+  column/unit was not re-measured here. Run `tools/piper/export_episode.py`
+  with the lerobot python on the Orin and import the JSON.
+- The physical stop latency and a post-stop pose inside the envelope: the
+  quick stop/hold let j2/j3 sag outside it. A recovery/reset procedure and a
+  supported-cell stop test remain.
+- The ABORTED result's `measured_positions` reporting and the empty gateway
+  evidence are system-side defects; they are recorded in the system report.

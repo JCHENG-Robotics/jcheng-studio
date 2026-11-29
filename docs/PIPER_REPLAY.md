@@ -1,10 +1,12 @@
 # PiPER X replay (P3c)
 
-> Status: **Experimental**, 2026-11-29. The Studio relay, local trajectory
-> store, preview token and mock-gateway tests are implemented. The hardware
-> path runs through the deployed `jcheng-system` PiPER gateway and is
-> **Unverified** here until an authorized session records evidence in
-> `jcheng-system/e2e/reports/`.
+> Status: **Partially verified**, 2026-11-29. The Studio relay, local
+> trajectory store, preview token and mock-gateway tests are implemented. A
+> first supervised hardware replay through the Studio completed one 8 s smoke
+> and aborted one in-flight replay on a system stop. The **physical stop is
+> unverified**, and the post-stop pose left the firmware envelope (j2/j3); do
+> not move the arm until it is physically repositioned. Evidence:
+> `jcheng-system/e2e/reports/20261129_piper_replay/`.
 
 The PiPER X workspace exposes an `execute` surface at
 `/devices/agilex.piper-x/execute`. It previews and executes one bounded
@@ -82,11 +84,12 @@ The deployed gateway is contract v0.3.0, which matches the Studio pin
    ```bash
    python3 tools/piper/session.py arm --operator <name> \
        --confirm I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT
-   python3 tools/piper/session.py lease --holder <name> --ttl-ms 120000
+   python3 tools/piper/session.py lease --holder <name> --ttl-ms 180000
    ```
 
-   The CLI defaults the deadman window to 1000 ms so it covers the executor's
-   enable/enter-CAN preflight.
+   The CLI defaults the deadman window to 30 s for the UI flow. A 1000 ms
+   window expired between acquisition and preview in the first session; the
+   working session used 60 s.
 5. Generate a smoke trajectory from the live pose or import an exported
    episode, enter the lease id and holder, and press **预览**. The page shows
    the system report and the confirmation phrase `RUN <id> <n>wp <duration>s`.
@@ -122,10 +125,13 @@ measured pose within 0.09 rad of it and never pulls the arm to the start.
   envelope is narrower on j5 (±70 deg vs ±89 deg) and the firmware clamps
   out-of-envelope targets (R38). The Studio store and exporter reject points
   outside the firmware envelope; the operator must not bypass that guard.
-- The hardware path is not claimed until an authorized session produces
-  `jcheng-system/e2e/reports/<date>_piper_replay/` with the follower tx delta,
-  per-tick deviation, stop latency, `can_leader1` tx unchanged and the operator
-  authorization record.
+- The first authorized session is recorded in
+  `jcheng-system/e2e/reports/20261129_piper_replay/`: smoke COMPLETED (bus
+  verified), stop accepted (9 ms HTTP) and the replay ABORTED. The physical
+  stop is unverified, and the post-stop pose (j2 -2.04 deg, j3 +1.80 deg) is
+  outside the firmware envelope. The next CAN move must wait for a physical
+  reposition; the executor's ABORTED result also reports zeros in
+  `measured_positions` (use `/v1/state`).
 
 ## 7. Known gaps
 
@@ -137,5 +143,9 @@ measured pose within 0.09 rad of it and never pulls the arm to the start.
   authority: the system re-validates every command and owns the lease, limits,
   per-frame confirmation and stop latch.
 - The evidence schema records the terminal result and a stop event, not a
-  per-tick log; the gateway evidence JSONL and the session transcript carry the
-  per-tick deviation for a hardware session.
+  per-tick log; the gateway evidence JSONL was empty in the first session
+  because the executor never calls `record_motion`. The Studio audit events
+  and the system report carry the outcome.
+- The post-stop pose can leave the firmware envelope (no brake): the stop is
+  not a physical guarantee. Support the arm and verify the pose before any
+  reset or new replay.
