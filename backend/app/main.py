@@ -19,6 +19,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from . import __version__
+from .adapters.capture_web import CaptureWebClient
 from .adapters.hardware import HardwareAdapter
 from .adapters.mock import MockRobotAdapter
 from .api.routes import router
@@ -134,6 +135,17 @@ def create_app(
     )
     app.state.settings = resolved
     app.state.clock = clock
+    # Operator-side capture service: HTTP only, loopback + token. Construction
+    # validates the loopback rule; a bad URL is a configuration error.
+    app.state.capture = (
+        CaptureWebClient(
+            resolved.capture_url,
+            token=resolved.capture_token,
+            timeout_s=resolved.capture_timeout_s,
+        )
+        if resolved.capture_url
+        else None
+    )
 
     app.add_middleware(
         CORSMiddleware,
@@ -142,7 +154,7 @@ def create_app(
             "http://localhost:5173",
         ],
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type", "Idempotency-Key", "X-Armpi-Token"],
     )
 

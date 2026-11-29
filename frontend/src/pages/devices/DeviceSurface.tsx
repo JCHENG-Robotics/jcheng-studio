@@ -19,6 +19,7 @@ import { PiperJoints } from "./PiperJoints";
 import { PiperOverview } from "./PiperOverview";
 import { PiperPlanned } from "./PiperPlanned";
 import { PiperProfile } from "./PiperProfile";
+import { PiperTeach } from "./PiperTeach";
 
 const ARMPI_SURFACES: Record<string, ComponentType> = {
   overview: Dashboard,
@@ -80,6 +81,7 @@ export function DeviceSurface() {
       case "diagnostics":
         return <PiperDiagnostics device={device} />;
       case "teach":
+        return <PiperTeach />;
       case "replay":
       case "execute":
         return <PiperPlanned device={device} item={item} />;

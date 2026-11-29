@@ -2465,3 +2465,48 @@ select:focus-visible {
     justify-self: start;
   }
 }
+
+/* PiPER teach/capture surface */
+.capture-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.capture-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.capture-figure figcaption {
+  color: var(--muted, #8b98a8);
+  font-size: 0.85rem;
+}
+
+.capture-camera {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: #05080c;
+  border: 1px solid var(--border, #24303d);
+  border-radius: 8px;
+}
+
+.capture-camera-empty {
+  display: grid;
+  place-items: center;
+  color: var(--muted, #8b98a8);
+  font-size: 0.9rem;
+}
+
+.capture-row-deleted {
+  opacity: 0.55;
+}
+
+@media (max-width: 900px) {
+  .capture-grid {
+    grid-template-columns: 1fr;
+  }
+}

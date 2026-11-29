@@ -1,0 +1,210 @@
+"""HTTP client for the operator-side PiPER capture service.
+
+The capture service (``piper_web.py`` on the Orin) owns the cameras, the
+leader/follower buses and the LeRobot dataset. The Studio is an L4 console: it
+never opens a device and never joins DDS. This client is the only transport —
+HTTP on loopback with an explicit port and a shared token.
+
+The service is expected to be reached through an SSH tunnel
+(``ssh -L 8080:127.0.0.1:8080 ...``), so the loopback rule below is deliberate.
+
+Endpoints (capture service v1):
+
+- ``GET  /api/status``            connection, mode, dataset summary, conversion
+- ``GET  /api/tasks``             preset task labels
+- ``GET  /api/episodes``          per-episode metadata and edit state
+- ``PATCH /api/episodes/{i}``     edit task label / note / excluded flag
+- ``DELETE /api/episodes/{i}``    mark an episode deleted for the training export
+- ``POST /api/convert``           build the training dataset from the edits
+- ``POST /api/episode/start|stop``, ``POST /api/teleop/start|stop``
+- ``GET  /api/stream/{cam}``      MJPEG preview (proxied by the Studio)
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import ProxyHandler, Request, build_opener
+
+from .loopback import require_loopback
+
+
+class CaptureWebError(RuntimeError):
+    """A failed call against the capture service."""
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
+    def to_public_dict(self) -> dict[str, Any]:
+        return {"code": "CAPTURE_WEB_ERROR", "message": str(self), "status": self.status}
+
+
+@dataclass(frozen=True)
+class CaptureStream:
+    """An upstream MJPEG response to be relayed to the browser."""
+
+    content_type: str
+    read: Any
+    close: Any
+
+
+class CaptureWebClient:
+    """Loopback-only, read/write HTTP client for the capture service."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        token: str | None = None,
+        timeout_s: float = 2.0,
+    ) -> None:
+        self.base_url = require_loopback(base_url, "capture_url")
+        self.token = token or None
+        self.timeout_s = timeout_s
+        self._opener = build_opener(ProxyHandler({}))
+
+    # -- transport ---------------------------------------------------------
+    def _headers(self) -> dict[str, str]:
+        headers = {"Accept": "application/json"}
+        if self.token:
+            headers["X-Piper-Token"] = self.token
+        return headers
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        *,
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        url = f"{self.base_url}{path}"
+        data = None
+        headers = self._headers()
+        if body is not None:
+            data = json.dumps(body).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        request = Request(url, data=data, headers=headers, method=method)
+        try:
+            with self._opener.open(request, timeout=timeout_s or self.timeout_s) as response:
+                payload = response.read().decode("utf-8")
+                status = response.status
+        except HTTPError as exc:
+            detail = ""
+            try:
+                detail = exc.read().decode("utf-8", "replace")[:300]
+            except OSError:
+                pass
+            raise CaptureWebError(
+                f"{method} {path} -> {exc.code}: {detail or exc.reason}", status=exc.code
+            ) from exc
+        except URLError as exc:
+            raise CaptureWebError(f"{method} {path} unreachable: {exc.reason}") from exc
+        except OSError as exc:
+            raise CaptureWebError(f"{method} {path} failed: {exc}") from exc
+        if not payload:
+            return {"ok": status < 400}
+        try:
+            parsed = json.loads(payload)
+        except json.JSONDecodeError as exc:
+            raise CaptureWebError(f"{method} {path}: non-JSON response") from exc
+        if not isinstance(parsed, dict):
+            raise CaptureWebError(f"{method} {path}: expected a JSON object")
+        return parsed
+
+    # -- read --------------------------------------------------------------
+    def status(self) -> dict[str, Any]:
+        payload = self._request("GET", "/api/status")
+        episodes = payload.get("episodes")
+        if isinstance(episodes, list):
+            payload.setdefault("episode_count", len(episodes))
+        return payload
+
+    def tasks(self) -> dict[str, Any]:
+        return self._request("GET", "/api/tasks")
+
+    def episodes(self) -> dict[str, Any]:
+        return self._request("GET", "/api/episodes")
+
+    def probe(self) -> dict[str, Any]:
+        """A shallow reachability/identity probe for the settings page."""
+        status = self.status()
+        return {
+            "configured": True,
+            "reachable": True,
+            "connected": bool(status.get("connected")),
+            "mode": status.get("mode"),
+            "dataset": status.get("dataset"),
+        }
+
+    # -- episode edits -----------------------------------------------------
+    def patch_episode(
+        self,
+        index: int,
+        *,
+        task: str | None = None,
+        note: str | None = None,
+        excluded: bool | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {}
+        if task is not None:
+            body["task"] = task
+        if note is not None:
+            body["note"] = note
+        if excluded is not None:
+            body["excluded"] = excluded
+        if not body:
+            raise CaptureWebError("patch_episode: nothing to change")
+        return self._request("PATCH", f"/api/episodes/{int(index)}", body)
+
+    def delete_episode(self, index: int) -> dict[str, Any]:
+        return self._request("DELETE", f"/api/episodes/{int(index)}")
+
+    def undelete_episode(self, index: int) -> dict[str, Any]:
+        return self.patch_episode(index, excluded=False)
+
+    # -- capture control ---------------------------------------------------
+    def episode_start(self, task: str) -> dict[str, Any]:
+        return self._request("POST", "/api/episode/start", {"task": task})
+
+    def episode_stop(self, *, save: bool = True) -> dict[str, Any]:
+        return self._request("POST", "/api/episode/stop", {"save": bool(save)})
+
+    def teleop_start(self) -> dict[str, Any]:
+        return self._request("POST", "/api/teleop/start", {})
+
+    def teleop_stop(self) -> dict[str, Any]:
+        return self._request("POST", "/api/teleop/stop", {})
+
+    def convert(self) -> dict[str, Any]:
+        """Ask the capture service to build the training dataset.
+
+        The service runs the conversion in its worker and reports progress in
+        ``/api/status``; the call itself returns quickly.
+        """
+        return self._request("POST", "/api/convert", {}, timeout_s=max(self.timeout_s, 10.0))
+
+    # -- preview -----------------------------------------------------------
+    def stream(self, camera: str) -> CaptureStream:
+        """Open an upstream MJPEG stream. The caller must close it."""
+        if not camera or "/" in camera or "?" in camera:
+            raise CaptureWebError(f"invalid camera id: {camera!r}")
+        query = urlencode({"token": self.token}) if self.token else ""
+        url = f"{self.base_url}/api/stream/{camera}"
+        if query:
+            url = f"{url}?{query}"
+        request = Request(url, headers={"Accept": "multipart/x-mixed-replace"})
+        try:
+            response = self._opener.open(request, timeout=10.0)
+        except HTTPError as exc:
+            raise CaptureWebError(
+                f"stream {camera} -> {exc.code}: {exc.reason}", status=exc.code
+            ) from exc
+        except URLError as exc:
+            raise CaptureWebError(f"stream {camera} unreachable: {exc.reason}") from exc
+        content_type = response.headers.get("Content-Type", "multipart/x-mixed-replace")
+        return CaptureStream(content_type=content_type, read=response.read, close=response.close)

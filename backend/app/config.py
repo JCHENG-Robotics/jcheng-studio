@@ -81,6 +81,11 @@ class Settings:
     teleop_status_url: str | None = None
     teleop_status_timeout_s: float = 1.0
     system_stop_enabled: bool = False
+    # Operator-side PiPER capture service (HTTP, loopback + token). It owns the
+    # cameras and the dataset; the Studio only relays status/controls/preview.
+    capture_url: str | None = None
+    capture_token: str | None = None
+    capture_timeout_s: float = 2.0
     # Deprecated legacy motion (frozen pre-ecosystem gateway). The double
     # switch ARMPI_MODE=legacy + ARMPI_ENABLE_LEGACY_MOTION=1 is the only way
     # to set this; the default runtime never dispatches or stops motion
@@ -192,6 +197,14 @@ class Settings:
             raise ValueError("JCHENG_TELEOP_STATUS_TIMEOUT_S must be a number") from exc
         if teleop_status_timeout_s <= 0:
             raise ValueError("JCHENG_TELEOP_STATUS_TIMEOUT_S must be positive")
+        capture_url = (os.getenv("JCHENG_CAPTURE_URL") or "").strip() or None
+        capture_token = (os.getenv("JCHENG_CAPTURE_TOKEN") or "").strip() or None
+        try:
+            capture_timeout_s = float(os.getenv("JCHENG_CAPTURE_TIMEOUT_S", "2.0"))
+        except ValueError as exc:
+            raise ValueError("JCHENG_CAPTURE_TIMEOUT_S must be a number") from exc
+        if capture_timeout_s <= 0:
+            raise ValueError("JCHENG_CAPTURE_TIMEOUT_S must be positive")
 
         # A mock process must never reach a real system gateway. Clear the /v1
         # coordinates (and therefore the system stop and intent transport) and
@@ -333,6 +346,9 @@ class Settings:
             teleop_status_url=teleop_status_url,
             teleop_status_timeout_s=teleop_status_timeout_s,
             system_stop_enabled=system_stop_enabled,
+            capture_url=capture_url,
+            capture_token=capture_token,
+            capture_timeout_s=capture_timeout_s,
             legacy_motion_enabled=legacy_motion_enabled,
             system_intent_enabled=system_intent_enabled,
             startup_warnings=tuple(warnings),
