@@ -265,9 +265,10 @@ devices:
         route: "teach"
         capability: arm.position_control
         access: intent
-        implementation: planned
-        phase: P3a
-        description: leader 只读捕获关节轨迹；leader 不进控制回路。
+        implementation: available
+        description: >-
+          两路相机预览、逐集编辑/删除与训练集转换；经操作员侧采集服务
+          HTTP 中转，Studio 不碰 DDS、相机或 CAN。实机证据仍待补。
       - id: replay
         title: 离线回放
         route: "replay"

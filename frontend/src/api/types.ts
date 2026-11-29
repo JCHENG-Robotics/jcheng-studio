@@ -1309,3 +1309,53 @@ export interface DeviceCatalogPayload {
 export interface DeviceDetailPayload extends DeviceCatalogPayload {
   device: DeviceEntry;
 }
+
+// ---------------------------------------------------------------------------
+// Operator-side PiPER capture service (relayed by the Studio over HTTP)
+// ---------------------------------------------------------------------------
+
+export interface CaptureConversion {
+  state: "idle" | "running" | "done" | "failed" | string;
+  progress?: number | null;
+  message?: string | null;
+  output?: string | null;
+}
+
+export interface CaptureStatus {
+  ok: boolean;
+  connected: boolean;
+  mode: string | null;
+  recording?: boolean;
+  task?: string | null;
+  episodes?: number;
+  episode_count?: number;
+  frames?: number;
+  dataset?: string | null;
+  cameras?: string[];
+  conversion?: CaptureConversion | null;
+}
+
+export interface CaptureEpisode {
+  index: number;
+  task: string;
+  frames: number;
+  duration_s?: number | null;
+  excluded: boolean;
+  note?: string | null;
+  saved_at?: string | null;
+}
+
+export interface CaptureTasks {
+  ok: boolean;
+  tasks: string[];
+}
+
+export interface CaptureEpisodesPayload {
+  ok: boolean;
+  episodes: CaptureEpisode[];
+}
+
+export interface CaptureEpisodePayload {
+  ok: boolean;
+  episode: CaptureEpisode;
+}

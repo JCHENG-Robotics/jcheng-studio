@@ -81,10 +81,11 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
     # Static profile is readable without a runtime; every live surface says why.
     assert piper_functions["profile"]["status"] == "available"
     assert piper_functions["overview"]["status"] == "not_connected"
-    assert piper_functions["teach"]["status"] == "planned"
+    # teach is now a live surface (capture service surface); with no capture
+    # service configured in this mock deployment it reports not_connected.
+    assert piper_functions["teach"]["status"] == "not_connected"
     assert piper_functions["replay"]["status"] == "planned"
     assert piper_functions["execute"]["status"] == "planned"
-    assert piper_functions["teach"]["phase"] == "P3a"
 
     ar5 = devices["rokae.ar5"]
     assert ar5["binding"]["status"] == "planned"

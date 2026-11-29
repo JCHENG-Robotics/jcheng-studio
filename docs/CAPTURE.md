@@ -1,0 +1,84 @@
+# PiPER capture surface (teach)
+
+> Status: **Experimental**, 2026-11-29. Backend and surface are covered by the
+> mock/offline suite; the operator-side service was exercised with `--dry-run`
+> (token, episodes, edits, conversion error path). No real capture session is
+> recorded here yet.
+
+The PiPER X workspace exposes a `teach` surface at
+`/devices/agilex.piper-x/teach`. It is the visualization and edit front end for
+the operator-side capture service (`piper_web.py` on the Orin). Studio never
+opens a camera, CAN bus or DDS domain; every action is HTTP on loopback with a
+shared token.
+
+## Data path
+
+```text
+browser (Studio surface)
+  GET  /api/capture/status|tasks|episodes      (2 s poll / on action)
+  GET  /api/capture/stream/top|left_wrist      (MJPEG relay)
+  POST /api/capture/episode/start|stop         (recording control)
+  PATCH/DELETE /api/capture/episodes/{i}       (edit / exclude one episode)
+  POST /api/capture/convert                    (build the training dataset)
+        │  Studio backend (urllib, loopback + X-Piper-Token)
+        ▼
+  capture service (piper_web.py, Orin)
+        │  cameras + leader/follower CAN + LeRobot dataset
+        ▼
+  dataset root / training/<dataset>_train_<ts>/ (manifest.json)
+```
+
+The capture service is the only owner of the cameras and the arm. The leader
+stays read-only; the follower executes the taught motion. Studio has no device
+or motion path.
+
+## Configuration
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `JCHENG_CAPTURE_URL` | capture service base URL; must be loopback with an explicit port | unset (surface shows 503 guidance) |
+| `JCHENG_CAPTURE_TOKEN` | shared token sent as `X-Piper-Token` (and `?token=` for streams) | unset |
+| `JCHENG_CAPTURE_TIMEOUT_S` | JSON request timeout | `2.0` |
+
+The service is reached through an SSH tunnel, which is why the loopback rule is
+enforced:
+
+```bash
+ssh -N -L 8080:127.0.0.1:8080 ckw@192.168.10.101
+export JCHENG_CAPTURE_URL=http://127.0.0.1:8080
+export JCHENG_CAPTURE_TOKEN=change-me
+```
+
+## Operator service
+
+```bash
+# on the Orin, inside ~/Projects/piper-collection/lerobot_piper_local/scripts
+/opt/miniforge3/envs/lerobot/bin/python piper_web.py \
+  --port 8080 --token change-me --auto-convert
+```
+
+`--auto-convert` (default on) builds the training dataset when the service is
+asked to quit; `--no-auto-convert` keeps only the raw dataset.
+
+## Surface behaviour
+
+- **Two camera tiles**: top (fixed base) and left wrist, relayed MJPEG.
+- **Start / stop**: start records one episode with the chosen task label;
+  stop can save or discard the in-flight episode.
+- **Episode table**: per-episode task label and note editing; delete marks the
+  episode `excluded` and keeps the raw data. Excluded episodes are dropped from
+  the next training export.
+- **Convert**: asks the service to build `training/<dataset>_train_<ts>/` with
+  task overrides applied, exact quantiles recomputed, a `manifest.json`, and a
+  validation load of the output dataset. Conversion is terminal: restart the
+  service before recording again.
+
+## Boundaries and honesty
+
+- Delete is an export-time exclusion, not an in-place rewrite of the raw
+  dataset. The raw recording stays auditable.
+- Conversion runs on the operator side; Studio only relays the trigger and the
+  progress. Quantiles are exact only when
+  `~/lerobot-setup/bin/recompute_dataset_stats.py` exists.
+- A green mock suite is not hardware validation. Real capture evidence belongs
+  in the repository's `evidence/`/`e2e/` records.

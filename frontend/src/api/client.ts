@@ -3,6 +3,10 @@ import type {
   CameraReference,
   CameraReferenceList,
   CapabilitiesPayload,
+  CaptureEpisodePayload,
+  CaptureEpisodesPayload,
+  CaptureStatus,
+  CaptureTasks,
   CommandRecord,
   ConnectionReport,
   DeviceCatalogPayload,
@@ -506,6 +510,52 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ note }),
     });
+  },
+  // PiPER capture service (operator side, HTTP only). The Studio relays.
+  async captureStatus(): Promise<CaptureStatus> {
+    return request<CaptureStatus>("/api/capture/status");
+  },
+  async captureTasks(): Promise<CaptureTasks> {
+    return request<CaptureTasks>("/api/capture/tasks");
+  },
+  async captureEpisodes(): Promise<CaptureEpisodesPayload> {
+    return request<CaptureEpisodesPayload>("/api/capture/episodes");
+  },
+  async capturePatchEpisode(
+    index: number,
+    payload: { task?: string; note?: string; excluded?: boolean },
+  ): Promise<CaptureEpisodePayload> {
+    return request<CaptureEpisodePayload>(`/api/capture/episodes/${index}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+  async captureDeleteEpisode(index: number): Promise<Record<string, unknown>> {
+    return request(`/api/capture/episodes/${index}`, { method: "DELETE" });
+  },
+  async captureStartEpisode(task: string): Promise<Record<string, unknown>> {
+    return request("/api/capture/episode/start", {
+      method: "POST",
+      body: JSON.stringify({ task }),
+    });
+  },
+  async captureStopEpisode(save: boolean): Promise<Record<string, unknown>> {
+    return request("/api/capture/episode/stop", {
+      method: "POST",
+      body: JSON.stringify({ save }),
+    });
+  },
+  async captureTeleopStart(): Promise<Record<string, unknown>> {
+    return request("/api/capture/teleop/start", { method: "POST" });
+  },
+  async captureTeleopStop(): Promise<Record<string, unknown>> {
+    return request("/api/capture/teleop/stop", { method: "POST" });
+  },
+  async captureConvert(): Promise<Record<string, unknown>> {
+    return request("/api/capture/convert", { method: "POST" });
+  },
+  captureStreamUrl(camera: string): string {
+    return withToken(`${API_BASE}/api/capture/stream/${encodeURIComponent(camera)}`);
   },
   wsUrl(path: string): string {
     const base = API_BASE || window.location.origin;

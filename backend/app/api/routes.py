@@ -21,9 +21,10 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..adapters.capture_web import CaptureWebClient, CaptureWebError
 from ..domain.models import MotionTarget
 from ..domain.profile import ProfileParams
 from ..errors import ServiceError
@@ -743,3 +744,136 @@ async def ws_events(websocket: WebSocket) -> None:
             await websocket.close()
         except Exception:
             pass
+
+
+# ---------------------------------------------------------------------------
+# PiPER capture service (operator-side HTTP service; the Studio only relays)
+# ---------------------------------------------------------------------------
+
+class CaptureEpisodePatchIn(BaseModel):
+    """Edit one recorded episode. Only the listed fields change."""
+
+    task: str | None = Field(default=None, min_length=1, max_length=200)
+    note: str | None = Field(default=None, max_length=500)
+    excluded: bool | None = None
+
+
+class CaptureEpisodeStartIn(BaseModel):
+    task: str = Field(min_length=1, max_length=200)
+
+
+class CaptureEpisodeStopIn(BaseModel):
+    save: bool = True
+
+
+def _capture_client(request: Request) -> CaptureWebClient:
+    client = getattr(request.app.state, "capture", None)
+    if client is None:
+        raise ServiceError(
+            "CAPTURE_NOT_CONFIGURED",
+            "capture service is not configured (set JCHENG_CAPTURE_URL)",
+            status_code=503,
+        )
+    return client
+
+
+def _capture_call(call: Any) -> dict[str, Any]:
+    """Translate an upstream failure into a Studio error without leaking it."""
+    try:
+        return call()
+    except CaptureWebError as exc:
+        status = exc.status or 502
+        raise ServiceError(
+            "CAPTURE_WEB_ERROR",
+            str(exc),
+            status_code=400 if 400 <= status < 500 else 502,
+            details={"upstream_status": exc.status},
+        ) from exc
+
+
+@router.get("/capture/status")
+def capture_status(request: Request) -> dict[str, Any]:
+    """Connection, dataset summary and conversion progress from the service."""
+    return _capture_call(_capture_client(request).status)
+
+
+@router.get("/capture/tasks")
+def capture_tasks(request: Request) -> dict[str, Any]:
+    return _capture_call(_capture_client(request).tasks)
+
+
+@router.get("/capture/episodes")
+def capture_episodes(request: Request) -> dict[str, Any]:
+    return _capture_call(_capture_client(request).episodes)
+
+
+@router.patch("/capture/episodes/{index}")
+def capture_episode_patch(
+    index: int, body: CaptureEpisodePatchIn, request: Request
+) -> dict[str, Any]:
+    """Edit the task label, note or exclusion flag of one episode."""
+    client = _capture_client(request)
+    return _capture_call(
+        lambda: client.patch_episode(
+            index, task=body.task, note=body.note, excluded=body.excluded
+        )
+    )
+
+
+@router.delete("/capture/episodes/{index}")
+def capture_episode_delete(index: int, request: Request) -> dict[str, Any]:
+    """Mark one episode deleted (excluded from the next training export)."""
+    return _capture_call(lambda: _capture_client(request).delete_episode(index))
+
+
+@router.post("/capture/episode/start")
+def capture_episode_start(body: CaptureEpisodeStartIn, request: Request) -> dict[str, Any]:
+    return _capture_call(lambda: _capture_client(request).episode_start(body.task))
+
+
+@router.post("/capture/episode/stop")
+def capture_episode_stop(body: CaptureEpisodeStopIn, request: Request) -> dict[str, Any]:
+    return _capture_call(lambda: _capture_client(request).episode_stop(save=body.save))
+
+
+@router.post("/capture/teleop/start")
+def capture_teleop_start(request: Request) -> dict[str, Any]:
+    return _capture_call(lambda: _capture_client(request).teleop_start())
+
+
+@router.post("/capture/teleop/stop")
+def capture_teleop_stop(request: Request) -> dict[str, Any]:
+    return _capture_call(lambda: _capture_client(request).teleop_stop())
+
+
+@router.post("/capture/convert")
+def capture_convert(request: Request) -> dict[str, Any]:
+    """Build the training dataset from the current episode edits."""
+    return _capture_call(lambda: _capture_client(request).convert())
+
+
+@router.get("/capture/stream/{camera}")
+def capture_stream(camera: str, request: Request) -> StreamingResponse:
+    """Relay one upstream MJPEG preview to the browser."""
+    client = _capture_client(request)
+    try:
+        stream = client.stream(camera)
+    except CaptureWebError as exc:
+        raise ServiceError(
+            "CAPTURE_WEB_ERROR",
+            str(exc),
+            status_code=502,
+            details={"upstream_status": exc.status},
+        ) from exc
+
+    def relay():
+        try:
+            while True:
+                chunk = stream.read(65536)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            stream.close()
+
+    return StreamingResponse(relay(), media_type=stream.content_type)
