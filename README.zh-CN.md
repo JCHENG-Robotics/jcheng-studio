@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-11-29。版本 0.10.0。
+> 状态：**实验性**，2026-11-30。版本 0.10.0。
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
 > `/v1` REST 客户端（health、contract、state、safety）与只读 `/v1/ws/state` 订阅；
 > 已用 mock 网关和真实的 `jcheng-system` 只读网关验证。M2a 操作会话存储、M2b
@@ -13,16 +13,16 @@
 > ArmPi Ultra、PiPER X 与 AR5 的设备工作区。2026-11-29 新增 PiPER X 回放面：
 > 把一条 `JOINT_TRAJECTORY` 的 validate/execute 意图转发给 `jcheng-system`
 > PiPER 网关，轨迹是 Studio 本地的 JSON 文件，lease 由操作员提供，Studio
-> 不持有 lease、不打开设备。机器人侧
-> 2026-11-29 新增设备控制台 router：`configs/consoles.yaml`、每设备一个逻辑后端、
-> picker 受门禁切换；单设备 `ARMPI_DEVICE` 控制台仍保留。每个控制台有独立的
-> adapter、状态、DB 和安全门禁；运动/租约/停止锁存期间拒绝切换。PiPER 采集服务
-> 连接时回放被拒绝（同一 CAN 写者）。
-> 网关仍不在本仓库。2026-11-29 首次通过本控制台完成 PiPER 受监督回放并记录在
-> `jcheng-system/e2e/reports/20261129_piper_replay/`：**Partially verified**；
-> 物理停止未验证；快停后固件处于 emergency-stop/standby，无抱闸的臂缓降到
-j2 -2.46°、j3 +1.87°、j5 -8.93° 并静止、不在保持。下一次 CAN 运动前必须支撑/复位
-机械臂并清除急停。
+> 不持有 lease、不打开设备。2026-11-29 新增设备控制台 router：
+> `configs/consoles.yaml`、每设备一个逻辑后端、picker 受门禁切换；单设备
+> `ARMPI_DEVICE` 控制台仍保留。每个控制台有独立的 adapter、状态、DB 和安全门禁；
+> 运动/租约/停止锁存期间拒绝切换。PiPER 采集服务连接时回放被拒绝（同一 CAN
+> 写者）。v0.10.0 还新增 PiPER 采集（示教）面与一键采集栈启动脚本
+> `tools/studio/start_capture.sh`。2026-11-29 首次通过本控制台完成 PiPER 受监督
+> 回放并记录在 `jcheng-system/e2e/reports/20261129_piper_replay/`：
+> **Partially verified**；物理停止未验证；快停后固件处于 emergency-stop/standby，
+> 无抱闸的臂缓降到 j2 -2.46°、j3 +1.87°、j5 -8.93° 并静止、不在保持。下一次
+> CAN 运动前必须支撑/复位机械臂并清除急停。机器人侧网关仍不在本仓库。
 > 英文为正式版本，见 [README.md](README.md)；本文为中文对照。
 
 `jcheng-studio` 是 JCHENG 生态的 L4 操作台，也是 ArmPi Debug Studio 在生态中的
@@ -87,6 +87,9 @@ j2 -2.46°、j3 +1.87°、j5 -8.93° 并静止、不在保持。下一次 CAN �
 | M2a 操作会话存储与授权门禁 | `backend/app/sessions/`；诊断页 | 完成；SQLite 在仓库外，封存/导出已测试 |
 | M2b 关节/夹爪意图转发 | `backend/app/adapters/gateway_v1_intent.py`；诊断页 | 完成；操作员提供 lease，mock 校验/执行已验证 |
 | M3 离线会话回放与 commanded/measured 分析 | `backend/app/analysis/session_replay.py`；诊断页 | 完成；带 provenance 的回放与哈希导出 |
+| PiPER X 回放中继（`validate` + `execute`） | `backend/app/adapters/piper_replay.py`；`backend/app/application/piper_replay_ops.py`；`/execute` 页 | mock 网关已验证；首次实机会话为部分验证（系统证据） |
+| PiPER X 采集（示教）面 | `backend/app/adapters/capture_web.py`；`/teach` 页；`docs/CAPTURE.md` | mock/离线已验证；操作员侧服务以 `--dry-run` 演练 |
+| 一键采集栈 | `tools/studio/start_capture.sh` | 仅操作员运行；在 tmux 启动 Orin 服务、回环隧道与采集版 Studio |
 | React/TypeScript 控制台（十一个页面、设备选择页与设备工作区） | `frontend/` | 已迁移；生产构建通过 |
 | 能力总览（所有功能始终可见的状态清单） | `backend/app/application/capability_ops.py`；`/capabilities` 页面 | 完成；实机只读与演示模式探针已记录 |
 | 离线演示模式 | `tools/studio/start_studio.sh --demo`；`ARMPI_DEMO=1` | 完成；Mock 数据标记 `SIMULATION`，不下发运动 |
@@ -111,7 +114,7 @@ j2 -2.46°、j3 +1.87°、j5 -8.93° 并静止、不在保持。下一次 CAN �
 jcheng-studio/
 ├── backend/
 │   ├── app/                     # FastAPI 应用、适配器、安全核心、领域与持久化
-│   └── tests/                   # 191 passed；REST/WS、会话、意图与回放路径
+│   └── tests/                   # 243 passed（2026-11-28）；2026-11-29 增加采集/router 测试
 ├── packages/jcheng_core/        # 共享的纯 Python 统计与点云原语
 ├── configs/                     # 关节映射、接管契约、视觉模型、标定、设备目录
 ├── configs/devices/catalog.yaml # 已登记设备、功能与来源哈希
@@ -128,6 +131,8 @@ jcheng-studio/
 │   ├── SESSIONS.md              # 操作会话、授权与记录
 │   ├── MIGRATION.md             # 来源、排除项与边界适配
 │   ├── GATEWAY_V1.md            # 只读 /v1 客户端（M1a）
+│   ├── CAPTURE.md               # PiPER 采集（示教）面与操作员服务
+│   ├── PIPER_REPLAY.md          # PiPER 回放中继与写者门禁
 │   ├── PRD.md                   # 产品需求
 │   └── legacy/                  # G1–G8.1 与 E7 记录
 ├── capability.yaml              # 准入清单（observer，hardware_access: none）
@@ -140,6 +145,10 @@ jcheng-studio/
 ├── evidence/20261126_sessions/      # M2a 会话存储证据
 ├── evidence/20261126_intent/        # M2b 意图证据
 ├── evidence/20261126_replay/        # M3 回放/分析证据
+├── evidence/20261127_capabilities/  # 能力总览与演示证据
+├── evidence/20261128_device_workspaces/ # 设备优先控制台证据
+├── evidence/20261129_console_router/    # router 与采集写者门禁证据
+├── evidence/20261129_piper_replay/      # 首次受监督回放记录
 ├── VERSION
 ├── README.md / README.zh-CN.md
 ├── ROADMAP.md / CHANGELOG.md / ACCEPTANCE.md
@@ -196,7 +205,7 @@ tools/studio/start_studio.sh --demo
 | 声明 | 状态 | 证据 |
 |---|---|---|
 | 仓库门禁、准入清单与文档集通过 | 已验证（L0，2026-11-26） | [`evidence/20261126_replay/`](evidence/20261126_replay/README.md) |
-| 后端套件：220 passed | 已验证（L1，2026-11-27） | [`evidence/20261127_capabilities/backend-tests.txt`](evidence/20261127_capabilities/backend-tests.txt) |
+| 后端套件 | 已验证（L1，2026-11-28：243 passed；2026-11-29 增加采集/router 测试） | [`evidence/20261128_device_workspaces/backend-tests.txt`](evidence/20261128_device_workspaces/backend-tests.txt)；[2026-11-29 记录](evidence/20261129_console_router/backend-tests.txt) |
 | 能力总览在实机只读和演示模式下都保留全部 19 行 | 已验证（L2，实机只读 + 演示，2026-11-27） | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py)；[证据](evidence/20261127_capabilities/README.md) |
 | 离线演示模式要求 mock、标记 DEMO 且不下发运动 | 已验证（L1，2026-11-27） | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py)；[演示响应](evidence/20261127_capabilities/demo-capabilities.json) |
 | 只读 `/v1` REST 客户端（health、contract、state、safety） | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_gateway_v1.py`](backend/tests/test_gateway_v1.py)；[证据](evidence/20261126_gateway_v1/README.md) |
@@ -205,13 +214,18 @@ tools/studio/start_studio.sh --demo
 | M2a 会话生命周期、授权拒绝、封存/导出哈希与脱敏 | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py)；[证据](evidence/20261126_sessions/README.md) |
 | M2b 关节/夹爪意图校验+执行、操作员提供 lease、不调用 `/v1/leases` | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)；[证据](evidence/20261126_intent/README.md) |
 | M3 离线回放：commanded 与 measured 分离；仅在记录 joint_order 时计算关节 Δ；导出带哈希 | 已验证（L2，离线，2026-11-26） | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py)；[证据](evidence/20261126_replay/README.md) |
+| PiPER X 回放中继：操作员提供 lease 与 holder、Studio 预览令牌、确认短语、不调用 `/v1/leases` | 已验证（L2，mock 网关，2026-11-29） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
+| 设备控制台 router：目录/设备转发、受门禁切换、忙租约拒绝、WebSocket 代理与控制台配置校验 | 已验证（L1/L2，mock，2026-11-29） | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |
+| PiPER 采集-回放写者门禁：`capture_connected`、`ready=false`、`REPLAY_CAPTURE_CONNECTED` | 已验证（L1，mock，2026-11-29） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
+| PiPER 采集面：回环客户端、令牌中继、相机 MJPEG 中继、episode 编辑/排除与转换触发 | 已验证（L1/L2，mock/dry-run，2026-11-29） | [`backend/tests/test_capture_web.py`](backend/tests/test_capture_web.py)；[`docs/CAPTURE.md`](docs/CAPTURE.md) |
+| 一键采集栈：端口占用拒绝、复用采集版 Studio、优雅停止 | 未验证（仅操作员运行；`--dry-run` 有文档，无自动化测试） | `tools/studio/start_capture.sh`；[`docs/CAPTURE.md`](docs/CAPTURE.md) |
 | 前端生产构建通过 | 已验证（L0，2026-11-26） | [`evidence/20261126_replay/frontend-build.txt`](evidence/20261126_replay/frontend-build.txt) |
 | 扫描范围内无设备路径、DDS/ROS 接口、厂商话题或运动调用 | 已验证（L0，2026-11-26） | `tests/test_no_hardware.py`；[门禁记录](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API 路径（预览、执行、外设、任务规划） | 已验证（L2，仅 mock，2026-11-26） | `backend/tests/` |
 | Playwright 浏览器 E2E | 未验证 | 本次迁移未运行 |
 | Legacy 网关集成（只读或运动） | 未验证 | 本仓库未实际调用 legacy 适配器 |
 | 硬件验收（M4） | 未开始 | M4 路线图 |
-| 实机运动 | 未验证 | 未授权任何会话；本仓库无硬件证据 |
+| 实机运动 | 部分验证（首次受监督 PiPER 回放，2026-11-29） | `jcheng-system/e2e/reports/20261129_piper_replay/`；物理停止未验证；停止后 j2/j3 超出固件包络 |
 
 完整报告见 [ACCEPTANCE.md](ACCEPTANCE.md)。
 
