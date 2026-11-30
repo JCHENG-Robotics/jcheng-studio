@@ -18,7 +18,10 @@
 > `ARMPI_DEVICE` 控制台仍保留。每个控制台有独立的 adapter、状态、DB 和安全门禁；
 > 运动/租约/停止锁存期间拒绝切换。PiPER 采集服务连接时回放被拒绝（同一 CAN
 > 写者）。v0.10.0 还新增 PiPER 采集（示教）面与一键采集栈启动脚本
-> `tools/studio/start_capture.sh`。2026-11-29 首次通过本控制台完成 PiPER 受监督
+> `tools/studio/start_capture.sh`。2026-11-30 新增注册位姿（起始位姿、视野垂直位）
+> 与「到达」规划、一键执行（`validate` 通过后立即 `execute`，系统确认短语由界面
+> 内部传递）以及回放面并入 `/devices/agilex.piper-x/joints`；同日完成首次真实
+> 示教 episode（EP50）导出/回放与首次注册位姿到达。2026-11-29 首次通过本控制台完成 PiPER 受监督
 > 回放并记录在 `jcheng-system/e2e/reports/20261129_piper_replay/`：
 > **Partially verified**；物理停止未验证；快停后固件处于 emergency-stop/standby，
 > 无抱闸的臂缓降到 j2 -2.46°、j3 +1.87°、j5 -8.93° 并静止、不在保持。下一次
@@ -87,7 +90,9 @@
 | M2a 操作会话存储与授权门禁 | `backend/app/sessions/`；诊断页 | 完成；SQLite 在仓库外，封存/导出已测试 |
 | M2b 关节/夹爪意图转发 | `backend/app/adapters/gateway_v1_intent.py`；诊断页 | 完成；操作员提供 lease，mock 校验/执行已验证 |
 | M3 离线会话回放与 commanded/measured 分析 | `backend/app/analysis/session_replay.py`；诊断页 | 完成；带 provenance 的回放与哈希导出 |
-| PiPER X 回放中继（`validate` + `execute`） | `backend/app/adapters/piper_replay.py`；`backend/app/application/piper_replay_ops.py`；`/execute` 页 | mock 网关已验证；首次实机会话为部分验证（系统证据） |
+| PiPER X 回放中继（`validate` + `execute`，一键） | `backend/app/adapters/piper_replay.py`；`backend/app/application/piper_replay_ops.py`；`/joints` 页回放面板 | mock 网关已验证；首次实机会话为部分验证（系统证据） |
+| PiPER X 注册位姿与受监督到达 | `configs/devices/catalog.yaml`；`POST /api/piper/replay/poses/{id}/plan` | 部分验证（视野垂直位，2026-11-30）；点击只规划，执行仍需 lease |
+| 真实示教 episode 导出与回放 | `tools/piper/export_episode.py` | 部分验证（一条 EP50 片段，2026-11-29） |
 | PiPER X 采集（示教）面 | `backend/app/adapters/capture_web.py`；`/teach` 页；`docs/CAPTURE.md` | mock/离线已验证；操作员侧服务以 `--dry-run` 演练 |
 | 一键采集栈 | `tools/studio/start_capture.sh` | 仅操作员运行；在 tmux 启动 Orin 服务、回环隧道与采集版 Studio |
 | React/TypeScript 控制台（十一个页面、设备选择页与设备工作区） | `frontend/` | 已迁移；生产构建通过 |
@@ -219,13 +224,17 @@ tools/studio/start_studio.sh --demo
 | PiPER 采集-回放写者门禁：`capture_connected`、`ready=false`、`REPLAY_CAPTURE_CONNECTED` | 已验证（L1，mock，2026-11-29） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
 | PiPER 采集面：回环客户端、令牌中继、相机 MJPEG 中继、episode 编辑/排除与转换触发 | 已验证（L1/L2，mock/dry-run，2026-11-29） | [`backend/tests/test_capture_web.py`](backend/tests/test_capture_web.py)；[`docs/CAPTURE.md`](docs/CAPTURE.md) |
 | 一键采集栈：端口占用拒绝、复用采集版 Studio、优雅停止 | 未验证（仅操作员运行；`--dry-run` 有文档，无自动化测试） | `tools/studio/start_capture.sh`；[`docs/CAPTURE.md`](docs/CAPTURE.md) |
+| PiPER 一键回放：一次操作先 `validate` 再 `execute`，系统短语由界面内部传递，预览令牌绑定轨迹/lease/holder | 已验证（L2，mock 网关，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md) |
+| PiPER 注册位姿与规划：类型化目录项；从实测位姿生成两点、≤3°/s、检查固件包络的轨迹，不自行下发运动 | 已验证（L1，mock，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[`backend/tests/test_devices.py`](backend/tests/test_devices.py) |
+| 真实示教 episode 导出/回放：EP50，20 点 / 24.0 s，`COMPLETED`，总线校验终点，末误差 ≤0.14°，leader tx 不变 | 部分验证（L5，实机，2026-11-29） | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
+| 注册位姿到达：视野垂直位，2 点 / 25.0 s，`COMPLETED`，总线校验终点，末误差 ≤0.08° | 部分验证（L5，实机，2026-11-30） | [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md) |
 | 前端生产构建通过 | 已验证（L0，2026-11-26） | [`evidence/20261126_replay/frontend-build.txt`](evidence/20261126_replay/frontend-build.txt) |
 | 扫描范围内无设备路径、DDS/ROS 接口、厂商话题或运动调用 | 已验证（L0，2026-11-26） | `tests/test_no_hardware.py`；[门禁记录](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API 路径（预览、执行、外设、任务规划） | 已验证（L2，仅 mock，2026-11-26） | `backend/tests/` |
 | Playwright 浏览器 E2E | 未验证 | 本次迁移未运行 |
 | Legacy 网关集成（只读或运动） | 未验证 | 本仓库未实际调用 legacy 适配器 |
 | 硬件验收（M4） | 未开始 | M4 路线图 |
-| 实机运动 | 部分验证（首次受监督 PiPER 回放，2026-11-29） | `jcheng-system/e2e/reports/20261129_piper_replay/`；物理停止未验证；停止后 j2/j3 超出固件包络 |
+| 实机运动 | 部分验证（受监督回放与停止测试 2026-11-29；真实 EP50 示教回放 2026-11-29；注册位姿到达 2026-11-30） | `jcheng-system/e2e/reports/20261129_piper_replay/`；[`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md)；[`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md)；物理停止未验证；停止后 j2/j3 超出固件包络 |
 
 完整报告见 [ACCEPTANCE.md](ACCEPTANCE.md)。
 

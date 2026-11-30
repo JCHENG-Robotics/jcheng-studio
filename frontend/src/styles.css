@@ -298,6 +298,14 @@ select:focus-visible {
   padding-bottom: 12px;
 }
 
+/* The replay panel is embedded in the joints surface; it keeps the page gap
+   without the standalone page padding. */
+.piper-replay {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .page-header {
   display: flex;
   flex-wrap: wrap;
@@ -643,6 +651,14 @@ select:focus-visible {
 
 .row-clickable {
   cursor: pointer;
+}
+
+.pose-source {
+  margin-top: 4px;
+  max-width: 26rem;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .row-selected {

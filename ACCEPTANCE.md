@@ -3,21 +3,26 @@
 > Status: **pass** as of 2026-11-30 for v0.10.0 (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
-> console router).
+> console router), with the additive 2026-11-30 PiPER X registered-pose,
+> one-click replay and teach-episode replay records.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: the ported backend and UI, the read-only `/v1` REST and WebSocket
 > clients, the M2a session store, the M2b intent path, the M3 offline replay,
 > the M5 teleop panel, the device catalog/workspaces for ArmPi Ultra, PiPER X
 > and AR5, the PiPER capture/replay relay, the console router and its guarded
-> switch, the offline/mock test surface and the static boundary. The first
-> supervised PiPER replay (2026-11-29) is **Partially verified** and recorded in
-> `jcheng-system/e2e/reports/20261129_piper_replay/`; no device was opened by
+> switch, the offline/mock test surface and the static boundary. The supervised
+> PiPER runs of 2026-11-29/30 are **Partially verified** and recorded in
+> `jcheng-system/e2e/reports/20261129_piper_replay/`,
+> `evidence/20261129_piper_teach_replay/` and
+> `evidence/20261130_piper_pose_arrival/`; no device was opened by
 > this repository and no DDS domain was joined.
 > The report is additive: the v0.1.0 scaffold acceptance remains in
 > `evidence/20261126_scaffold/`; the device-first record is in
 > `evidence/20261128_device_workspaces/`; the replay relay is in
 > `evidence/20261129_piper_replay/`; the console router is in
-> `evidence/20261129_console_router/`.
+> `evidence/20261129_console_router/`; the teach-episode replay is in
+> `evidence/20261129_piper_teach_replay/`; the registered-pose arrival is in
+> `evidence/20261130_piper_pose_arrival/`.
 
 ## 0.10.0 addendum (2026-11-29)
 
@@ -61,6 +66,41 @@
   was exercised with `--dry-run` only, and the raw dataset/conversion output
   stays outside this repository.
 
+## PiPER X supervised replay v2 addendum — 2026-11-30 (unreleased)
+
+- **One-click execute (owner decision)**: the replay panel merged into
+  `/devices/agilex.piper-x/joints`; the old `/execute` route redirects there
+  and keeps `?trajectory=`. One **执行回放** click calls the system `validate`
+  and, only on approval, immediately submits `execute`. The backend still
+  returns and checks the system-issued confirmation phrase; the UI passes it
+  internally and the operator no longer types it. The preview token still binds
+  the trajectory hash, lease and holder, and the system layer still enforces
+  the lease, deadman, limits, start pose and stop latch. The physical e-stop is
+  planned, not installed: the stop button and the power cutoff must be in place
+  before the click.
+- **Registered poses**: the catalog carries typed `poses` (id, label,
+  joints_deg, source, `verified`, note) for PiPER X — 起始位姿 and 视野垂直位.
+  Each pose has an **到达** action; `POST /api/piper/replay/poses/{id}/plan`
+  reads the live measured `/v1/state`, stores a two-point trajectory
+  (≤3 deg/s, ≥2 s, firmware envelope checked) and opens the panel with it
+  selected. Planning commands nothing; the page never moves the arm.
+- **Teach-episode export**: `tools/piper/export_episode.py` reads the
+  follower's `observation.state`, unnormalizes the capture stack's `m100_100`
+  values with the plugin calibration, selects a frame window, time-scales it
+  and prepends a slow transition from the measured start pose. The first EP50
+  商品整理 segment (20 points / 24.0 s at ≤3 deg/s) replayed through the router:
+  `COMPLETED`, bus verified, ≤0.14 deg final error, leader tx unchanged.
+  Evidence: `evidence/20261129_piper_teach_replay/` and
+  `jcheng-system/e2e/reports/20261129_piper_teach_replay/`.
+- **Registered-pose arrival**: the first supervised arrival (视野垂直位) ran
+  through the Studio on 2026-11-30: 2 points / 25.0 s, `COMPLETED`,
+  bus-verified final target, ≤0.08 deg final error, the lease was released and
+  the supervisor disarmed. Evidence: `evidence/20261130_piper_pose_arrival/`.
+- **Limit**: one episode and one pose on one arm; no object, grasp or task
+  success; the physical stop remains unverified; the system-side ABORTED
+  `measured_positions` and empty gateway-evidence (`record_motion`) defects
+  remain open.
+
 ## 1. Gates
 
 | Gate | Command | Level | Result | Evidence |
@@ -84,10 +124,13 @@
 | Device console router: consoles, guarded switch, proxy, busy/confirm | `backend/tests/test_console_router.py` | L1/L2 | pass (mock only) | `evidence/20261129_console_router/` |
 | PiPER capture-vs-replay writer guard | `backend/tests/test_piper_replay.py` | L1 | pass (mock) | `evidence/20261129_console_router/backend-tests.txt` |
 | PiPER capture surface (status, episodes, edits, exclusion, conversion trigger, MJPEG relay) | `backend/tests/test_capture_web.py` | L1/L2 | pass (mock/dry-run; 2026-11-29) | `backend/tests/test_capture_web.py`; `docs/CAPTURE.md` |
+| PiPER X registered poses and pose planner | `backend/tests/test_devices.py`; `backend/tests/test_piper_replay.py` | L1 | pass (mock; measured-to-pose two-point plan with rate and envelope checks) | `evidence/20261130_piper_pose_arrival/` |
 | One-command capture stack (`start_capture.sh`) | — | L0 | not run in this pass | `docs/CAPTURE.md` |
 | Playwright browser E2E | `npm run test:e2e` | L3 | not run in this port | — |
 | Legacy gateway integration | — | L2/L3 | not exercised | — |
-| Hardware | first supervised PiPER replay, 2026-11-29 | L5 | Partially verified; physical stop unverified; post-stop pose outside the envelope | `jcheng-system/e2e/reports/20261129_piper_replay/` |
+| Hardware | first supervised PiPER replay and stop test, 2026-11-29 | L5 | Partially verified; physical stop unverified; post-stop pose outside the envelope | `jcheng-system/e2e/reports/20261129_piper_replay/` |
+| Hardware | real EP50 teach-episode replay, 2026-11-29 | L5 | Partially verified; one episode, `COMPLETED`, bus verified | `evidence/20261129_piper_teach_replay/` |
+| Hardware | first registered-pose arrival (视野垂直位), 2026-11-30 | L5 | Partially verified; one pose, `COMPLETED`, bus verified, no stop test | `evidence/20261130_piper_pose_arrival/` |
 | CI | `.github/workflows/ci.yml` jobs `studio-gate`, `console-tests`, `frontend-build` | L0/L1 | unverified until the first run | — |
 
 ## 2. Verified claims
@@ -140,6 +183,11 @@
 | The console config rejects unknown/duplicate devices, a mock console with a system gateway, and PiPER replay without a gateway | L1 | `backend/tests/test_console_router.py` |
 | PiPER replay is refused while the capture service is connected (`capture_connected`, `ready=false`, `REPLAY_CAPTURE_CONNECTED`) | L1 (mock) | `backend/tests/test_piper_replay.py` |
 | The capture surface is a loopback HTTP client with a shared token; it relays status, episodes, edits, MJPEG and conversion and opens no camera or CAN device | L1/L2 (mock) | `backend/tests/test_capture_web.py`; `docs/CAPTURE.md` |
+| PiPER one-click replay calls `validate` then `execute` in one operator action, passes the system-issued phrase internally, keeps the preview token bound to the trajectory/lease/holder and never calls `/v1/leases` | L2 (mock gateway) | `backend/tests/test_piper_replay.py`; `docs/PIPER_REPLAY.md` |
+| PiPER registered poses are typed catalog entries; the planner reads the live measured state and stores a two-point plan at ≤3 deg/s with a firmware-envelope check, and plans nothing on its own | L1 (mock) | `backend/tests/test_devices.py`; `backend/tests/test_piper_replay.py` |
+| The replay panel lives on `/devices/agilex.piper-x/joints`; `/execute` redirects there with `?trajectory=` preserved | L0/L1 | `frontend/src/`; `npm run build` |
+| The first real teach-episode export/replay completed: EP50, 20 points / 24.0 s, `COMPLETED`, bus-verified final target, ≤0.14 deg final error, leader tx unchanged | L5 (hardware) | `evidence/20261129_piper_teach_replay/`; `jcheng-system/e2e/reports/20261129_piper_teach_replay/` |
+| The first registered-pose arrival completed: 视野垂直位, 2 points / 25.0 s, `COMPLETED`, bus-verified final target, ≤0.08 deg final error | L5 (hardware) | `evidence/20261130_piper_pose_arrival/` |
 | The first supervised PiPER replay through the Studio completed a smoke run and aborted a stop test with a 9 ms HTTP stop; the physical stop is unverified | L5 (hardware) | `jcheng-system/e2e/reports/20261129_piper_replay/` |
 
 ## 3. Not verified
@@ -153,13 +201,13 @@
 | Legacy gateway integration | No gateway in this repository | The ported hardware path is unproven here |
 | Legacy motion under the double switch | Mock adapter only in this pass; the frozen gateway is not in this repository | The deprecated transport is unproven here and is not a supported default |
 | PiPER X live read-only feedback (P2) | The `jcheng-system` P2 backend and the PiPER gateway are deployed outside this repository; no hardware session was recorded here | The workspace shows `not_configured`/`degraded` without a gateway; no hardware evidence is claimed here |
-| PiPER X replay hardware path (P3c) | The first supervised replay (2026-11-29) completed a smoke run and aborted a stop test; the physical stop and post-stop envelope are not verified | The post-stop pose left j2/j3 outside the firmware envelope; the arm needs physical repositioning before another move |
+| PiPER X replay hardware path (P3c) | The supervised smoke, stop test, teach-episode replay and registered-pose arrival ran, but the physical stop and post-stop envelope are not verified | The post-stop pose left j2/j3 outside the firmware envelope; a stop is not a hold, and the arm needs physical repositioning before another move |
 | AR5 identity, SDK, URDF and controller | P4 identity gate not passed; no local assets | The AR5 workspace is `planned`; no code or plan uses it |
 | Device-first browser E2E | Specs were updated to the new entry path but not run here | Redirects and device navigation are build/browser-checked, not CI-tested |
 | Lease acquisition/ownership by the Studio | By design it acquires no motion lease; `/api/control/*` is a UI concurrency lock and the operator supplies the System lease | No end-to-end lease UI in this console yet |
 | Console router hardware switching | The router is mock-verified; no real device was switched | A hardware switch may expose adapter-specific startup or transport failures |
 | Console router process isolation | Child consoles are in-process logical backends, not OS processes | A crash in one child can affect the router process; a process-per-console supervisor remains a deployment refinement |
-| Real teach-episode replay | The 11-28 dataset action is normalized teleop at 50–150 deg/s and the gripper is not in the executor | No episode replay evidence; follower-frame plans remain the verified path |
+| Teach-episode replay repeatability and gripper | One EP50 segment on one arm; faster episodes are refused by the exporter and the gripper is not in the executor | No repeatability, no general dataset claim and no gripper replay |
 | PiPER post-stop recovery | The first stop test left the arm in emergency-stop/standby and outside the envelope | Physical recovery/repositioning is operator-side; no automated reset is claimed |
 | PiPER capture hardware session | Only the mock suite and a service `--dry-run` exist | No recorded cameras, episodes, edits or conversion output |
 | One-command capture stack | Operator-run script; no automated test and no dry-run log in this pass | Port-owner refusal, tunnel and Studio reuse are unproven here |

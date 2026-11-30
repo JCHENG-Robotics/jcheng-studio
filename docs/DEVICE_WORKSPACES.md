@@ -81,13 +81,12 @@ devices:
         access: read                 # read | intent | offline | static
         implementation: available    # available | planned
         description: ...
-      - id: execute
-        title: 轨迹回放（受监督执行）
-        route: "execute"
-        capability: arm.position_control
-        access: intent
+      - id: joints
+        title: 关节与回放
+        route: "joints"
+        capability: arm.joint_feedback
+        access: read
         implementation: available
-        requires_gateway: true
         description: ...
 ```
 
@@ -134,10 +133,11 @@ Resolution order for a function:
    ready, and `available` when the gate and gateway are ready. The `teach`
    intent function resolves from `JCHENG_CAPTURE_URL`.
 
-PiPER X's `replay` (P3b offline decision) stays `planned`; its `execute`
-surface is the P3c replay relay and is available only with the gate and a
-ready system gateway. Its read surfaces become `read_only` (or `available`
-when the replay gate is on) only when a PiPER X `/v1` gateway is configured.
+PiPER X's `replay` (P3b offline decision) stays `planned`. The P3c replay
+relay merged into the `joints` surface on 2026-11-30; the panel's own status
+comes from `/api/piper/replay/status` and needs the replay gate plus a ready
+system gateway. Its read surfaces become `read_only` (or `available` when the
+replay gate is on) only when a PiPER X `/v1` gateway is configured.
 
 ## 4. Binding model
 
@@ -203,16 +203,16 @@ and `jcheng-system/e2e/reports/20261129_piper_replay/` (Partially verified).
   a configured gateway;
 - the device diagnostics page can probe `ARMPI_GATEWAY_V1_URL` and shows
   `NOT_CONFIGURED` rather than fabricating state;
-- `teach` depends on `JCHENG_CAPTURE_URL`; `execute` is `not_configured`
-  unless the replay gate and gateway are configured; `replay` stays an
-  offline P3b placeholder.
+- `teach` depends on `JCHENG_CAPTURE_URL`; the replay panel (merged into
+  `joints`) reports `not_configured` unless the replay gate and gateway are
+  configured; `replay` stays an offline P3b placeholder.
 
 ## 5. Registered devices
 
 | Device | Platform | Binding | Workspace |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen (2026-11-28) | `local_armpi` | 11 existing surfaces, read-only / gated as before |
-| `agilex.piper-x` | Experimental, unverified | `gateway_v1` (system PiPER gateway, separate deployment) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c replay relay) |
+| `agilex.piper-x` | Experimental, unverified | `gateway_v1` (system PiPER gateway, separate deployment) | overview, joints/limits + registered poses + replay panel (P3c), profile, diagnostics, teach (P3a), replay (P3b) |
 | `rokae.ar5` | Planned, P4 identity gate | `none` | overview and profile only; all `planned` |
 
 The ArmPi entry keeps the existing console and its `Frozen` status. It is not
@@ -220,6 +220,20 @@ deleted and its evidence is not migrated. PiPER X is the production execution
 arm target; the leader arm is a read-only teach input and never enters the
 control loop. AR5 stays `planned` until the six P4 identity-gate facts have a
 source or are explicitly recorded as unknown.
+
+The PiPER X joints/limits page also lists the catalog's named poses
+(`poses` in `configs/devices/catalog.yaml`): 起始位姿 from the 2026-11-29 R38
+small-range calibration start pose, and 视野垂直位 from the first waypoint of
+the 2026-11-30 wrist hand-eye trajectory. Each pose carries its source and a
+`verified` flag that means the values come from a hardware measurement or a
+completed hardware execution. A pose is a registration for comparison and
+manual placement, never a safety envelope: replay still requires the measured
+pose to match the trajectory start, and execution stays with the system layer.
+The **到达** action plans a two-point measured-to-pose trajectory (≤3 deg/s,
+≥2 s, firmware envelope checked) and selects it in the replay panel on the
+same page; it moves
+nothing by itself; the operator's lease still gates the move, and since
+2026-11-30 execution is one click (system validate first).
 
 ## 6. API
 

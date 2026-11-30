@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useDevice } from "../../devices/DeviceCatalog";
 import { CapabilitiesPage } from "../Capabilities";
 import { Dashboard } from "../Dashboard";
@@ -42,12 +42,23 @@ export function DeviceSurface() {
     surface?: string;
   }>();
   const device = useDevice(deviceId);
+  const location = useLocation();
 
   if (!device) {
     return null;
   }
 
   const route = surface ?? "";
+  // The replay surface merged into the joints page on 2026-11-30. Keep old
+  // bookmarks working and carry ?trajectory= over to the merged page.
+  if (device.id === "agilex.piper-x" && route === "execute") {
+    return (
+      <Navigate
+        to={{ pathname: `/devices/${device.id}/joints`, search: location.search }}
+        replace
+      />
+    );
+  }
   const item = device.functions.find((entry) => entry.route === route);
   if (!item) {
     return (

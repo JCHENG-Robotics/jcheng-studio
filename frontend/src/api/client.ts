@@ -604,6 +604,12 @@ export const api = {
       method: "POST",
     });
   },
+  async piperReplayPosePlan(poseId: string): Promise<PiperReplayTrajectorySummary> {
+    return request<PiperReplayTrajectorySummary>(
+      `/api/piper/replay/poses/${encodeURIComponent(poseId)}/plan`,
+      { method: "POST" },
+    );
+  },
   async piperReplayValidate(input: {
     trajectoryId: string;
     leaseId: string;

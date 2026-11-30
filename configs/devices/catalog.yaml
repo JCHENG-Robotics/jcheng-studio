@@ -193,9 +193,9 @@ devices:
     binding:
       kind: gateway_v1
       note: >-
-        只读 /v1 HTTP 客户端。P2 只读后端与 P3 受监督执行尚未在
-        jcheng-system 实现；在此之前工作区只展示设备档案与未接入状态，
-        Studio 不打开 CAN 设备。
+        只读 /v1 HTTP 客户端：经操作员侧 PiPER 网关读取健康、契约、实测
+        状态与安全；受监督回放只把意图转发给系统层，由系统层的运动入口
+        执行。Studio 不打开 CAN 设备、不持有租约。
     capabilities:
       - arm.position_control
       - arm.joint_feedback
@@ -227,6 +227,43 @@ devices:
       - {name: joint4, min_deg: -89.0, max_deg: 89.0, max_velocity_deg_s: 225.0, verified: false, note: "±89°；符号随固件 S-V1.8-8/9 变化，未实测。"}
       - {name: joint5, min_deg: -89.0, max_deg: 89.0, max_velocity_deg_s: 225.0, verified: false, note: "±89°；符号随固件 S-V1.8-8/9 变化，未实测。"}
       - {name: joint6, min_deg: -165.0, max_deg: 165.0, max_velocity_deg_s: 225.0, verified: false, note: "取 ±170° 与手册 ±165° 的交集；v2 profile 暂用 ±2.880 rad。"}
+    # Named joint poses (operator registration, not a safety envelope).
+    # `verified` means the joint values come from a hardware measurement or a
+    # completed hardware execution; it is not a claim that the pose is safe for
+    # every unit. Every pose must list all six joints in the order above.
+    poses:
+      - id: start
+        label: 起始位姿
+        joints_deg:
+          joint1: 5.273
+          joint2: 0.0
+          joint3: 0.0
+          joint4: 34.614
+          joint5: 1.929
+          joint6: 13.465
+        verified: true
+        source: >-
+          jcheng-system deploy/piper-cell/evidence/20261129_r38_calibration/summary.json
+          的 start_pose_mdeg（2026-11-29 实测；往返后 j4 残差 0.113°）。
+        note: >-
+          小范围标定会话的起始姿态。回放要求实测位姿与轨迹首点一致，系统不会把臂拉到起点。
+      - id: view_vertical
+        label: 视野垂直位
+        joints_deg:
+          joint1: 2.686
+          joint2: 0.0
+          joint3: -20.0
+          joint4: 10.0
+          joint5: 0.0
+          joint6: 0.0
+        verified: true
+        source: >-
+          2026-11-30 手眼标定轨迹的第一个路点
+          （Orin ~/Areas/robotics-lab/cell_frame_20261130/handeye/plan.json，
+          COMPLETED / 1750 帧）。
+        note: >-
+          “视野垂直位”是操作员登记名；值来自手眼标定轨迹，腕部相机对准标定板。
+          不是相机外参，未在另一台单元复核。
     contexts:
       - {label: 来源冲突, value: "手册/产品页与官方 URDF/pyAgxArm 预设的关节范围不一致；本表记录交集。"}
       - {label: 固件, value: "J4/J5 符号在 S-V1.8-8 与 S-V1.8-9 之间变化；控制前必须读取交付单元固件与配置限位。"}
@@ -245,14 +282,16 @@ devices:
         capability: arm.joint_feedback
         access: read
         implementation: available
-        description: 接入状态、能力矩阵、关键事实与 P2/P3 前置条件。
+        description: 接入状态、能力矩阵、关键事实与只读/回放前置条件。
       - id: joints
-        title: 关节与限位
+        title: 关节与回放
         route: "joints"
         capability: arm.joint_feedback
         access: read
         implementation: available
-        description: 6 关节登记限位、速度与未验证项；只读反馈需 P2 网关。
+        description: >-
+          6 关节登记限位与速度、登记位姿、轨迹库与受监督回放；回放仍由系统层
+          判定租约、限位与停止。
       - id: profile
         title: 设备档案
         route: "profile"
@@ -277,16 +316,6 @@ devices:
         implementation: planned
         phase: P3b
         description: 复用 SafetySupervisor 判定；回放不直接执行运动。
-      - id: execute
-        title: 轨迹回放（受监督执行）
-        route: "execute"
-        capability: arm.position_control
-        access: intent
-        implementation: available
-        requires_gateway: true
-        description: >-
-          预览并回放一条受限关节轨迹；系统层应用租约、限位、逐帧 CAN 确认与
-          停止锁存，Studio 只转发意图，不持有租约。
       - id: diagnostics
         title: 诊断
         route: "diagnostics"

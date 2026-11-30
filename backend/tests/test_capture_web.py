@@ -225,7 +225,7 @@ def test_non_loopback_capture_url_rejected() -> None:
         create_app(
             settings=replace(
                 Settings.from_env(mode="mock"),
-                capture_url="http://192.168.10.101:8080",
+                capture_url="http://192.168.5.31:8080",
             )
         )
 

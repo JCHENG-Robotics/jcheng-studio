@@ -96,7 +96,9 @@ repository's boundary. The complete source and exclusion record is in
 | M2a operator-session store and authorization gate | `backend/app/sessions/`; Diagnostics page | Complete; SQLite outside git, seal/export tested |
 | M2b joint/gripper intent forwarding | `backend/app/adapters/gateway_v1_intent.py`; Diagnostics page | Complete; operator-supplied lease, mock validate/execute verified |
 | M3 offline session replay and commanded/measured analysis | `backend/app/analysis/session_replay.py`; Diagnostics page | Complete; provenance-labelled replay and hashed export |
-| PiPER X replay relay (`validate` + `execute`) | `backend/app/adapters/piper_replay.py`; `backend/app/application/piper_replay_ops.py`; `/execute` page | Mock-gateway verified; first hardware session Partially verified (system evidence) |
+| PiPER X replay relay (`validate` + `execute`, one click) | `backend/app/adapters/piper_replay.py`; `backend/app/application/piper_replay_ops.py`; replay panel on the `/joints` page | Mock-gateway verified; first hardware session Partially verified (system evidence) |
+| PiPER X registered poses and supervised arrival | `configs/devices/catalog.yaml`; `POST /api/piper/replay/poses/{id}/plan` | Partially verified (视野垂直位, 2026-11-30); the click plans only, execution still needs the lease |
+| Real teach-episode export and replay | `tools/piper/export_episode.py` | Partially verified (one EP50 segment, 2026-11-29) |
 | PiPER X capture (teach) surface | `backend/app/adapters/capture_web.py`; `/teach` page; `docs/CAPTURE.md` | Mock/offline verified; operator-side service exercised with `--dry-run` |
 | One-command capture stack | `tools/studio/start_capture.sh` | Operator-run; starts the Orin service in tmux, a loopback tunnel and a capture-wired Studio |
 | React/TypeScript console with eleven pages, the device picker and per-device workspaces | `frontend/` | Ported; production build passes |
@@ -234,18 +236,22 @@ domain.
 | M2a session lifecycle, authorization refusal, seal/export hash and redaction | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py); [evidence](evidence/20261126_sessions/README.md) |
 | M2b joint/gripper intent validate + execute, lease supplied by operator, no `/v1/leases` call | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [evidence](evidence/20261126_intent/README.md) |
 | M3 offline replay keeps commanded and measured separate, computes a joint delta only when the joint order is recorded, and exports a hashed analysis | Verified (L2, offline, 2026-11-26) | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py); [evidence](evidence/20261126_replay/README.md) |
-| PiPER X replay relay: validate/execute with an operator-supplied lease and holder, a Studio preview token, a confirmation phrase and no `/v1/leases` call | Verified (L2, mock gateway, 2026-11-29) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
+| PiPER X replay relay: validate/execute with an operator-supplied lease and holder, a Studio preview token, a system-issued confirmation phrase (passed internally since 2026-11-30) and no `/v1/leases` call | Verified (L2, mock gateway, 2026-11-29) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
 | Device console router: forwarded catalog/devices, guarded switch, busy lease refusal, WebSocket proxy and per-console config validation | Verified (L1/L2, mock, 2026-11-29) | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |
 | PiPER capture-vs-replay writer guard: `capture_connected`, `ready=false` and `REPLAY_CAPTURE_CONNECTED` | Verified (L1, mock, 2026-11-29) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
 | PiPER capture surface: loopback client, token relay, camera MJPEG relay, episode edits, exclusion and conversion trigger | Verified (L1/L2, mock/dry-run, 2026-11-29) | [`backend/tests/test_capture_web.py`](backend/tests/test_capture_web.py); [`docs/CAPTURE.md`](docs/CAPTURE.md) |
 | One-command capture stack: port-owner refusal, capture-configured Studio reuse and graceful stop | Unverified (operator-run; `--dry-run` documented, no automated test) | `tools/studio/start_capture.sh`; [`docs/CAPTURE.md`](docs/CAPTURE.md) |
+| PiPER one-click replay: `validate` then `execute` in one action, system phrase passed internally, preview token bound to trajectory/lease/holder | Verified (L2, mock gateway, 2026-11-30) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py); [`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md) |
+| PiPER registered poses and planner: typed catalog entries; a two-point measured-to-pose plan at ≤3 deg/s with a firmware-envelope check, no command | Verified (L1, mock, 2026-11-30) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py); [`backend/tests/test_devices.py`](backend/tests/test_devices.py) |
+| Real teach-episode export/replay: EP50, 20 points / 24.0 s, `COMPLETED`, bus-verified target, ≤0.14 deg error, leader tx unchanged | Partially verified (L5, hardware, 2026-11-29) | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
+| Registered-pose arrival: 视野垂直位, 2 points / 25.0 s, `COMPLETED`, bus-verified target, ≤0.08 deg error | Partially verified (L5, hardware, 2026-11-30) | [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md) |
 | Frontend production build passes | Verified (L0, 2026-11-29) | `npm run build`; [console-router evidence](evidence/20261129_console_router/README.md) |
 | No device path, DDS/ROS interface, vendor topic or motion call appears in scanned code, config or scripts | Verified (L0, 2026-11-26) | `tests/test_no_hardware.py`; [gate record](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API paths (preview, execute, peripherals, task plan) | Verified (L2, mock only, 2026-11-26) | `backend/tests/` |
 | Playwright browser E2E | Unverified | Not run in this port |
 | Legacy gateway integration (read-only or motion) | Unverified | The legacy adapter is not exercised here |
 | Hardware acceptance (M4) | Not started | M4 roadmap |
-| Hardware motion | Partially verified (first supervised PiPER replay, 2026-11-29) | `jcheng-system/e2e/reports/20261129_piper_replay/`; physical stop unverified; post-stop j2/j3 outside the firmware envelope |
+| Hardware motion | Partially verified (supervised replay + stop test 2026-11-29; real EP50 teach replay 2026-11-29; registered-pose arrival 2026-11-30) | `jcheng-system/e2e/reports/20261129_piper_replay/`; [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md); [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md); physical stop unverified; post-stop j2/j3 outside the firmware envelope |
 
 Full report: [ACCEPTANCE.md](ACCEPTANCE.md).
 

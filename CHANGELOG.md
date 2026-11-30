@@ -8,6 +8,29 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- PiPER X registered poses (2026-11-30): the joints/limits surface lists the
+  catalog's named `poses` — 起始位姿 from the 2026-11-29 R38 small-range
+  calibration start pose, and 视野垂直位 from the first waypoint of the
+  2026-11-30 wrist hand-eye trajectory — with per-joint degrees, the source and
+  a `verified` flag that means the values come from a hardware measurement or
+  a completed hardware execution. Each pose has an **到达** action:
+  `POST /api/piper/replay/poses/{id}/plan` reads the live measured state and
+  stores a two-point trajectory to the pose (≤3 deg/s, ≥2 s, firmware envelope
+  checked), then the execute surface opens with that trajectory selected. The
+  click commands nothing: preview, the operator's lease and the confirmation
+  phrase still gate execution, and the page never moves the arm itself.
+  The first supervised arrival ran on 2026-11-30: 视野垂直位, 2 points,
+  25.0 s, `COMPLETED` with `bus verified final target` and ≤0.08 deg final
+  error, then the lease was released and the supervisor disarmed. Evidence:
+  `evidence/20261130_piper_pose_arrival/`.
+- Real teach-episode replay (2026-11-29): `tools/piper/export_episode.py` can
+  read the follower's `observation.state`, unnormalize the capture stack's
+  `m100_100` values with the plugin calibration, select a frame window,
+  time-scale it, and prepend a slow transition from the measured start pose.
+  The first EP50 商品整理 segment (20 points, 24.0 s, 3 deg/s) was previewed and
+  executed through the router: `COMPLETED`, bus verified, ≤0.14 deg final
+  error, leader tx unchanged. Evidence: `evidence/20261129_piper_teach_replay/`
+  and `jcheng-system/e2e/reports/20261129_piper_teach_replay/`.
 - Device-first console (2026-11-28): `configs/devices/catalog.yaml` is a
   Studio-owned projection of the `jcheng-devices` registry; `GET /api/devices`
   and `GET /api/devices/{device_id}` resolve per-device binding and
@@ -53,6 +76,21 @@ All notable changes to this project are documented here. Format based on
 
 ### Changed
 
+- **PiPER replay executes in one click (2026-11-30, owner decision).** The
+  execute surface no longer asks the operator to type the confirmation phrase
+  or tick a checklist: **执行回放** calls the system `validate` and, only on
+  approval, immediately submits `execute`. The preview token still binds the
+  trajectory hash, lease and holder, and the Studio passes the system-issued
+  phrase internally; the system layer still enforces lease, deadman, limits,
+  start pose and the stop latch. The physical e-stop is planned but not
+  installed, so the stop button and the power cutoff must be in place before
+  the click. Evidence: [`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md).
+- The PiPER replay surface merged into the joints surface (2026-11-30):
+  `/devices/agilex.piper-x/joints` carries the registered limits and poses plus
+  the trajectory store and the one-click execute panel. The old `/execute`
+  route redirects there and keeps `?trajectory=`; the catalog no longer
+  registers a separate `execute` function, and 到达 selects the planned
+  trajectory in the panel instead of navigating to another page.
 - The SPA root `/` is now the device picker, and the console pages live under
   `/devices/<device-id>/<surface>`. The old top-level paths (`/capabilities`,
   `/joints`, `/teleop`, `/task`, `/diagnostics`, `/trajectory`,

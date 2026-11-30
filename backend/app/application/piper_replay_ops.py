@@ -49,6 +49,8 @@ FIRMWARE_ENVELOPE_DEG: dict[str, tuple[float, float]] = {
 ENVELOPE_TOLERANCE_DEG = 0.25
 MAX_WAYPOINTS = 20
 MAX_DURATION_S = 30.0
+POSE_PLAN_SPEED_DEG_S = 3.0
+POSE_PLAN_MIN_DURATION_S = 2.0
 PREVIEW_TTL_S = 300.0
 MAX_TRAJECTORY_ID = 64
 MAX_LEASE_ID = 128
@@ -442,6 +444,102 @@ class PiperReplayOperations:
             "operator": "studio",
         }
         return self.piper_replay_import(document)
+
+    def piper_replay_pose_plan(self, pose_id: str) -> dict[str, Any]:
+        """Create a measured-to-registered-pose trajectory in the local store.
+
+        The plan is a two-point joint-space move from the live measured pose to
+        the catalog pose at a bounded speed. It is only a stored trajectory:
+        the operator still previews it and supplies the lease. The system
+        gateway re-checks the measured start pose, limits and the stop latch.
+        """
+        client = self._piper_client()
+        device = self.device_catalog.get_device(self.settings.device_id)
+        if device is None or device.binding_kind != "gateway_v1":
+            raise ServiceError(
+                "REPLAY_WRONG_DEVICE",
+                "registered poses belong to the gateway-bound PiPER device",
+                status_code=409,
+                details={"device_id": self.settings.device_id},
+            )
+        pose = next((item for item in device.poses if item.id == pose_id), None)
+        if pose is None:
+            raise ServiceError(
+                "REPLAY_POSE_NOT_FOUND",
+                f"pose is not registered on {device.id}: {pose_id}",
+                status_code=404,
+                details={"pose_id": pose_id, "known": [item.id for item in device.poses]},
+            )
+        try:
+            state = client.state()
+        except PiperReplayError as exc:
+            raise self._piper_error(exc) from exc
+        if state.get("fresh") is False:
+            raise ServiceError(
+                "REPLAY_STALE_STATE",
+                "the gateway measured state is not fresh; refusing to plan from it",
+                status_code=409,
+            )
+        names = [str(name) for name in state.get("joint_names", [])]
+        positions = [float(value) for value in state.get("positions", [])]
+        if names != list(JOINT_NAMES) or len(positions) != len(JOINT_NAMES):
+            raise ServiceError(
+                "REPLAY_INVALID_STATE",
+                "gateway state does not have the six PiPER joints in order",
+                status_code=409,
+            )
+        target_deg = dict(pose.joints_deg)
+        target = [math.radians(float(target_deg[name])) for name in JOINT_NAMES]
+        deltas = [
+            abs(math.degrees(end) - math.degrees(start))
+            for start, end in zip(positions, target)
+        ]
+        duration = max(
+            POSE_PLAN_MIN_DURATION_S, math.ceil(max(deltas) / POSE_PLAN_SPEED_DEG_S * 10) / 10
+        )
+        if duration > MAX_DURATION_S:
+            raise ServiceError(
+                "REPLAY_POSE_TOO_FAR",
+                f"moving to {pose.label} would need {duration:.1f}s, above the "
+                f"{MAX_DURATION_S:.0f}s limit",
+                status_code=409,
+            )
+        name = (
+            "pose-" + pose.id[:20] + "-"
+            + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+        )
+        document = {
+            "schema_version": 1,
+            "id": name,
+            "name": f"{pose.label} ({pose.id})",
+            "joint_names": list(JOINT_NAMES),
+            "unit": "rad",
+            "points": [
+                {"positions": list(positions), "time_from_start": 0.0},
+                {"positions": target, "time_from_start": duration},
+            ],
+            "source": {
+                "kind": "registered_pose",
+                "dataset": "",
+                "episode": None,
+                "task": f"到达 {pose.label}（{pose.id}）",
+                "unit": "rad",
+            },
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "operator": "studio",
+            "source_sha256": f"sha256:{self.device_catalog.catalog_hash}",
+        }
+        summary = self.piper_replay_import(document)
+        self._record_piper(
+            "piper-pose-plan",
+            "ok",
+            {
+                "pose_id": pose.id,
+                "trajectory_id": summary["id"],
+                "duration_s": summary["duration_s"],
+            },
+        )
+        return summary
 
     # ----------------------------------------------------------------- status
     def piper_replay_status(self) -> dict[str, Any]:

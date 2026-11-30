@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type {
   PiperReplayExecuteResult,
   PiperReplayStatus,
   PiperReplayTrajectories,
   PiperReplayTrajectorySummary,
-  PiperReplayValidation,
 } from "../../api/types";
 import { Button, Card, EmptyState, ErrorBanner, KeyValue, StatusChip } from "../../components/ui";
 
@@ -24,15 +24,15 @@ function outcomeTone(outcome: string): "ok" | "warning" | "fault" | "neutral" {
   return "neutral";
 }
 
-export function PiperExecute() {
+export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
+  const [searchParams] = useSearchParams();
   const [status, setStatus] = useState<PiperReplayStatus | null>(null);
   const [trajectories, setTrajectories] = useState<PiperReplayTrajectories | null>(null);
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(
+    () => searchParams.get("trajectory") ?? "",
+  );
   const [leaseId, setLeaseId] = useState("");
   const [holder, setHolder] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [acknowledged, setAcknowledged] = useState(false);
-  const [preview, setPreview] = useState<PiperReplayValidation | null>(null);
   const [result, setResult] = useState<PiperReplayExecuteResult | null>(null);
   const [stopResult, setStopResult] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +53,11 @@ export function PiperExecute() {
       const payload = await api.piperReplayTrajectories();
       setTrajectories(payload);
       const firstValid = payload.items.find((item) => item.valid);
-      setSelectedId((current) => current || firstValid?.id || "");
+      setSelectedId((current) =>
+        current && payload.items.some((item) => item.id === current)
+          ? current
+          : firstValid?.id || "",
+      );
       setError(null);
     } catch (caught) {
       setTrajectories(null);
@@ -67,6 +71,19 @@ export function PiperExecute() {
     const timer = window.setInterval(() => void loadStatus(), 2000);
     return () => window.clearInterval(timer);
   }, [loadStatus, loadTrajectories]);
+
+  // The 到达 action navigates to this page with ?trajectory=<id>. When the
+  // replay panel is already mounted (merged joints surface) the mount effect
+  // has already run, so re-select the planned trajectory and refresh the list.
+  const queryTrajectory = searchParams.get("trajectory") ?? "";
+  const lastQueryTrajectory = useRef(queryTrajectory);
+  useEffect(() => {
+    if (!queryTrajectory || queryTrajectory === lastQueryTrajectory.current) return;
+    lastQueryTrajectory.current = queryTrajectory;
+    setSelectedId(queryTrajectory);
+    setResult(null);
+    void loadTrajectories();
+  }, [queryTrajectory, loadTrajectories]);
 
   const selected = useMemo<PiperReplayTrajectorySummary | null>(() => {
     if (!trajectories) return null;
@@ -112,7 +129,7 @@ export function PiperExecute() {
     }, "冒烟轨迹已生成（基于当前实测位姿）");
   };
 
-  const validate = () => {
+  const execute = () => {
     if (!selected) {
       setError("先选择一条轨迹");
       return;
@@ -121,51 +138,26 @@ export function PiperExecute() {
       setError("填写操作员租约号与 holder（由 session.py lease 打印）");
       return;
     }
-    setPreview(null);
+    if (status?.capture_connected) {
+      setError("采集服务已连接，先停止/断开采集再执行");
+      return;
+    }
     setResult(null);
-    setConfirm("");
     void run(async () => {
-      const payload = await api.piperReplayValidate({
+      const approved = await api.piperReplayValidate({
         trajectoryId: selected.id,
         leaseId: leaseId.trim(),
         holder: holder.trim(),
       });
-      setPreview(payload);
-    }, "预览通过，请核对确认短语");
-  };
-
-  const execute = () => {
-    if (!preview) return;
-    if (confirm.trim() !== preview.confirm_phrase) {
-      setError("确认短语与预览不一致");
-      return;
-    }
-    if (!acknowledged) {
-      setError("先确认行程内无人无物、停止可达、已知无抱闸");
-      return;
-    }
-    if (
-      !window.confirm(
-        `执行回放 ${preview.trajectory.id}（${preview.trajectory.point_count} 点，` +
-          `${preview.trajectory.duration_s.toFixed(1)} 秒）？\n` +
-          "清空行程、停止可达、物理断电可达后再继续。",
-      )
-    ) {
-      return;
-    }
-    void run(async () => {
       const payload = await api.piperReplayExecute({
-        trajectoryId: preview.trajectory.id,
+        trajectoryId: approved.trajectory.id,
         leaseId: leaseId.trim(),
         holder: holder.trim(),
-        previewToken: preview.preview_token,
-        confirm: confirm.trim(),
+        previewToken: approved.preview_token,
+        confirm: approved.confirm_phrase,
       });
       setResult(payload);
-      setPreview(null);
-      setConfirm("");
-      setAcknowledged(false);
-    }, "回放请求已返回");
+    }, "执行请求已返回");
   };
 
   const stop = () => {
@@ -184,14 +176,14 @@ export function PiperExecute() {
   const state = status?.state;
   const safety = status?.safety;
   const executeReady =
-    Boolean(preview) &&
-    confirm.trim() === preview?.confirm_phrase &&
-    acknowledged &&
-    !busy &&
-    !status?.capture_connected;
+    Boolean(selected) &&
+    Boolean(leaseId.trim()) &&
+    Boolean(holder.trim()) &&
+    Boolean(status?.ready) &&
+    !busy;
 
   return (
-    <div className="page">
+    <div className={embedded ? "piper-replay" : "page"}>
       <div className="banner banner-info">
         <StatusChip
           tone={status?.ready ? "ok" : enabled ? "warning" : "neutral"}
@@ -212,6 +204,17 @@ export function PiperExecute() {
 
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
       {notice && <div className="banner banner-info">{notice}</div>}
+      {selected?.source?.kind === "registered_pose" && (
+        <div className="banner banner-warning">
+          <strong>到达登记位姿的轨迹。</strong>
+          <span>
+            这条轨迹从生成时的实测位姿移动到「{selected.name ?? selected.id}」，
+            关节空间、≤3°/s。点击执行时系统会重新核对实测起点、限位与停止锁存，
+            校验通过后立即下发。到位后执行器保持最终目标，
+            但平台无抱闸，软件保持不是物理保证。
+          </span>
+        </div>
+      )}
       {status?.capture_connected && (
         <div className="banner banner-warning">
           <strong>采集服务已连接。</strong>
@@ -333,9 +336,7 @@ export function PiperExecute() {
                       checked={selectedId === item.id}
                       onChange={() => {
                         setSelectedId(item.id);
-                        setPreview(null);
                         setResult(null);
-                        setConfirm("");
                       }}
                       disabled={!item.valid || busy}
                     />
@@ -369,107 +370,56 @@ export function PiperExecute() {
 
       {enabled && (
         <Card
-          title="预览与执行"
-          subtitle="先用系统 validate 预览，再用操作员租约执行；确认短语防误触"
+          title="执行"
+          subtitle="一次点击：系统层 validate 通过后立即执行；租约与限位仍由系统层校验"
         >
-          <div className="grid grid-2">
-            <div>
-              <div className="kv-list">
-                <KeyValue label="轨迹">
-                  <span className="mono">{selected?.id ?? "—"}</span>
-                </KeyValue>
-                <KeyValue label="点 / 时长">
-                  {selected ? `${selected.point_count ?? "?"} 点 · ${(selected.duration_s ?? 0).toFixed(1)} 秒` : "—"}
-                </KeyValue>
-                <KeyValue label="来源">
-                  {selected?.source?.kind ?? "—"}
-                  {selected?.source?.episode != null ? ` #${selected.source.episode}` : ""}
-                </KeyValue>
-                <KeyValue label="points sha256">
-                  <span className="mono break-all">{selected?.points_sha256 ?? "—"}</span>
-                </KeyValue>
-              </div>
-              <label className="device-subheading" htmlFor="piper-lease">
-                操作员租约
-              </label>
-              <input
-                id="piper-lease"
-                className="input"
-                value={leaseId}
-                onChange={(event) => setLeaseId(event.target.value)}
-                placeholder="lease_id（session.py lease 打印）"
-                disabled={busy}
-              />
-              <input
-                className="input"
-                value={holder}
-                onChange={(event) => setHolder(event.target.value)}
-                placeholder="holder（同一 lease 的 holder）"
-                disabled={busy}
-              />
-              <div className="button-row">
-                <Button variant="secondary" onClick={validate} disabled={busy || !selected}>
-                  预览（validate）
-                </Button>
-                <Button variant="danger" onClick={stop} disabled={!status?.reachable}>
-                  系统停止
-                </Button>
-              </div>
-              <p className="hint">
-                租约由系统层签发，Studio 不获取、不续租。取租约：
-                <span className="mono"> python3 tools/piper/session.py lease --holder &lt;name&gt;</span>
-                。执行前先 <span className="mono">session.py arm --operator &lt;name&gt; --confirm …</span>。
-              </p>
-            </div>
-
-            <div>
-              {!preview && <p className="muted">先预览；系统会按运行时 profile 重新校验限位、速率和起点。</p>}
-              {preview && (
-                <>
-                  <div className="kv-list">
-                    <KeyValue label="批准">
-                      <StatusChip tone={preview.approved ? "ok" : "fault"} label={preview.approved ? "通过" : "拒绝"} />
-                    </KeyValue>
-                    <KeyValue label="原因">{preview.validation.reason_code}</KeyValue>
-                    <KeyValue label="预览到期">
-                      <span className="mono">{preview.expires_at}</span>
-                    </KeyValue>
-                    <KeyValue label="确认短语">
-                      <span className="mono break-all">{preview.confirm_phrase}</span>
-                    </KeyValue>
-                    {preview.validation.violations.length > 0 && (
-                      <KeyValue label="违规">
-                        <ul className="device-source-list">
-                          {preview.validation.violations.map((item) => (
-                            <li key={item}>{item}</li>
-                          ))}
-                        </ul>
-                      </KeyValue>
-                    )}
-                  </div>
-                  <input
-                    className="input"
-                    value={confirm}
-                    onChange={(event) => setConfirm(event.target.value)}
-                    placeholder="输入确认短语"
-                    disabled={busy}
-                  />
-                  <label className="device-step-list">
-                    <input
-                      type="checkbox"
-                      checked={acknowledged}
-                      onChange={(event) => setAcknowledged(event.target.checked)}
-                      disabled={busy}
-                    />
-                    <span>行程内无人无物；停止可达；已知 PiPER 无抱闸、软件停止可能缓降。</span>
-                  </label>
-                  <Button variant="primary" onClick={execute} disabled={!executeReady}>
-                    {busy ? "执行中…" : "执行回放"}
-                  </Button>
-                </>
-              )}
-            </div>
+          <div className="kv-list">
+            <KeyValue label="轨迹">
+              <span className="mono">{selected?.id ?? "—"}</span>
+            </KeyValue>
+            <KeyValue label="点 / 时长">
+              {selected ? `${selected.point_count ?? "?"} 点 · ${(selected.duration_s ?? 0).toFixed(1)} 秒` : "—"}
+            </KeyValue>
+            <KeyValue label="来源">
+              {selected?.source?.kind ?? "—"}
+              {selected?.source?.episode != null ? ` #${selected.source.episode}` : ""}
+            </KeyValue>
+            <KeyValue label="points sha256">
+              <span className="mono break-all">{selected?.points_sha256 ?? "—"}</span>
+            </KeyValue>
           </div>
+          <label className="device-subheading" htmlFor="piper-lease">
+            操作员租约
+          </label>
+          <input
+            id="piper-lease"
+            className="input"
+            value={leaseId}
+            onChange={(event) => setLeaseId(event.target.value)}
+            placeholder="lease_id（session.py lease 打印）"
+            disabled={busy}
+          />
+          <input
+            className="input"
+            value={holder}
+            onChange={(event) => setHolder(event.target.value)}
+            placeholder="holder（同一 lease 的 holder）"
+            disabled={busy}
+          />
+          <div className="button-row">
+            <Button variant="primary" onClick={execute} disabled={!executeReady}>
+              {busy ? "执行中…" : "执行回放"}
+            </Button>
+            <Button variant="danger" onClick={stop} disabled={!status?.reachable}>
+              系统停止
+            </Button>
+          </div>
+          <p className="hint">
+            租约由系统层签发，Studio 不获取、不续租。取租约：
+            <span className="mono"> python3 tools/piper/session.py lease --holder &lt;name&gt;</span>
+            。执行前先 <span className="mono">session.py arm --operator &lt;name&gt; --confirm …</span>。
+            系统校验不通过不会下发运动。
+          </p>
         </Card>
       )}
 

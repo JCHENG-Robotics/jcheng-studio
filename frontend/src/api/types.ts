@@ -1268,6 +1268,15 @@ export interface DeviceJointLimit {
   note: string;
 }
 
+export interface DevicePose {
+  id: string;
+  label: string;
+  joints_deg: Record<string, number>;
+  source: string;
+  verified: boolean;
+  note: string;
+}
+
 export interface DeviceEntry {
   id: string;
   display_name: string;
@@ -1289,6 +1298,7 @@ export interface DeviceEntry {
   contexts: DeviceFact[];
   sources: string[];
   joints: DeviceJointLimit[];
+  poses: DevicePose[];
   accessories: DeviceAccessory[];
   functions: DeviceFunction[];
   function_summary: Partial<Record<DeviceStatus, number>>;

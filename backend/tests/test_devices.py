@@ -41,13 +41,24 @@ def test_catalog_covers_the_pivot_devices() -> None:
         f"joint{index}" for index in range(1, 7)
     }
     assert all(joint.verified is False for joint in piper.joints)
+    # Named poses are operator registrations, not limits: each one lists every
+    # joint in the same order as the joint table.
+    assert [pose.id for pose in piper.poses] == ["start", "view_vertical"]
+    assert [pose.label for pose in piper.poses] == ["起始位姿", "视野垂直位"]
+    for pose in piper.poses:
+        assert tuple(name for name, _ in pose.joints_deg) == tuple(
+            joint.name for joint in piper.joints
+        )
+    start_pose = dict(piper.poses[0].joints_deg)
+    assert start_pose["joint4"] == pytest.approx(34.614)
+    view_pose = dict(piper.poses[1].joints_deg)
+    assert view_pose["joint3"] == pytest.approx(-20.0)
     assert [function.id for function in piper.functions] == [
         "overview",
         "joints",
         "profile",
         "teach",
         "replay",
-        "execute",
         "diagnostics",
     ]
     # The catalog is a projection: every reference resolves to a definition.
@@ -85,8 +96,6 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
     # service configured in this mock deployment it reports not_connected.
     assert piper_functions["teach"]["status"] == "not_connected"
     assert piper_functions["replay"]["status"] == "planned"
-    # A non-active device reports not_connected before any intent status.
-    assert piper_functions["execute"]["status"] == "not_connected"
 
     ar5 = devices["rokae.ar5"]
     assert ar5["binding"]["status"] == "planned"
@@ -100,6 +109,11 @@ def test_device_detail_and_unknown_device(client) -> None:
     assert payload["device"]["display_name"] == "AgileX PiPER X"
     assert payload["device"]["profile_sha256"] is not None
     assert len(payload["device"]["joints"]) == 6
+    assert [pose["id"] for pose in payload["device"]["poses"]] == [
+        "start",
+        "view_vertical",
+    ]
+    assert payload["device"]["poses"][0]["joints_deg"]["joint1"] == pytest.approx(5.273)
     assert payload["device"]["accessories"][0]["id"] == "agilex.agx-gripper"
 
     missing = client.get("/api/devices/not.a.device")
@@ -130,7 +144,6 @@ def test_active_piper_without_gateway_is_explicitly_unconfigured(
         functions = {item["id"]: item for item in piper["functions"]}
         assert functions["overview"]["status"] == "not_configured"
         assert functions["profile"]["status"] == "available"
-        assert functions["execute"]["status"] == "not_configured"
         # ArmPi is retained but explicitly not this backend's active device.
         armpi = next(
             device
@@ -166,7 +179,6 @@ def test_active_piper_with_unreachable_gateway_is_degraded(
         functions = {item["id"]: item for item in piper["functions"]}
         assert functions["overview"]["status"] == "degraded"
         assert functions["profile"]["status"] == "available"
-        assert functions["execute"]["status"] == "not_configured"
     finally:
         service.close()
 
@@ -200,4 +212,14 @@ def test_catalog_rejects_duplicate_function_route(tmp_path: Path) -> None:
     broken.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
 
     with pytest.raises(DeviceCatalogError, match="duplicate routes"):
+        load_device_catalog(broken)
+
+
+def test_catalog_rejects_pose_with_an_unregistered_joint(tmp_path: Path) -> None:
+    raw = yaml.safe_load(CATALOG_PATH.read_text(encoding="utf-8"))
+    raw["devices"][1]["poses"][0]["joints_deg"]["joint7"] = 0.0
+    broken = tmp_path / "catalog.yaml"
+    broken.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+
+    with pytest.raises(DeviceCatalogError, match="device joints"):
         load_device_catalog(broken)

@@ -44,7 +44,7 @@ export function PiperOverview({ device }: { device: DeviceEntry }) {
             </li>
           </ol>
           <p className="footnote">
-            在 P2/P3 实现前，本工作区的读取与执行入口保持不可用，并显示原因。
+            网关未配置或未就绪时，读取与回放入口显示不可用状态并说明原因；入口不隐藏。
           </p>
         </Card>
       </div>
