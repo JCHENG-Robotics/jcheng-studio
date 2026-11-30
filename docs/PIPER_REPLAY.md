@@ -1,6 +1,7 @@
 # PiPER X replay (P3c)
 
-> Status: **Partially verified**, 2026-11-29. The Studio relay, local
+> Status: **Partially verified**, 2026-11-29 (updated 2026-11-30). The Studio
+> relay, local
 > trajectory store, preview token and mock-gateway tests are implemented. On
 > 2026-11-30 the owner removed the operator-facing confirmation phrase and
 > checklist: one **执行回放** click now runs `validate` and then `execute`, and
@@ -11,13 +12,17 @@
 > **real teach-episode replay** completed through the same path: EP50 of the
 > 51-episode 商品整理 dataset, a 20-point / 24.0 s segment at ≤3 deg/s, executed
 > as `COMPLETED` (`bus verified final target`, ≤0.14 deg final error, leader tx
-> unchanged). The **physical stop is unverified**: the quick stop left the
+> unchanged). On 2026-11-30 the first supervised **registered-pose arrival**
+> (视野垂直位) also completed: a two-point / 25.0 s plan, `COMPLETED`,
+> bus-verified final target and ≤0.08 deg final error. The **physical stop is
+> unverified**: the quick stop left the
 > firmware in emergency-stop/standby, the unbraked arm sagged outside the
 > envelope (j2/j3/j5) and is stable at rest, not holding. Do not move the arm
 > until it is supported, repositioned and the emergency stop is cleared.
-> Evidence: `jcheng-system/e2e/reports/20261129_piper_replay/` (smoke/stop) and
+> Evidence: `jcheng-system/e2e/reports/20261129_piper_replay/` (smoke/stop),
 > `jcheng-system/e2e/reports/20261129_piper_teach_replay/` plus
-> `evidence/20261129_piper_teach_replay/` (real teach segment).
+> `evidence/20261129_piper_teach_replay/` (real teach segment) and
+> `evidence/20261130_piper_pose_arrival/` (registered-pose arrival).
 
 The PiPER X workspace exposes the replay panel on the joints surface at
 `/devices/agilex.piper-x/joints` (merged 2026-11-30; the old `/execute` route
