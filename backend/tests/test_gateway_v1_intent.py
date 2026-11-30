@@ -500,3 +500,22 @@ def test_intent_client_has_lease_but_no_stop_or_renew_methods(intent_gateway) ->
     assert hasattr(client, "release_lease")
     for name in ("renew_lease", "stop", "stop_motion"):
         assert not hasattr(client, name)
+
+
+def test_submit_intent_timeout_covers_the_command_duration(intent_gateway) -> None:
+    # A 2 s default cut a 3 s step mid-motion on the real gateway; the finish
+    # must wait for the bounded command plus the settle margin.
+    url, _ = intent_gateway
+    client = GatewayV1IntentClient(url, token="test-token", timeout_s=2.0)
+    captured: dict[str, float | None] = {}
+
+    def fake_request(method, path, body, *, headers=None, timeout_s=None):
+        captured["timeout_s"] = timeout_s
+        return dict(MOTION_RESULT)
+
+    client._request = fake_request  # type: ignore[assignment]
+    client.submit_intent(
+        {"duration_s": 3.0, "idempotency_key": "idem-x"}, idempotency_key="idem-x"
+    )
+    assert captured["timeout_s"] is not None
+    assert captured["timeout_s"] >= 3.0 + 10.0

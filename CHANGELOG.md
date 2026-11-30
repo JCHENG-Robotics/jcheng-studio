@@ -189,6 +189,16 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- **M2b execute timeout (2026-11-30, first real step):** the intent client used
+  a fixed 2 s timeout for the synchronous `/v1/motion/execute` call. A 3.0 s
+  `JOINT_STEP` on the real PiPER gateway hit that timeout mid-motion; the
+  Studio then released the lease in its `finally` block, the executor's
+  per-frame lease gate rejected the next frame and took the no-feedback
+  `piper_quick_stop` path. The firmware went to emergency_stop/standby and the
+  unbraked arm sagged outside the envelope (j2 < 0, j3 > 0). The execute
+  timeout is now `max(timeout_s, duration_s + 10 s)`, mirroring the replay
+  client. Tests: `backend/tests/test_gateway_v1_intent.py`. The arm needs a
+  physical reposition and the vendor resume frame before any new move.
 - `tools/studio/start_capture.sh`: the default `ORIN_HOST` included `:22`, which
   ssh treated as a hostname and rejected in the first real capture run. The
   default is now `ckw@192.168.5.31` with `ORIN_SSH_PORT` (default 22) passed as

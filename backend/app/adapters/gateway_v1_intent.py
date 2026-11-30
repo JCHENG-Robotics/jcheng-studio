@@ -27,6 +27,12 @@ CONTRACT_VERSION = {
 }
 MOTION_OUTCOMES = {"COMPLETED", "REJECTED", "ABORTED", "TIMEOUT", "UNKNOWN"}
 LEASE_PRIORITY = 100
+# The execute endpoint is synchronous: the client timeout must outlive the
+# bounded command plus the executor's hold/settle. A 2 s default cut off a
+# 3 s M2b step mid-motion on 2026-11-30; the Studio then released the lease and
+# the executor quick-stopped (arm left the envelope). Size the timeout from the
+# command duration instead.
+EXECUTE_MARGIN_S = 10.0
 
 
 class GatewayV1IntentError(GatewayV1Error):
@@ -128,11 +134,13 @@ class GatewayV1IntentClient:
         *,
         idempotency_key: str,
     ) -> dict[str, Any]:
+        duration = float(command.get("duration_s") or 0.0)
         payload = self._request(
             "POST",
             "/v1/motion/execute",
             command,
             headers={"Idempotency-Key": idempotency_key},
+            timeout_s=max(self.timeout_s, duration + EXECUTE_MARGIN_S),
         )
         self._validate_result(payload)
         return payload
@@ -188,6 +196,7 @@ class GatewayV1IntentClient:
         body: dict[str, Any],
         *,
         headers: dict[str, str] | None = None,
+        timeout_s: float | None = None,
     ) -> dict[str, Any]:
         if not self.token:
             raise GatewayV1IntentError(
@@ -208,7 +217,9 @@ class GatewayV1IntentClient:
             method=method,
         )
         try:
-            with self._opener.open(request, timeout=self.timeout_s) as response:
+            with self._opener.open(
+                request, timeout=timeout_s or self.timeout_s
+            ) as response:
                 raw = response.read()
         except HTTPError as exc:
             code, message = self._error_payload(exc)
