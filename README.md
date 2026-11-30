@@ -2,22 +2,28 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-11-30. Version 0.10.0.
+> Status: **Experimental** as of 2026-11-30. Version 0.10.0, on
+> `jcheng-interfaces` v0.5.0. The deployed PiPER gateway used in the
+> 2026-11-30 evidence was still v0.3.0, so migrate it to v0.5.0 before using
+> the default handshake, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH` explicitly.
 > The frozen ArmPi Debug Studio console has been ported from the
 > `jcheng-manipulation` baseline. The read-only `/v1` REST client
 > (health, contract, state, safety) and `/v1/ws/state` subscription are
 > verified against mock gateways and a real `jcheng-system` read-only gateway.
 > The M2a operator-session store, M2b joint/gripper intent forwarding and M3
-> offline session replay are implemented; the operator supplies a system-issued
-> lease and the Studio never holds one. M5 adds the teleop panel: it polls the
+> offline session replay are implemented; the Studio requests a short-lived
+> system lease for that one intent (or replay call) and releases it, and never
+> holds or renews one. M5 adds the teleop panel: it polls the
 > read-only teleop status API and offers one opt-in system stop proxy
 > (`POST /v1/motion/stop`) with no lease and no motion execution. The
 > 2026-11-28 device-first console adds a device picker, a device catalog
 > (`/api/devices`) and per-device workspaces for ArmPi Ultra, PiPER X and AR5.
 > v0.10.0 adds the PiPER capture (teach) surface, the PiPER replay relay, the
 > device console router and a one-command capture-stack launcher. The first
-> supervised PiPER replay is partially verified; the physical stop is
-> unverified. The robot-side gateway remains outside this repository.
+> supervised PiPER replay is partially verified; the physical stop was measured
+> on 2026-11-30 and is not a hold or an e-stop. The M2b execute timeout now
+> covers the command duration (the fixed 2 s timeout aborted a real 3.0 s step
+> mid-motion). The robot-side gateway remains outside this repository.
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the
@@ -94,9 +100,9 @@ repository's boundary. The complete source and exclusion record is in
 | Read-only `/v1` REST client and diagnostics | `backend/app/adapters/gateway_v1.py`; Diagnostics page | M1a complete; mock-gateway verified |
 | Read-only `/v1/ws/state` subscription | `backend/app/adapters/gateway_v1_stream.py`; Diagnostics page | M1b complete; mock + real `jcheng-system` gateway verified |
 | M2a operator-session store and authorization gate | `backend/app/sessions/`; Diagnostics page | Complete; SQLite outside git, seal/export tested |
-| M2b joint/gripper intent forwarding | `backend/app/adapters/gateway_v1_intent.py`; Diagnostics page | Complete; system lease (operator-supplied or Studio-requested per intent), mock validate/execute verified |
+| M2b joint/gripper intent forwarding | `backend/app/adapters/gateway_v1_intent.py`; Diagnostics page | Complete; short-lived system lease requested per intent and released, mock validate/execute verified; execute timeout sized by command duration |
 | M3 offline session replay and commanded/measured analysis | `backend/app/analysis/session_replay.py`; Diagnostics page | Complete; provenance-labelled replay and hashed export |
-| PiPER X replay relay (`validate` + `execute`, one click) | `backend/app/adapters/piper_replay.py`; `backend/app/application/piper_replay_ops.py`; replay panel on the `/joints` page | Mock-gateway verified; first hardware session Partially verified (system evidence) |
+| PiPER X replay relay (`validate` + `execute`, one click) | `backend/app/adapters/piper_replay.py`; `backend/app/application/piper_replay_ops.py`; replay panel on the `/joints` page | Mock-gateway verified; first hardware session and real-gateway auto-lease smoke partially verified (system evidence) |
 | PiPER X registered poses and supervised arrival | `configs/devices/catalog.yaml`; `POST /api/piper/replay/poses/{id}/plan` | Partially verified (视野垂直位, 2026-11-30); the click plans only, execution still needs the lease |
 | Real teach-episode export and replay | `tools/piper/export_episode.py` | Partially verified (one EP50 segment, 2026-11-29) |
 | PiPER X capture (teach) surface | `backend/app/adapters/capture_web.py`; `/teach` page; `docs/CAPTURE.md` | Mock/offline verified; first real session 2026-11-30 (1 episode + exclusion + conversion) |
@@ -228,14 +234,16 @@ domain.
 | Claim | Status | Evidence |
 |---|---|---|
 | Repository gate, manifest and document set pass | Verified (L0, 2026-11-26) | [`evidence/20261126_replay/`](evidence/20261126_replay/README.md) |
-| Backend suite | Verified (L1, 2026-11-28: 243 passed; capture/router tests added 2026-11-29) | [`evidence/20261128_device_workspaces/backend-tests.txt`](evidence/20261128_device_workspaces/backend-tests.txt); [2026-11-29 record](evidence/20261129_console_router/backend-tests.txt) |
+| Backend suite | Verified (L1, 2026-11-30: 262 passed) | `backend/tests/`; local run with the backend venv |
 | Capability registry keeps all 19 rows visible in hardware read-only and demo | Verified (L2, hardware read-only + demo, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [evidence](evidence/20261127_capabilities/README.md) |
 | Offline demo mode requires mock, is labelled DEMO and never executes motion | Verified (L1, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [demo payload](evidence/20261127_capabilities/demo-capabilities.json) |
 | Read-only `/v1` REST client (health, contract, state, safety) | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1.py`](backend/tests/test_gateway_v1.py); [evidence](evidence/20261126_gateway_v1/README.md) |
 | Read-only `/v1/ws/state` subscription | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1_stream.py`](backend/tests/test_gateway_v1_stream.py); [evidence](evidence/20261126_gateway_ws/README.md) |
 | WS interop with the real `jcheng-system` read-only gateway | Verified (L2, loopback, 2026-11-26) | [`evidence/20261126_gateway_ws/integration.txt`](evidence/20261126_gateway_ws/integration.txt) |
 | M2a session lifecycle, authorization refusal, seal/export hash and redaction | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py); [evidence](evidence/20261126_sessions/README.md) |
-| M2b joint/gripper intent validate + execute with a system lease (operator-supplied, or requested and released by the Studio per intent) | Verified (L2, mock gateway, 2026-11-26; auto-lease 2026-11-30) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [evidence](evidence/20261126_intent/README.md) |
+| Contract adoption: `jcheng-interfaces` v0.5.0 (`>=0.5,<0.6`, hash `sha256:d2185f40…`) | Verified (L0, 2026-11-30) | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; [`tests/test_contract.py`](tests/test_contract.py) |
+| M2b joint/gripper intent validate + execute with a system lease (operator-supplied, or requested and released by the Studio per intent) | Verified (L2, mock gateway, 2026-11-26; auto-lease 2026-11-30) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py) (12 tests); [evidence](evidence/20261126_intent/README.md) |
+| M2b execute timeout sized by the command duration (`max(timeout_s, duration_s + 10 s)`) | Verified (L2, mock, 2026-11-30) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [CHANGELOG](CHANGELOG.md) |
 | M3 offline replay keeps commanded and measured separate, computes a joint delta only when the joint order is recorded, and exports a hashed analysis | Verified (L2, offline, 2026-11-26) | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py); [evidence](evidence/20261126_replay/README.md) |
 | PiPER X replay relay: validate/execute with a short-lived system lease requested per call (an explicit operator-supplied pair still wins) and released afterwards, a Studio preview token and a system-issued confirmation phrase (passed internally since 2026-11-30) | Verified (L2 mock, 2026-11-29; L5 real gateway smoke, 2026-11-30) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py); [evidence](evidence/20261130_piper_auto_lease/README.md) |
 | Device console router: forwarded catalog/devices, guarded switch, busy lease refusal, WebSocket proxy and per-console config validation | Verified (L1/L2, mock, 2026-11-29) | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |

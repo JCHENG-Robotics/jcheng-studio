@@ -1,27 +1,29 @@
 # jcheng-studio roadmap
 
-> Status: **v0.10.0** as of 2026-11-30. The frozen console is ported; the
-> read-only `/v1` REST/WS clients, the M2a session store, the M2b intent path,
-> the M3 offline replay and the M5 teleop panel (status + opt-in system stop)
-> are verified against local/mock endpoints. The 2026-11-27 authority-hardening
-> pass default-disabled the legacy motion dispatch path and reduced the local
-> lease to a UI concurrency lock; the Studio now has one intent path and one
-> stop path. The 2026-11-28 device-first console adds a device picker, a device
-> catalog and per-device workspaces. v0.10.0 adds the PiPER X capture (teach)
-> surface, the replay relay, the device console router and a one-command
-> capture-stack launcher. 2026-11-30 adds registered poses with a supervised
-> arrival, one-click replay on the merged joints surface, the first real
-> teach-episode export/replay, a physical stop measurement and the first real
-> capture (teach) session with both cameras, episode editing, exclusion and a
-> conversion; those supervised runs are partially verified, the quick stop is
-> not a hold, and the physical e-stop is planned but not installed. Hardware
-> acceptance is not implemented.
+> Status: **v0.10.0** (on `jcheng-interfaces` v0.5.0) as of 2026-11-30. The
+> frozen console is ported; the read-only `/v1` REST/WS clients, the M2a session
+> store, the M2b intent path, the M3 offline replay and the M5 teleop panel
+> (status + opt-in system stop) are verified against local/mock endpoints. The
+> 2026-11-27 authority-hardening pass default-disabled the legacy motion
+> dispatch path and reduced the local lease to a UI concurrency lock; the Studio
+> now has one intent path and one stop path. The 2026-11-28 device-first console
+> adds a device picker, a device catalog and per-device workspaces. v0.10.0 adds
+> the PiPER X capture (teach) surface, the replay relay, the device console
+> router and a one-command capture-stack launcher. 2026-11-30 adds per-intent
+> and per-replay short-lived system leases, an M2b execute timeout sized by the
+> command duration, registered poses with a supervised arrival, one-click replay
+> on the merged joints surface, the first real teach-episode export/replay, a
+> physical stop measurement and the first real capture (teach) session with both
+> cameras, episode editing, exclusion and a conversion; those supervised runs
+> are partially verified, the quick stop is not a hold, and the physical e-stop
+> is planned but not installed. Hardware acceptance is not implemented.
 
 ## Current state
 
 | Item | State | Evidence |
 |---|---|---|
 | Admission manifest (`capability.yaml`) | Complete (2026-11-26) | `capability.yaml`; `tests/test_contract.py` |
+| Contract adoption: interfaces v0.5.0 (`>=0.5,<0.6`, `sha256:d2185f40…`) | Complete (2026-11-30); deployed gateway still v0.3.0 | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; `tests/test_contract.py`; `docs/PIPER_REPLAY.md` |
 | Repository scaffold, gate and CI | Complete (2026-11-26) | `scripts/check_repo_gate.sh`; CI `studio-gate` |
 | Console port (backend, UI, configs, tools) | Complete (2026-11-26) | `backend/tests/`; `frontend/`; [`docs/MIGRATION.md`](docs/MIGRATION.md) |
 | Mock HTTP API and offline validation | Complete (2026-11-26) | 220 passed; `evidence/20261126_replay/` |
@@ -29,7 +31,8 @@
 | Read-only `/v1/ws/state` subscription (M1b) | Complete (2026-11-26) | [`backend/app/adapters/gateway_v1_stream.py`](backend/app/adapters/gateway_v1_stream.py); `evidence/20261126_gateway_ws/` |
 | Diagnostics page wired to `/api/gateway/v1/status` and `/api/gateway/v1/stream` | Complete (2026-11-26) | `frontend/src/pages/Diagnostics.tsx` |
 | M2a operator session store and authorization gate | Complete (2026-11-26) | [`backend/app/sessions/store.py`](backend/app/sessions/store.py); [`docs/SESSIONS.md`](docs/SESSIONS.md); `evidence/20261126_sessions/` |
-| M2b console `/v1` joint/gripper intent | Complete (2026-11-26) | [`backend/app/adapters/gateway_v1_intent.py`](backend/app/adapters/gateway_v1_intent.py); `evidence/20261126_intent/` |
+| M2b console `/v1` joint/gripper intent | Complete (2026-11-26); per-intent lease and duration-sized timeout (2026-11-30) | [`backend/app/adapters/gateway_v1_intent.py`](backend/app/adapters/gateway_v1_intent.py); `backend/tests/test_gateway_v1_intent.py` (12); `evidence/20261126_intent/` |
+| PiPER X replay per-call short-lived lease | Verified (mock + one real-gateway smoke, 2026-11-30) | `backend/tests/test_piper_replay.py` (13); `evidence/20261130_piper_auto_lease/` |
 | M3 offline session replay and commanded/measured analysis | Complete (2026-11-26) | [`backend/app/analysis/session_replay.py`](backend/app/analysis/session_replay.py); `evidence/20261126_replay/` |
 | M5 teleop panel: read-only status + opt-in system stop | Complete (mock/loopback, 2026-11-26) | [`docs/TELEOP_PANEL.md`](docs/TELEOP_PANEL.md); `backend/tests/test_teleop_panel.py`; `frontend/src/pages/Teleop.tsx` |
 | Authority hardening: legacy motion default-disabled; System-only intent and stop; local lease reduced to a UI lock | Complete (2026-11-27) | `backend/tests/test_legacy_motion_disabled.py`; [`backend/app/legacy_motion.py`](backend/app/legacy_motion.py); [`docs/INTEGRATION.md`](docs/INTEGRATION.md#legacy-motion-deprecation) |
@@ -58,7 +61,7 @@
 | M5 | Teleop panel (ecosystem M5) | Complete (mock/loopback, 2026-11-26) | A live teleop status is shown with explicit stale/degraded state; the opt-in stop calls the system `/v1/motion/stop` (no Studio lease, no motion); both URLs are loopback-only; no hardware | `docs/TELEOP_PANEL.md`; `backend/tests/test_teleop_panel.py` |
 | 0.9 | PiPER X replay surface (P3c) | Partially verified (first supervised replay, 2026-11-29) | One `JOINT_TRAJECTORY` is previewed and executed through the system PiPER gateway with a short-lived system lease requested per call (an explicit operator-supplied lease still wins); an 8 s smoke completed with a bus-confirmed pose and a stop test aborted in flight; the physical stop is unverified and the post-stop pose left the firmware envelope (j2/j3) | `backend/tests/test_piper_replay.py`; `docs/PIPER_REPLAY.md`; `jcheng-system/e2e/reports/20261129_piper_replay/` |
 | 0.10 | Device console router and PiPER capture surface | Complete, mock + first real capture session (2026-11-30) | `configs/consoles.yaml`, one logical backend per device, a single SPA, `/api/consoles` and a guarded `/api/active-device`; capture teach surface and writer guard; no device, lease or motion authority. `start_capture.sh` ran the real stack (host-port fix) | `backend/tests/test_console_router.py`, `test_capture_web.py`; `docs/DEVICE_WORKSPACES.md`, `docs/CAPTURE.md`; `evidence/20261130_piper_capture_session/` |
-| 0.11 (unreleased) | PiPER X one-click replay, registered poses, teach-episode export, stop measurement, Studio-requested lease and capture session | Partially verified (supervised runs, 2026-11-29/30) | One **执行回放** click requests a short-lived system lease, runs validate then execute (the system-issued phrase is passed internally) and releases the lease; the lease path ran on the real Orin gateway with one supervised 8 s smoke (`COMPLETED`, bus verified); the replay panel lives on `/devices/agilex.piper-x/joints`; registered poses plan a measured-to-pose trajectory and refuse to command on their own; an exported EP50 segment replayed to `COMPLETED` and a registered-pose arrival ran to `COMPLETED` with a bus-confirmed final target; a supervised stop latched `STOP_LATCHED`, aborted the replay and measured the unbraked post-stop motion outside the envelope; the first real capture session connected both cameras, recorded/edited/excluded episodes and converted with the expected kept set. The stop is not a hold and the system-side `measured_positions`/gateway-evidence defects remain | `backend/tests/test_piper_replay.py`, `test_devices.py`; `docs/PIPER_REPLAY.md`, `docs/CAPTURE.md`; `evidence/20261129_piper_teach_replay/`, `evidence/20261130_piper_pose_arrival/`, `evidence/20261130_piper_stop_measurement/`, `evidence/20261130_piper_auto_lease/`, `evidence/20261130_piper_capture_session/` |
+| 0.11 (unreleased) | PiPER X one-click replay, registered poses, teach-episode export, stop measurement, Studio-requested lease, M2b timeout sizing and capture session | Partially verified (supervised runs, 2026-11-29/30) | One **执行回放** click requests a short-lived system lease, runs validate then execute (the system-issued phrase is passed internally) and releases the lease; the lease path ran on the real Orin gateway with one supervised 8 s smoke (`COMPLETED`, bus verified); the M2b intent path also requests an arm/gripper lease per intent and releases it, and its execute timeout is `max(timeout_s, duration_s + 10 s)` after the fixed 2 s timeout aborted the first real 3.0 s step mid-motion; the replay panel lives on `/devices/agilex.piper-x/joints`; registered poses plan a measured-to-pose trajectory and refuse to command on their own; an exported EP50 segment replayed to `COMPLETED` and a registered-pose arrival ran to `COMPLETED` with a bus-confirmed final target; a supervised stop latched `STOP_LATCHED`, aborted the replay and measured the unbraked post-stop motion outside the envelope; the first real capture session connected both cameras, recorded/edited/excluded episodes and converted with the expected kept set. The stop is not a hold and the system-side `measured_positions`/gateway-evidence defects remain | `backend/tests/test_piper_replay.py`, `test_devices.py`, `test_gateway_v1_intent.py`; `docs/PIPER_REPLAY.md`, `docs/CAPTURE.md`; `evidence/20261129_piper_teach_replay/`, `evidence/20261130_piper_pose_arrival/`, `evidence/20261130_piper_stop_measurement/`, `evidence/20261130_piper_auto_lease/`, `evidence/20261130_piper_capture_session/` |
 | M4 | Supervised hardware acceptance | Planned | Every motion session is separately authorized; the system layer applies the lease, limits and stop latch; L5 evidence is recorded alongside the system layer's own | — |
 
 ## Next
@@ -68,7 +71,12 @@
    lease (or uses one the operator supplies), the system layer applies
    limits/deadman/stop latch, and the Studio records L5 evidence alongside the
    system layer's own. Never from CI or unattended.
-2. **PiPER X physical e-stop and real capture data.** The first
+2. **Recover the arm after the aborted first step.** The M2b timeout is fixed
+   (`duration_s + 10 s`), but the first real 3.0 s `JOINT_STEP` was aborted by
+   the old 2 s timeout, the lease release drove the system quick stop, and the
+   arm is in standby outside the envelope. Reposition/support it before any
+   further step or replay; the Studio commands no recovery move.
+3. **PiPER X physical e-stop and real capture data.** The first
    supervised session is recorded in
    `jcheng-system/e2e/reports/20261129_piper_replay/`; the real teach-episode
    export/replay, the first registered-pose arrival, the physical stop
@@ -86,7 +94,7 @@
    real 30–50 episode capture run for training. P3b offline decision replay
    remains a system-side tool. This repository gains no device access; only the
    HTTP client is used.
-3. **Gateway disposition — decided 2026-11-26, hardened 2026-11-27.** The
+4. **Gateway disposition — decided 2026-11-26, hardened 2026-11-27.** The
    frozen DDS `ros2_gateway` is not ported into this repository;
    `jcheng-system`'s `/v1` gateway is the target. The legacy HTTP adapter and
    the legacy G7/G8 runners remain a transitional operator path only, are
