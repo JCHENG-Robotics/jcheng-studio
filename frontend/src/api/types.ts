@@ -1465,10 +1465,12 @@ export interface PiperReplayValidation {
   confirm_phrase: string;
   expires_at: string;
   contract_hash?: string;
+  lease?: { auto: boolean; holder: string };
 }
 
 export interface PiperReplayExecuteResult {
   trajectory_id: string;
   points_sha256?: string;
+  lease?: { auto: boolean; holder: string };
   result: IntentMotionResult;
 }

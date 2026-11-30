@@ -195,7 +195,8 @@ devices:
       note: >-
         只读 /v1 HTTP 客户端：经操作员侧 PiPER 网关读取健康、契约、实测
         状态与安全；受监督回放只把意图转发给系统层，由系统层的运动入口
-        执行。Studio 不打开 CAN 设备、不持有租约。
+        执行。回放时 Studio 按需向系统申请短租约并立即释放，不打开 CAN
+        设备、不持有租约权威。
     capabilities:
       - arm.position_control
       - arm.joint_feedback

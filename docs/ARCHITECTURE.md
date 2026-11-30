@@ -5,7 +5,8 @@
 > REST and `/v1/ws/state` clients, the M2a session store, the M2b joint/gripper
 > intent path and the M3 offline replay. v0.8.0 adds the M5 teleop panel; v0.9.0
 > adds the PiPER X replay relay (a `JOINT_TRAJECTORY` validate/execute pair
-> with an operator-supplied lease and a Studio preview token); the 2026-11-28
+> with a short-lived system lease requested per call and a Studio preview
+> token); the 2026-11-28
 > device-first console (device catalog, picker and per-device workspaces) is in
 > the Unreleased section. See
 > [`DEVICE_WORKSPACES.md`](DEVICE_WORKSPACES.md). The ported legacy HTTP
@@ -59,7 +60,7 @@ Rules that come from the ecosystem and are not negotiable here:
 | `/v1` read-only REST client | `backend/app/adapters/gateway_v1.py` | HTTP, Bearer, GET only | health/contract/state/safety; no lease, motion or stop |
 | `/v1/ws/state` read-only client | `backend/app/adapters/gateway_v1_stream.py` | WebSocket, Bearer, one subscription | hello/state/safety; bounded reconnect; no intent |
 | `/v1` intent client | `backend/app/adapters/gateway_v1_intent.py` | HTTP POST, Bearer | validate/execute one joint/gripper intent; operator-supplied lease; no lease acquisition |
-| PiPER replay client | `backend/app/adapters/piper_replay.py` | HTTP POST/GET, Bearer, loopback | validate/execute one `JOINT_TRAJECTORY`, read the deployed contract; Studio-local trajectory JSON store; operator-supplied lease and holder; no lease or stop method |
+| PiPER replay client | `backend/app/adapters/piper_replay.py` | HTTP POST/GET/DELETE, Bearer, loopback | validate/execute one `JOINT_TRAJECTORY`, read the deployed contract, request and release a short-lived `arm` lease; Studio-local trajectory JSON store; explicit operator lease pair still accepted; no arm/reset/stop method |
 | Offline replay | `backend/app/analysis/session_replay.py` | In-process, files | commanded/measured separated; delta only with joint order; hashed export |
 | Session store | `backend/app/sessions/store.py` | SQLite outside git | Append-only events; authorization gate; no lease |
 | Mock adapter | `backend/app/adapters/mock.py` | In-process | Synthetic data; labelled `simulated` |
@@ -89,9 +90,10 @@ joint/gripper intent: the operator supplies a system-issued lease, the Studio
 submits validate/execute, records the result, and never acquires or holds a
 lease itself. There is no base pulse or intent-side stop endpoint in M2b. The
 PiPER X replay surface is a separate relay for one `JOINT_TRAJECTORY`
-(`profile=fast`) with a Studio preview token and an operator-supplied lease id
-and holder; since 2026-11-30 one click runs validate then execute and the
-Studio passes the system-issued confirmation phrase internally
+(`profile=fast`) with a Studio preview token and a short-lived system lease
+requested per call (an explicit operator-supplied pair still wins); since
+2026-11-30 one click runs validate then execute, the Studio passes the
+system-issued confirmation phrase internally and releases the lease afterwards
 ([PIPER_REPLAY.md](PIPER_REPLAY.md)). M3
 replays a session record offline: `commanded` targets and gateway `measured`
 positions stay separate, a joint delta is computed only for a COMPLETED step

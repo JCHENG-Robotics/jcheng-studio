@@ -1,8 +1,9 @@
 """PiPER replay relay tests against a loopback mock gateway.
 
-The Studio never holds a lease, never calls /v1/leases and never opens a CAN
-device. These tests pin the two intent calls, the operator-supplied lease and
-holder, the preview token, the confirmation phrase and the unknown outcome.
+The Studio holds no lease authority and never opens a CAN device. These tests
+pin the two intent calls, the auto-requested short lease (and its release),
+the operator-supplied lease passthrough, the preview token, the confirmation
+phrase and the unknown outcome.
 """
 
 from __future__ import annotations
@@ -114,6 +115,33 @@ class _GatewayHandler(BaseHTTPRequestHandler):
         if path == "/v1/health":
             self._send(200, {"status": "ok", "contract": CONTRACT, "safety": SAFETY})
             return
+        if path == "/v1/leases" and self.command == "POST":
+            lease_error = getattr(self.server, "lease_error", None)
+            if lease_error is not None:
+                status, payload = lease_error
+                self._send(status, payload)
+                return
+            issues = len(
+                [item for item in self.server.requests if item["path"] == "/v1/leases"]
+            )
+            self._send(
+                200,
+                {"lease_id": f"lease-auto-{issues}",
+                 "holder": (body or {}).get("holder", ""),
+                 "scope": (body or {}).get("scope", "arm"),
+                 "mode": "exclusive",
+                 "priority": (body or {}).get("priority", 100),
+                 "deadman_required": True,
+                 "deadman_ms": (body or {}).get("deadman_ms", 0),
+                 "issued_at": "2026-11-29T00:00:00Z",
+                 "expires_at": "2026-11-29T00:01:00Z"},
+            )
+            return
+        if path.startswith("/v1/leases/") and self.command == "DELETE":
+            lease_id = path.rsplit("/", 1)[-1]
+            released = lease_id not in getattr(self.server, "unreleased", set())
+            self._send(200, {"released": released})
+            return
         if path == "/v1/motion/validate":
             self._send(
                 200,
@@ -142,6 +170,7 @@ class _GatewayHandler(BaseHTTPRequestHandler):
 
     do_GET = _handle  # noqa: N815
     do_POST = _handle  # noqa: N815
+    do_DELETE = _handle  # noqa: N815
 
 
 @pytest.fixture()
@@ -149,6 +178,8 @@ def gateway():
     server = ThreadingHTTPServer(("127.0.0.1", 0), _GatewayHandler)
     server.requests = []  # type: ignore[attr-defined]
     server.outcome = "COMPLETED"  # type: ignore[attr-defined]
+    server.lease_error = None  # type: ignore[attr-defined]
+    server.unreleased = set()  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -396,3 +427,153 @@ def test_routes_relay_without_a_lease_route(settings, mapping, clock, gateway) -
         assert executed.json()["result"]["outcome"] == "COMPLETED"
     paths = [item["path"] for item in gateway.requests]
     assert not any(path.startswith("/v1/leases") for path in paths)
+
+
+def _lease_calls(gateway) -> list[dict]:
+    return [
+        item for item in gateway.requests if item["path"].startswith("/v1/leases")
+    ]
+
+
+def test_auto_lease_validate_and_execute_request_then_release(
+    settings, mapping, clock, gateway
+) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        preview = service.piper_replay_validate(trajectory_id="smoke")
+        assert preview["approved"] is True
+        assert preview["lease"] == {"auto": True, "holder": "jcheng-studio"}
+        calls = _lease_calls(gateway)
+        assert [item["method"] for item in calls] == ["POST", "DELETE"]
+        assert calls[0]["body"]["holder"] == "jcheng-studio"
+        assert calls[0]["body"]["scope"] == "arm"
+        assert calls[0]["body"]["mode"] == "exclusive"
+        assert calls[0]["body"]["deadman_ms"] == 10_000
+        assert calls[1]["path"].endswith("/lease-auto-1")
+
+        executed = service.piper_replay_execute(
+            trajectory_id="smoke",
+            preview_token=preview["preview_token"],
+            confirm=preview["confirm_phrase"],
+        )
+        assert executed["result"]["outcome"] == "COMPLETED"
+        assert executed["lease"] == {"auto": True, "holder": "jcheng-studio"}
+        calls = _lease_calls(gateway)
+        assert [item["method"] for item in calls] == [
+            "POST",
+            "DELETE",
+            "POST",
+            "DELETE",
+        ]
+        acquire = calls[2]["body"]
+        # The deadman must outlive the blocking 2 s motion.
+        assert acquire["deadman_ms"] >= 2_000 + 20_000
+        assert acquire["ttl_ms"] > acquire["deadman_ms"]
+        bodies = [
+            item["body"]
+            for item in gateway.requests
+            if item["path"] == "/v1/motion/execute"
+        ]
+        assert bodies[-1]["holder"] == "jcheng-studio"
+        assert bodies[-1]["lease_id"] == "lease-auto-2"
+    finally:
+        service.close()
+
+
+def test_auto_lease_conflict_is_reported(settings, mapping, clock, gateway) -> None:
+    gateway.lease_error = (  # type: ignore[attr-defined]
+        409,
+        {
+            "error": {
+                "code": "LEASE_CONFLICT",
+                "message": "tester holds arm at priority 100",
+            }
+        },
+    )
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        with pytest.raises(ServiceError) as conflict:
+            service.piper_replay_validate(trajectory_id="smoke")
+        assert conflict.value.code == "PIPER_GATEWAY_ERROR"
+        assert conflict.value.status_code == 409
+        assert conflict.value.details["error"]["code"] == "LEASE_CONFLICT"
+    finally:
+        service.close()
+
+
+def test_auto_lease_is_released_when_execution_is_not_completed(
+    settings, mapping, clock, gateway
+) -> None:
+    gateway.outcome = "REJECTED"  # type: ignore[attr-defined]
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        preview = service.piper_replay_validate(trajectory_id="smoke")
+        executed = service.piper_replay_execute(
+            trajectory_id="smoke",
+            preview_token=preview["preview_token"],
+            confirm=preview["confirm_phrase"],
+        )
+        assert executed["result"]["outcome"] == "REJECTED"
+        calls = _lease_calls(gateway)
+        assert calls[-1]["method"] == "DELETE"
+    finally:
+        service.close()
+
+
+def test_partial_lease_pair_is_rejected(settings, mapping, clock, gateway) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        with pytest.raises(ServiceError) as partial:
+            service.piper_replay_validate(trajectory_id="smoke", lease_id="lease-1")
+        assert partial.value.code == "REPLAY_INVALID"
+        assert partial.value.status_code == 400
+    finally:
+        service.close()
+
+
+def test_routes_request_a_lease_when_the_body_has_none(
+    settings, mapping, clock, gateway
+) -> None:
+    url = f"http://127.0.0.1:{gateway.server_address[1]}"
+    app = create_app(
+        replace(
+            settings,
+            mode=Mode.MOCK,
+            piper_replay_enabled=True,
+            gateway_v1_url=url,
+            gateway_v1_token=TOKEN,
+            piper_replay_trajectory_dir=Path(settings.db_path).parent / "piper-trajectories",
+            system_stop_enabled=True,
+        )
+    )
+    with TestClient(app) as client:
+        imported = client.post("/api/piper/replay/trajectories", json=TRAJECTORY)
+        assert imported.status_code == 200, imported.text
+        preview = client.post(
+            "/api/piper/replay/validate",
+            json={"trajectory_id": "smoke"},
+        )
+        assert preview.status_code == 200, preview.text
+        payload = preview.json()
+        assert payload["lease"] == {"auto": True, "holder": "jcheng-studio"}
+        executed = client.post(
+            "/api/piper/replay/execute",
+            json={
+                "trajectory_id": "smoke",
+                "preview_token": payload["preview_token"],
+                "confirm": payload["confirm_phrase"],
+            },
+        )
+        assert executed.status_code == 200, executed.text
+        assert executed.json()["result"]["outcome"] == "COMPLETED"
+    calls = _lease_calls(gateway)
+    assert [item["method"] for item in calls] == [
+        "POST",
+        "DELETE",
+        "POST",
+        "DELETE",
+    ]

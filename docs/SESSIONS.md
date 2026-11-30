@@ -55,8 +55,10 @@ Rules:
   authorizes again explicitly.
 - A backend restart closes the session. The record notes the restart and the
   watchdog action if any.
-- The Studio never holds the system's control lease and never claims to. The
-  system layer's lease state is displayed as reported, with its age.
+- Apart from the short-lived lease a PiPER replay call requests and releases
+  immediately ([PIPER_REPLAY.md](PIPER_REPLAY.md)), the Studio never holds the
+  system's control lease and never claims to. The system layer's lease state is
+  displayed as reported, with its age.
 
 ## 4. Session record (frozen, `schema_version: 1`)
 

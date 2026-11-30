@@ -896,8 +896,10 @@ def capture_stream(camera: str, request: Request) -> StreamingResponse:
 
 class PiperReplayValidateIn(BaseModel):
     trajectory_id: str = Field(min_length=1, max_length=64)
-    lease_id: str = Field(min_length=1, max_length=128)
-    holder: str = Field(min_length=1, max_length=128)
+    # Optional: when both are omitted the Studio requests a short-lived lease
+    # from the system gateway for this call. Supplying one requires both.
+    lease_id: str = Field(default="", max_length=128)
+    holder: str = Field(default="", max_length=128)
 
 
 class PiperReplayExecuteIn(PiperReplayValidateIn):

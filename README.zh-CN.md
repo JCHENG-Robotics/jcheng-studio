@@ -221,7 +221,7 @@ tools/studio/start_studio.sh --demo
 | M2a 会话生命周期、授权拒绝、封存/导出哈希与脱敏 | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py)；[证据](evidence/20261126_sessions/README.md) |
 | M2b 关节/夹爪意图校验+执行、操作员提供 lease、不调用 `/v1/leases` | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)；[证据](evidence/20261126_intent/README.md) |
 | M3 离线回放：commanded 与 measured 分离；仅在记录 joint_order 时计算关节 Δ；导出带哈希 | 已验证（L2，离线，2026-11-26） | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py)；[证据](evidence/20261126_replay/README.md) |
-| PiPER X 回放中继：操作员提供 lease 与 holder、Studio 预览令牌、确认短语、不调用 `/v1/leases` | 已验证（L2，mock 网关，2026-11-29） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
+| PiPER X 回放中继：每次调用向系统申请短租约（显式提供 lease/holder 时仍优先使用）并在结束后释放、Studio 预览令牌、确认短语 | 已验证（L2，mock 网关，2026-11-29） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
 | 设备控制台 router：目录/设备转发、受门禁切换、忙租约拒绝、WebSocket 代理与控制台配置校验 | 已验证（L1/L2，mock，2026-11-29） | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |
 | PiPER 采集-回放写者门禁：`capture_connected`、`ready=false`、`REPLAY_CAPTURE_CONNECTED` | 已验证（L1，mock，2026-11-29） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
 | PiPER 采集面：回环客户端、令牌中继、相机 MJPEG 中继、episode 编辑/排除与转换触发 | 已验证（L1/L2，mock/dry-run，2026-11-29） | [`backend/tests/test_capture_web.py`](backend/tests/test_capture_web.py)；[`docs/CAPTURE.md`](docs/CAPTURE.md) |

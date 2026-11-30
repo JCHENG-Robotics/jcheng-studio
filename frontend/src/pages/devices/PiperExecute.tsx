@@ -31,8 +31,6 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
   const [selectedId, setSelectedId] = useState(
     () => searchParams.get("trajectory") ?? "",
   );
-  const [leaseId, setLeaseId] = useState("");
-  const [holder, setHolder] = useState("");
   const [result, setResult] = useState<PiperReplayExecuteResult | null>(null);
   const [stopResult, setStopResult] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -134,10 +132,6 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
       setError("先选择一条轨迹");
       return;
     }
-    if (!leaseId.trim() || !holder.trim()) {
-      setError("填写操作员租约号与 holder（由 session.py lease 打印）");
-      return;
-    }
     if (status?.capture_connected) {
       setError("采集服务已连接，先停止/断开采集再执行");
       return;
@@ -146,13 +140,9 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
     void run(async () => {
       const approved = await api.piperReplayValidate({
         trajectoryId: selected.id,
-        leaseId: leaseId.trim(),
-        holder: holder.trim(),
       });
       const payload = await api.piperReplayExecute({
         trajectoryId: approved.trajectory.id,
-        leaseId: leaseId.trim(),
-        holder: holder.trim(),
         previewToken: approved.preview_token,
         confirm: approved.confirm_phrase,
       });
@@ -165,7 +155,7 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
     void run(async () => {
       setStopResult(
         (await api.systemStop({
-          operatorId: holder.trim() || "operator",
+          operatorId: "jcheng-studio",
           reason: "operator stop from PiPER replay",
         })) as unknown as Record<string, unknown>,
       );
@@ -177,8 +167,6 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
   const safety = status?.safety;
   const executeReady =
     Boolean(selected) &&
-    Boolean(leaseId.trim()) &&
-    Boolean(holder.trim()) &&
     Boolean(status?.ready) &&
     !busy;
 
@@ -232,14 +220,14 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
             <span className="mono">ARMPI_GATEWAY_V1_URL</span>、
             <span className="mono">ARMPI_GATEWAY_V1_TOKEN</span> 和
             <span className="mono">ARMPI_GATEWAY_V1_CONTRACT_HASH</span> 后重启后端。
-            回放只在 hardware 模式可用，且必须由操作员提供系统租约。
+            回放只在 hardware 模式可用；Studio 在每次执行时自行向系统申请短租约。
           </p>
         </Card>
       )}
 
       {enabled && (
         <div className="grid grid-2">
-          <Card title="网关与实测状态" subtitle="只读 /v1；Studio 不持有租约、不碰 CAN">
+          <Card title="网关与实测状态" subtitle="只读 /v1；Studio 只按需申请短租约、不碰 CAN">
             <div className="kv-list">
               <KeyValue label="绑定设备">
                 <span className="mono">agilex.piper-x</span>
@@ -388,24 +376,6 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
               <span className="mono break-all">{selected?.points_sha256 ?? "—"}</span>
             </KeyValue>
           </div>
-          <label className="device-subheading" htmlFor="piper-lease">
-            操作员租约
-          </label>
-          <input
-            id="piper-lease"
-            className="input"
-            value={leaseId}
-            onChange={(event) => setLeaseId(event.target.value)}
-            placeholder="lease_id（session.py lease 打印）"
-            disabled={busy}
-          />
-          <input
-            className="input"
-            value={holder}
-            onChange={(event) => setHolder(event.target.value)}
-            placeholder="holder（同一 lease 的 holder）"
-            disabled={busy}
-          />
           <div className="button-row">
             <Button variant="primary" onClick={execute} disabled={!executeReady}>
               {busy ? "执行中…" : "执行回放"}
@@ -415,10 +385,12 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
             </Button>
           </div>
           <p className="hint">
-            租约由系统层签发，Studio 不获取、不续租。取租约：
-            <span className="mono"> python3 tools/piper/session.py lease --holder &lt;name&gt;</span>
-            。执行前先 <span className="mono">session.py arm --operator &lt;name&gt; --confirm …</span>。
-            系统校验不通过不会下发运动。
+            点击执行时 Studio 向系统网关申请一条短租约（holder
+            <span className="mono"> JCHENG_PIPER_LEASE_HOLDER</span>，默认
+            <span className="mono"> jcheng-studio</span>），validate/execute
+            完成后立即释放；系统层仍是唯一租约权威，限位、deadman 与停止锁存不变。
+            系统校验不通过不会下发运动。执行前先
+            <span className="mono"> session.py arm --operator &lt;name&gt; --confirm …</span>。
           </p>
         </Card>
       )}

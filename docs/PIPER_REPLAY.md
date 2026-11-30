@@ -35,8 +35,12 @@ The PiPER X workspace exposes the replay panel on the joints surface at
 redirects there and keeps `?trajectory=`). It validates and executes one bounded
 `JOINT_TRAJECTORY` through the system layer's single motion entry
 (`POST /v1/motion/validate` + `POST /v1/motion/execute`). The Studio is an
-intent forwarder: it never acquires a lease, never opens CAN or DDS, and never
-executes motion locally.
+intent forwarder: it holds no lease authority, never opens CAN or DDS, and
+never executes motion locally. Since 2026-11-30 it requests a **short-lived
+arm lease per validate/execute call** from the system gateway when the operator
+supplies none, and releases it immediately afterwards, so the surface is
+usable without copying a lease id. The system still issues and validates the
+lease, the deadman, the limits and the stop latch.
 
 ## 1a. Console router and the writer guard
 
@@ -74,10 +78,10 @@ Studio.
 
 | Piece | Role |
 |---|---|
-| `backend/app/adapters/piper_replay.py` | loopback HTTP client: contract/state/safety/health reads and the two motion intents; no lease method |
-| `backend/app/application/piper_replay_ops.py` | local trajectory store, preview token (internal; binds the trajectory hash, lease and holder to the execute call), audit events |
+| `backend/app/adapters/piper_replay.py` | loopback HTTP client: contract/state/safety/health reads, the two motion intents, and the short-lived system lease (`POST /v1/leases`, `DELETE /v1/leases/{id}`) requested on the operator's behalf |
+| `backend/app/application/piper_replay_ops.py` | local trajectory store, preview token (internal; binds the trajectory hash and holder to the execute call), auto-lease windows, audit events |
 | `/devices/agilex.piper-x/joints` (replay panel) | operator surface: live state/safety, trajectory list, smoke generator, JSON import, one-click execute, stop |
-| `POST /api/piper/replay/poses/{pose_id}/plan` | measured-to-registered-pose planner: reads the live `/v1/state`, writes a two-point joint-space trajectory (≤3 deg/s, ≥2 s) into the local store and returns its summary. It commands nothing; the operator still supplies the lease and presses execute. |
+| `POST /api/piper/replay/poses/{pose_id}/plan` | measured-to-registered-pose planner: reads the live `/v1/state`, writes a two-point joint-space trajectory (≤3 deg/s, ≥2 s) into the local store and returns its summary. It commands nothing; the operator presses execute and the Studio requests the lease. |
 
 The joints surface (`/devices/agilex.piper-x/joints`) lists the catalog's
 registered poses and offers an **到达** action per pose. It calls the planner
@@ -102,6 +106,7 @@ command envelope** before storing it.
 | `ARMPI_GATEWAY_V1_CONTRACT_HASH` | optional expected contract hash | Studio pin |
 | `JCHENG_PIPER_REPLAY_TIMEOUT_S` | backend HTTP timeout | `90.0` |
 | `JCHENG_PIPER_TRAJECTORY_DIR` | Studio-local trajectory store | `~/.local/state/jcheng-studio/piper-trajectories` |
+| `JCHENG_PIPER_LEASE_HOLDER` | holder recorded on Studio-requested leases | `jcheng-studio` |
 | `ARMPI_SYSTEM_STOP` | implied by `ARMPI_PIPER_REPLAY=1` | unset |
 
 At the time of this evidence the deployed gateway was contract v0.3.0
@@ -126,24 +131,27 @@ explicitly.
 3. Start the SSH tunnel `-L 8768:127.0.0.1:8768` and the Studio with
    `ARMPI_DEVICE=agilex.piper-x`, `ARMPI_MODE=hardware`,
    `ARMPI_HARDWARE_MOTION=0`, `ARMPI_PIPER_REPLAY=1` and the gateway URL/token.
-4. Arm and take a lease with `tools/piper/session.py` (default URL 8768):
+4. Arm with `tools/piper/session.py` (default URL 8768):
 
    ```bash
    python3 tools/piper/session.py arm --operator <name> \
        --confirm I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT
-   python3 tools/piper/session.py lease --holder <name> --ttl-ms 180000
    ```
 
-   The CLI defaults the deadman window to 30 s for the UI flow. A 1000 ms
-   window expired between acquisition and preview in the first session; the
-   working session used 60 s.
+   No manual lease is needed for the Studio surface: on each validate and
+   execute call the Studio requests a short-lived `arm` lease (holder
+   `JCHENG_PIPER_LEASE_HOLDER`, default `jcheng-studio`) and releases it
+   immediately. The validate lease is 10 s deadman / 30 s TTL; the execute
+   lease sizes its deadman to the trajectory duration + 20 s (max 60 s) so the
+   arbiter's post-motion check still sees a live lease. A live lease from
+   `session.py lease` at priority 100 makes the Studio request fail with
+   `LEASE_CONFLICT` instead of preempting it; release it first.
 5. Generate a smoke trajectory from the live pose or import an exported
-   episode, clear the cell, enter the lease id and holder, and press
-   **执行回放**. The Studio calls the system `validate` first and only on
-   approval submits `execute`; a rejected validation moves nothing. Since
-   2026-11-30 the surface is one click (owner decision): the confirmation
-   phrase and checklist are gone, so the physical power cutoff and the stop
-   must already be in place before the click.
+   episode, clear the cell, and press **执行回放**. The Studio calls the system
+   `validate` first and only on approval submits `execute`; a rejected
+   validation moves nothing. Since 2026-11-30 the surface is one click (owner
+   decision): the confirmation phrase and checklist are gone, so the physical
+   power cutoff and the stop must already be in place before the click.
 6. **系统停止** calls the existing `POST /v1/motion/stop` proxy (latches the
    system stop; no lease). On `UNKNOWN`, do not retry: inspect the arm, the
    gateway evidence and the bus, then reset/disarm explicitly.
@@ -167,9 +175,12 @@ measured pose within 0.09 rad of it and never pulls the arm to the start.
 
 ## 6. Safety boundary
 
-- The Studio never calls `/v1/leases`, `/v1/safety/arm` or `/v1/safety/reset`;
-  those are operator CLI actions. The preview token still binds the trajectory
-  hash, lease and holder to the execute call; it is a UI guard, not an
+- The Studio requests a short-lived `arm` lease (`POST /v1/leases`) for its own
+  validate/execute calls and releases it (`DELETE /v1/leases/{id}`) in a
+  `finally` block, including when the call is rejected or its outcome is
+  unknown. It never arms, resets or revokes a lease; `/v1/safety/arm` and
+  `/v1/safety/reset` remain operator CLI actions. The preview token binds the
+  trajectory hash and holder to the execute call; it is a UI guard, not an
   authority. The one-click flow calls validate and execute back to back and
   passes the system-issued confirmation phrase internally; the operator never
   types it. The system re-validates every command and owns the lease, limits,
