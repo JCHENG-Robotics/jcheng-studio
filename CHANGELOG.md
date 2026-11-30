@@ -195,6 +195,22 @@ All notable changes to this project are documented here. Format based on
 - `backend/tests/test_console_router.py` (forwarded catalog/devices, switch,
   unknown console, confirmation, busy lease, WebSocket proxy, config rejection)
   and the capture-writer guard test.
+- PiPER X capture (teach) surface: `backend/app/adapters/capture_web.py` is a
+  loopback-only client for the operator capture service with a shared token.
+  The `/devices/agilex.piper-x/teach` page shows two MJPEG previews, starts and
+  stops episodes, edits task/note fields, excludes an episode from export and
+  triggers the training-dataset conversion. Studio opens no camera, CAN bus or
+  DDS domain; the capture service owns the cameras and the follower channel.
+  `docs/CAPTURE.md` records the operator-side contract. Tests:
+  `backend/tests/test_capture_web.py`. No real capture session is recorded;
+  the service was exercised with `--dry-run` only.
+- `tools/studio/start_capture.sh`: starts the capture service on the Orin in
+  tmux, opens the loopback SSH tunnel with a 0600 token file and starts a
+  capture-wired Studio (console router, `agilex.piper-x` initial console). It
+  refuses ports owned by another service (8080 is the llama-server), reuses
+  only a capture-configured Studio, and stops through `/api/quit` with an
+  optional convert override. `--restart-studio` replaces this repository's own
+  uvicorn process only. Operator-run; no automated test.
 
 ### Changed
 

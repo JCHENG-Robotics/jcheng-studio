@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-11-29. Version 0.10.0.
+> Status: **Experimental** as of 2026-11-30. Version 0.10.0.
 > The frozen ArmPi Debug Studio console has been ported from the
 > `jcheng-manipulation` baseline. The read-only `/v1` REST client
 > (health, contract, state, safety) and `/v1/ws/state` subscription are
@@ -14,8 +14,10 @@
 > (`POST /v1/motion/stop`) with no lease and no motion execution. The
 > 2026-11-28 device-first console adds a device picker, a device catalog
 > (`/api/devices`) and per-device workspaces for ArmPi Ultra, PiPER X and AR5.
-> The robot-side gateway remains outside this repository, and no
-> hardware session was run here.
+> v0.10.0 adds the PiPER capture (teach) surface, the PiPER replay relay, the
+> device console router and a one-command capture-stack launcher. The first
+> supervised PiPER replay is partially verified; the physical stop is
+> unverified. The robot-side gateway remains outside this repository.
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the
@@ -95,6 +97,8 @@ repository's boundary. The complete source and exclusion record is in
 | M2b joint/gripper intent forwarding | `backend/app/adapters/gateway_v1_intent.py`; Diagnostics page | Complete; operator-supplied lease, mock validate/execute verified |
 | M3 offline session replay and commanded/measured analysis | `backend/app/analysis/session_replay.py`; Diagnostics page | Complete; provenance-labelled replay and hashed export |
 | PiPER X replay relay (`validate` + `execute`) | `backend/app/adapters/piper_replay.py`; `backend/app/application/piper_replay_ops.py`; replay panel on the `/joints` page | Mock-gateway verified; first hardware session Partially verified (system evidence) |
+| PiPER X capture (teach) surface | `backend/app/adapters/capture_web.py`; `/teach` page; `docs/CAPTURE.md` | Mock/offline verified; operator-side service exercised with `--dry-run` |
+| One-command capture stack | `tools/studio/start_capture.sh` | Operator-run; starts the Orin service in tmux, a loopback tunnel and a capture-wired Studio |
 | React/TypeScript console with eleven pages, the device picker and per-device workspaces | `frontend/` | Ported; production build passes |
 | Capability registry (always-visible status for every surface) | `backend/app/application/capability_ops.py`; `/capabilities` page | Complete; hardware read-only and demo probes recorded |
 | Offline demo mode | `tools/studio/start_studio.sh --demo`; `ARMPI_DEMO=1` | Complete; mock data labelled `SIMULATION`, no motion |
@@ -139,6 +143,8 @@ jcheng-studio/
 │   ├── SESSIONS.md              # operator sessions, authorization and records
 │   ├── MIGRATION.md             # source, exclusions and boundary adaptations
 │   ├── GATEWAY_V1.md            # read-only /v1 client (M1a)
+│   ├── CAPTURE.md               # PiPER capture (teach) surface and operator service
+│   ├── PIPER_REPLAY.md          # PiPER replay relay and writer guard
 │   ├── PRD.md                   # product requirements
 │   └── legacy/                  # G1–G8.1 and E7 records
 ├── capability.yaml              # admission manifest (observer, hardware_access: none)
@@ -151,6 +157,10 @@ jcheng-studio/
 ├── evidence/20261126_sessions/      # M2a session store evidence
 ├── evidence/20261126_intent/        # M2b intent evidence
 ├── evidence/20261126_replay/        # M3 replay/analysis evidence
+├── evidence/20261127_capabilities/  # capability registry and demo evidence
+├── evidence/20261128_device_workspaces/ # device-first console evidence
+├── evidence/20261129_console_router/    # router and capture-guard evidence
+├── evidence/20261129_piper_replay/      # first supervised replay record
 ├── VERSION
 ├── README.md / README.zh-CN.md
 ├── ROADMAP.md / CHANGELOG.md / ACCEPTANCE.md
@@ -215,7 +225,7 @@ domain.
 | Claim | Status | Evidence |
 |---|---|---|
 | Repository gate, manifest and document set pass | Verified (L0, 2026-11-26) | [`evidence/20261126_replay/`](evidence/20261126_replay/README.md) |
-| Backend suite: 220 passed | Verified (L1, 2026-11-27) | [`evidence/20261127_capabilities/backend-tests.txt`](evidence/20261127_capabilities/backend-tests.txt) |
+| Backend suite | Verified (L1, 2026-11-28: 243 passed; capture/router tests added 2026-11-29) | [`evidence/20261128_device_workspaces/backend-tests.txt`](evidence/20261128_device_workspaces/backend-tests.txt); [2026-11-29 record](evidence/20261129_console_router/backend-tests.txt) |
 | Capability registry keeps all 19 rows visible in hardware read-only and demo | Verified (L2, hardware read-only + demo, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [evidence](evidence/20261127_capabilities/README.md) |
 | Offline demo mode requires mock, is labelled DEMO and never executes motion | Verified (L1, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [demo payload](evidence/20261127_capabilities/demo-capabilities.json) |
 | Read-only `/v1` REST client (health, contract, state, safety) | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1.py`](backend/tests/test_gateway_v1.py); [evidence](evidence/20261126_gateway_v1/README.md) |
@@ -227,6 +237,8 @@ domain.
 | PiPER X replay relay: validate/execute with an operator-supplied lease and holder, a Studio preview token, a system-issued confirmation phrase (passed internally since 2026-11-30) and no `/v1/leases` call | Verified (L2, mock gateway, 2026-11-29) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
 | Device console router: forwarded catalog/devices, guarded switch, busy lease refusal, WebSocket proxy and per-console config validation | Verified (L1/L2, mock, 2026-11-29) | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |
 | PiPER capture-vs-replay writer guard: `capture_connected`, `ready=false` and `REPLAY_CAPTURE_CONNECTED` | Verified (L1, mock, 2026-11-29) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
+| PiPER capture surface: loopback client, token relay, camera MJPEG relay, episode edits, exclusion and conversion trigger | Verified (L1/L2, mock/dry-run, 2026-11-29) | [`backend/tests/test_capture_web.py`](backend/tests/test_capture_web.py); [`docs/CAPTURE.md`](docs/CAPTURE.md) |
+| One-command capture stack: port-owner refusal, capture-configured Studio reuse and graceful stop | Unverified (operator-run; `--dry-run` documented, no automated test) | `tools/studio/start_capture.sh`; [`docs/CAPTURE.md`](docs/CAPTURE.md) |
 | Frontend production build passes | Verified (L0, 2026-11-29) | `npm run build`; [console-router evidence](evidence/20261129_console_router/README.md) |
 | No device path, DDS/ROS interface, vendor topic or motion call appears in scanned code, config or scripts | Verified (L0, 2026-11-26) | `tests/test_no_hardware.py`; [gate record](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API paths (preview, execute, peripherals, task plan) | Verified (L2, mock only, 2026-11-26) | `backend/tests/` |

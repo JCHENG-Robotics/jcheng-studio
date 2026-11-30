@@ -15,6 +15,7 @@ import { VisualWorkbench } from "../VisualWorkbench";
 import { Ar5Overview } from "./Ar5Overview";
 import { Ar5Profile } from "./Ar5Profile";
 import { PiperDiagnostics } from "./PiperDiagnostics";
+import { PiperExecute } from "./PiperExecute";
 import { PiperJoints } from "./PiperJoints";
 import { PiperOverview } from "./PiperOverview";
 import { PiperPlanned } from "./PiperPlanned";
@@ -95,6 +96,8 @@ export function DeviceSurface() {
         return <PiperTeach />;
       case "replay":
         return <PiperPlanned device={device} item={item} />;
+      case "execute":
+        return <PiperExecute />;
       default:
         return <UnavailableSurface device={device.display_name} title={item.title} />;
     }
