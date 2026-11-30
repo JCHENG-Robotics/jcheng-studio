@@ -89,8 +89,10 @@ joint/gripper intent: the operator supplies a system-issued lease, the Studio
 submits validate/execute, records the result, and never acquires or holds a
 lease itself. There is no base pulse or intent-side stop endpoint in M2b. The
 PiPER X replay surface is a separate relay for one `JOINT_TRAJECTORY`
-(`profile=fast`) with a Studio preview token, a confirmation phrase and an
-operator-supplied lease id and holder ([PIPER_REPLAY.md](PIPER_REPLAY.md)). M3
+(`profile=fast`) with a Studio preview token and an operator-supplied lease id
+and holder; since 2026-11-30 one click runs validate then execute and the
+Studio passes the system-issued confirmation phrase internally
+([PIPER_REPLAY.md](PIPER_REPLAY.md)). M3
 replays a session record offline: `commanded` targets and gateway `measured`
 positions stay separate, a joint delta is computed only for a COMPLETED step
 with a recorded joint order, and the export is hashed with versions, contract

@@ -231,8 +231,8 @@ manual placement, never a safety envelope: replay still requires the measured
 pose to match the trajectory start, and execution stays with the system layer.
 The **到达** action plans a two-point measured-to-pose trajectory (≤3 deg/s,
 ≥2 s, firmware envelope checked) and opens the execute surface; it moves
-nothing by itself, and the operator's preview, lease and confirmation phrase
-still gate the move.
+nothing by itself; the operator's lease still gates the move, and since
+2026-11-30 execution is one click (system validate first).
 
 ## 6. API
 

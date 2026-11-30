@@ -76,6 +76,15 @@ All notable changes to this project are documented here. Format based on
 
 ### Changed
 
+- **PiPER replay executes in one click (2026-11-30, owner decision).** The
+  execute surface no longer asks the operator to type the confirmation phrase
+  or tick a checklist: **执行回放** calls the system `validate` and, only on
+  approval, immediately submits `execute`. The preview token still binds the
+  trajectory hash, lease and holder, and the Studio passes the system-issued
+  phrase internally; the system layer still enforces lease, deadman, limits,
+  start pose and the stop latch. The physical e-stop is planned but not
+  installed, so the stop button and the power cutoff must be in place before
+  the click. Evidence: [`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md).
 - The SPA root `/` is now the device picker, and the console pages live under
   `/devices/<device-id>/<surface>`. The old top-level paths (`/capabilities`,
   `/joints`, `/teleop`, `/task`, `/diagnostics`, `/trajectory`,

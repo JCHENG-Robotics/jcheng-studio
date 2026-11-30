@@ -1,7 +1,10 @@
 # PiPER X replay (P3c)
 
 > Status: **Partially verified**, 2026-11-29. The Studio relay, local
-> trajectory store, preview token and mock-gateway tests are implemented. A
+> trajectory store, preview token and mock-gateway tests are implemented. On
+> 2026-11-30 the owner removed the operator-facing confirmation phrase and
+> checklist: one **执行回放** click now runs `validate` and then `execute`. A
+> physical e-stop is planned but not installed. A
 > first supervised hardware replay through the Studio completed one 8 s smoke
 > and aborted one in-flight replay on a system stop. On the same day the first
 > **real teach-episode replay** completed through the same path: EP50 of the
@@ -16,7 +19,7 @@
 > `evidence/20261129_piper_teach_replay/` (real teach segment).
 
 The PiPER X workspace exposes an `execute` surface at
-`/devices/agilex.piper-x/execute`. It previews and executes one bounded
+`/devices/agilex.piper-x/execute`. It validates and executes one bounded
 `JOINT_TRAJECTORY` through the system layer's single motion entry
 (`POST /v1/motion/validate` + `POST /v1/motion/execute`). The Studio is an
 intent forwarder: it never acquires a lease, never opens CAN or DDS, and never
@@ -59,9 +62,9 @@ Studio.
 | Piece | Role |
 |---|---|
 | `backend/app/adapters/piper_replay.py` | loopback HTTP client: contract/state/safety/health reads and the two motion intents; no lease method |
-| `backend/app/application/piper_replay_ops.py` | local trajectory store, preview token, confirmation phrase, audit events |
-| `/devices/agilex.piper-x/execute` | operator surface: live state/safety, trajectory list, smoke generator, JSON import, preview, execute, stop |
-| `POST /api/piper/replay/poses/{pose_id}/plan` | measured-to-registered-pose planner: reads the live `/v1/state`, writes a two-point joint-space trajectory (≤3 deg/s, ≥2 s) into the local store and returns its summary. It commands nothing; the operator still previews, supplies the lease and confirms. |
+| `backend/app/application/piper_replay_ops.py` | local trajectory store, preview token (internal; binds the trajectory hash, lease and holder to the execute call), audit events |
+| `/devices/agilex.piper-x/execute` | operator surface: live state/safety, trajectory list, smoke generator, JSON import, one-click execute, stop |
+| `POST /api/piper/replay/poses/{pose_id}/plan` | measured-to-registered-pose planner: reads the live `/v1/state`, writes a two-point joint-space trajectory (≤3 deg/s, ≥2 s) into the local store and returns its summary. It commands nothing; the operator still supplies the lease and presses execute. |
 
 The joints surface (`/devices/agilex.piper-x/joints`) lists the catalog's
 registered poses and offers an **到达** action per pose. It calls the planner
@@ -119,11 +122,13 @@ The deployed gateway is contract v0.3.0, which matches the Studio pin
    window expired between acquisition and preview in the first session; the
    working session used 60 s.
 5. Generate a smoke trajectory from the live pose or import an exported
-   episode, enter the lease id and holder, and press **预览**. The page shows
-   the system report and the confirmation phrase `RUN <id> <n>wp <duration>s`.
-6. Clear the cell, keep the physical power cutoff and the stop button
-   reachable, confirm the checklist, type the phrase and execute.
-7. **系统停止** calls the existing `POST /v1/motion/stop` proxy (latches the
+   episode, clear the cell, enter the lease id and holder, and press
+   **执行回放**. The Studio calls the system `validate` first and only on
+   approval submits `execute`; a rejected validation moves nothing. Since
+   2026-11-30 the surface is one click (owner decision): the confirmation
+   phrase and checklist are gone, so the physical power cutoff and the stop
+   must already be in place before the click.
+6. **系统停止** calls the existing `POST /v1/motion/stop` proxy (latches the
    system stop; no lease). On `UNKNOWN`, do not retry: inspect the arm, the
    gateway evidence and the bus, then reset/disarm explicitly.
 
@@ -147,8 +152,12 @@ measured pose within 0.09 rad of it and never pulls the arm to the start.
 ## 6. Safety boundary
 
 - The Studio never calls `/v1/leases`, `/v1/safety/arm` or `/v1/safety/reset`;
-  those are operator CLI actions. The preview token binds the trajectory hash,
-  lease and holder to the execute call; it is a UI guard, not an authority.
+  those are operator CLI actions. The preview token still binds the trajectory
+  hash, lease and holder to the execute call; it is a UI guard, not an
+  authority. The one-click flow calls validate and execute back to back and
+  passes the system-issued confirmation phrase internally; the operator never
+  types it. The system re-validates every command and owns the lease, limits,
+  per-frame confirmation and stop latch.
 - The system's runtime profile uses the URDF limits. The firmware command
   envelope is narrower on j5 (±70 deg vs ±89 deg) and the firmware clamps
   out-of-envelope targets (R38). The Studio store and exporter reject points
