@@ -132,7 +132,7 @@ j3 <= 0, j5 within ±70°).
 | File | Content |
 |---|---|
 | `stop_summary.json` | derived timing, stop pose, sag table and max deviations |
-| `stop_segment.jsonl` | 20 Hz joints from 0.5 s before motion to 12 s after the stop |
+| `stop_segment.json` | 20 Hz joints from 0.5 s before motion to 12 s after the stop |
 | `state_at_stop.json` / `state_final.json` | gateway `/v1/state` right after the stop and after 10 s |
 | `safety_at_stop.json` / `safety_final.json` | gateway `/v1/safety` (`STOP_LATCHED`) |
 | `stop_response.json` | Studio `POST /api/teleop/stop` response (latency 23 ms) |
