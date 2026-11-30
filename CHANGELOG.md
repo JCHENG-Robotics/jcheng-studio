@@ -114,6 +114,11 @@ All notable changes to this project are documented here. Format based on
   explicit operator-supplied pair still wins (headless tools). The system
   layer remains the only lease issuer/validator and still applies limits,
   deadman and the stop latch. Tests: `backend/tests/test_piper_replay.py`.
+  Verified on the real Orin gateway on 2026-11-30 with one supervised 8 s
+  smoke: `COMPLETED`, bus verified, every lease acquired and released by the
+  Studio, and a `DISARMED` validate rejected without a leftover lease. A
+  competing-lease conflict stays L2 (mock). Evidence:
+  `evidence/20261130_piper_auto_lease/`.
 - **PiPER replay executes in one click (2026-11-30, owner decision).** The
   execute surface no longer asks the operator to type the confirmation phrase
   or tick a checklist: **执行回放** calls the system `validate` and, only on
