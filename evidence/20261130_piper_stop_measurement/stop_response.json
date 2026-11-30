@@ -1,0 +1,37 @@
+{
+  "elapsed_s": 0.04266096604987979,
+  "status": 200,
+  "payload": {
+    "requested": true,
+    "accepted": true,
+    "latency_ms": 23,
+    "status_code": 200,
+    "result": {
+      "accepted": true,
+      "safety": {
+        "header": {
+          "stamp": "2026-11-30T09:03:48.915054+00:00",
+          "frame_id": "base_link"
+        },
+        "seq": 82118,
+        "state": "STOP_LATCHED",
+        "stop_latched": true,
+        "violation_codes": [
+          "SAFETY_STOP_LATCHED"
+        ],
+        "violations": [
+          "disarmed by jericho: pose arrival complete",
+          "software stop by jericho: physical stop measurement 20261130"
+        ],
+        "config_hash": "sha256:cc532ea9145a76f0c059b61c495005968658038a9fbfb5230580392904a24e44",
+        "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+        "last_valid_state_at": "2026-11-30T09:03:48.915054+00:00"
+      },
+      "message": "quick stop sent; hold sent",
+      "requested_at": "2026-11-30T09:03:48.931835+00:00",
+      "confirmation": "request_accepted",
+      "physical_stop": "unverified"
+    },
+    "storage_error": null
+  }
+}

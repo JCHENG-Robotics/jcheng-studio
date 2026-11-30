@@ -1,0 +1,195 @@
+{
+  "capture": "stop2-090335.jsonl (full trace stays on the Orin)",
+  "capture_sha256": "55d540a658aab7d4b1082cf8c056415688fb2bad86e4e7f77efbfe5c37459993",
+  "motion_start_t": 10.422,
+  "stop_transition_t": 13.432,
+  "motion_duration_s": 3.01,
+  "pose_at_stop_deg": [
+    4.64,
+    7.906,
+    -4.943,
+    25.997,
+    9.06,
+    11.984
+  ],
+  "firmware_at_stop": {
+    "t": 13.4319,
+    "kind": "status",
+    "ctrl_mode": 1,
+    "arm_status": 1,
+    "arm_status_name": "emergency_stop",
+    "err_code": 0,
+    "motion_status": 0
+  },
+  "sag": {
+    "+0.5s": {
+      "t": 13.928,
+      "pose_deg": [
+        4.64,
+        6.304,
+        -0.762,
+        41.1,
+        7.855,
+        12.052
+      ],
+      "delta_deg": [
+        0.0,
+        -1.602,
+        4.181,
+        15.103,
+        -1.205,
+        0.068
+      ]
+    },
+    "+1s": {
+      "t": 14.428,
+      "pose_deg": [
+        4.64,
+        4.924,
+        -0.615,
+        40.585,
+        7.855,
+        12.052
+      ],
+      "delta_deg": [
+        0.0,
+        -2.982,
+        4.328,
+        14.588,
+        -1.205,
+        0.068
+      ]
+    },
+    "+2s": {
+      "t": 15.428,
+      "pose_deg": [
+        4.64,
+        -0.504,
+        1.601,
+        34.668,
+        7.389,
+        11.928
+      ],
+      "delta_deg": [
+        0.0,
+        -8.41,
+        6.544,
+        8.671,
+        -1.671,
+        -0.056
+      ]
+    },
+    "+3s": {
+      "t": 16.428,
+      "pose_deg": [
+        4.64,
+        -2.257,
+        1.654,
+        34.56,
+        6.098,
+        12.064
+      ],
+      "delta_deg": [
+        0.0,
+        -10.163,
+        6.597,
+        8.563,
+        -2.962,
+        0.08
+      ]
+    },
+    "+5s": {
+      "t": 18.428,
+      "pose_deg": [
+        4.64,
+        -2.257,
+        1.654,
+        34.52,
+        8.886,
+        12.064
+      ],
+      "delta_deg": [
+        0.0,
+        -10.163,
+        6.597,
+        8.523,
+        -0.174,
+        0.08
+      ]
+    },
+    "+8s": {
+      "t": 21.428,
+      "pose_deg": [
+        4.64,
+        -2.391,
+        1.654,
+        26.974,
+        13.467,
+        13.405
+      ],
+      "delta_deg": [
+        0.0,
+        -10.297,
+        6.597,
+        0.977,
+        4.407,
+        1.421
+      ]
+    },
+    "+10s": {
+      "t": 23.428,
+      "pose_deg": [
+        4.64,
+        -2.391,
+        1.654,
+        34.341,
+        9.458,
+        13.341
+      ],
+      "delta_deg": [
+        0.0,
+        -10.297,
+        6.597,
+        8.344,
+        0.398,
+        1.357
+      ]
+    }
+  },
+  "final_pose_deg": [
+    4.64,
+    -2.391,
+    1.654,
+    34.472,
+    8.753,
+    9.275
+  ],
+  "max_abs_deviation_deg": [
+    0.0,
+    10.316,
+    6.646,
+    16.253,
+    4.686,
+    2.73
+  ],
+  "segment_samples": 307,
+  "first_pose_change_after_stop_s": 0.01,
+  "firmware_first_emergency_stop": {
+    "t": 13.4319,
+    "kind": "status",
+    "ctrl_mode": 1,
+    "arm_status": 1,
+    "arm_status_name": "emergency_stop",
+    "err_code": 0,
+    "motion_status": 0
+  },
+  "firmware_first_standby": {
+    "t": 13.4369,
+    "kind": "status",
+    "ctrl_mode": 0,
+    "arm_status": 1,
+    "arm_status_name": "emergency_stop",
+    "err_code": 0,
+    "motion_status": 0
+  }
+}

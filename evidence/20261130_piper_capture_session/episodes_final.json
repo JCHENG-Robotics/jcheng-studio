@@ -1,0 +1,1 @@
+{"ok":true,"episodes":[{"index":0,"task":"surface-test","frames":1854,"duration_s":63.62,"excluded":false,"note":"first real capture-surface episode; 2026-11-30; 63.6 s at 30 fps"},{"index":1,"task":"exclude-test","frames":66,"duration_s":2.29,"excluded":true,"note":""}]}

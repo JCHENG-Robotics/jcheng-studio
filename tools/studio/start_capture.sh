@@ -23,7 +23,8 @@
 #   tools/studio/start_capture.sh -- --demo       # args after -- go to start_studio.sh
 #
 # Configuration (environment):
-#   ORIN_HOST       default ckw@192.168.5.31:22
+#   ORIN_HOST       default ckw@192.168.5.31 (legacy user@host:port accepted)
+#   ORIN_SSH_PORT   default 22
 #   ORIN_SSH_KEY    default ~/ckw-ssh-key (if present)
 #   ORIN_SCRIPTS    default /home/ckw/Projects/piper-collection/lerobot_piper_local/scripts
 #   ORIN_WEB        default /home/ckw/Projects/piper-collection/bin/piper_web_start.sh
@@ -36,7 +37,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 STATE_DIR="${CAPTURE_STATE_DIR:-$HOME/.local/state/jcheng-capture}"
 TOKEN_FILE="${CAPTURE_TOKEN_FILE:-$HOME/.config/jcheng/capture-token}"
-ORIN_HOST="${ORIN_HOST:-ckw@192.168.5.31:22}"
+ORIN_HOST="${ORIN_HOST:-ckw@192.168.5.31}"
+ORIN_SSH_PORT="${ORIN_SSH_PORT:-22}"
 ORIN_SSH_KEY="${ORIN_SSH_KEY:-$HOME/ckw-ssh-key}"
 ORIN_SCRIPTS="${ORIN_SCRIPTS:-/home/ckw/Projects/piper-collection/lerobot_piper_local/scripts}"
 ORIN_WEB="${ORIN_WEB:-/home/ckw/Projects/piper-collection/bin/piper_web_start.sh}"
@@ -54,7 +56,7 @@ CONVERT_ON_STOP=1
 STUDIO_ARGS=()
 
 usage() {
-    sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed -e '$d' -e 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -73,7 +75,13 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
-SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new)
+# Accept the legacy user@host:port form; ssh itself does not take the port in
+# the hostname (2026-11-30 session finding).
+if [[ "$ORIN_HOST" == *:* ]]; then
+    ORIN_SSH_PORT="${ORIN_HOST##*:}"
+    ORIN_HOST="${ORIN_HOST%:*}"
+fi
+SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new -p "$ORIN_SSH_PORT")
 if [[ -r "$ORIN_SSH_KEY" ]]; then
     SSH_OPTS+=(-i "$ORIN_SSH_KEY" -o IdentitiesOnly=yes)
 fi
