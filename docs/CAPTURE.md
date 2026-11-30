@@ -1,9 +1,12 @@
 # PiPER capture surface (teach)
 
-> Status: **Experimental**, 2026-11-29. Backend and surface are covered by the
-> mock/offline suite; the operator-side service was exercised with `--dry-run`
-> (token, episodes, edits, conversion error path). No real capture session is
-> recorded here yet.
+> Status: **Partially verified**, 2026-11-30. Backend and surface are covered by
+> the mock/offline suite. The first real capture session (2026-11-30) exercised
+> connect, both MJPEG cameras, teleop, one 63.6 s episode, a 2 s exclusion-test
+> episode, note editing, exclusion and the training conversion against the real
+> service (`evidence/20261130_piper_capture_session/`). It is a surface
+> validation, not training data; the wrist-camera power-cycle failure mode was
+> not exercised.
 
 The PiPER X workspace exposes a `teach` surface at
 `/devices/agilex.piper-x/teach`. It is the visualization and edit front end for
@@ -47,7 +50,8 @@ The service is reached through an SSH tunnel, which is why the loopback rule is
 enforced. Port **8081** is the default: 8080 is the Orin's llama-server.
 
 ```bash
-ssh -N -L 8081:127.0.0.1:8081 ckw@192.168.5.31:22
+ssh -N -L 8081:127.0.0.1:8081 ckw@192.168.5.31
+# non-default port: ssh -p 2222 -N -L 8081:127.0.0.1:8081 ckw@192.168.5.31
 export JCHENG_CAPTURE_URL=http://127.0.0.1:8081
 export JCHENG_CAPTURE_TOKEN=change-me
 ```
@@ -110,6 +114,22 @@ asked to quit; `--no-auto-convert` keeps only the raw dataset.
   validation load of the output dataset. Conversion is terminal: restart the
   service before recording again.
 
+## Real session notes (2026-11-30)
+
+- **Connect is asynchronous**: `/api/capture/connect` returns `ok` in
+  milliseconds and the service reports `connected` with the cameras a few
+  seconds later. The surface polls; an API caller must poll too.
+- **Save is asynchronous**: `/api/capture/episode/stop` returns before the
+  dataset write; the episode appears in the list when `save_episode` finishes.
+- **Convert is queued**: the service handles the command between phases, so
+  with teleop active `/api/convert` returns 202 but `conversion.state` stays
+  `idle` until teleop stops. Stop teleop before converting.
+- **Quit leaves the follower in CAN mode with torque**: the arm holds the last
+  pose instead of going limp. The first session ended inside the envelope.
+- **`start_capture.sh` host form**: `ORIN_HOST` is now `user@host` (no port);
+  a legacy `user@host:port` is split into `ORIN_SSH_PORT` (default 22), because
+  ssh rejects `192.168.5.31:22` as a hostname.
+
 ## Boundaries and honesty
 
 - Delete is an export-time exclusion, not an in-place rewrite of the raw
@@ -118,4 +138,5 @@ asked to quit; `--no-auto-convert` keeps only the raw dataset.
   progress. Quantiles are exact only when
   `~/lerobot-setup/bin/recompute_dataset_stats.py` exists.
 - A green mock suite is not hardware validation. Real capture evidence belongs
-  in the repository's `evidence/`/`e2e/` records.
+  in the repository's `evidence/`/`e2e/` records; the first session is
+  `evidence/20261130_piper_capture_session/`.

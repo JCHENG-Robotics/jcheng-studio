@@ -35,6 +35,14 @@ All notable changes to this project are documented here. Format based on
   ABORTED result still reports zeros in `measured_positions` and the gateway
   evidence JSONL is still empty. Evidence:
   `evidence/20261130_piper_stop_measurement/`.
+- First real PiPER capture session (2026-11-30): `start_capture.sh` started
+  the operator service, tunnel and Studio; the surface connected the follower
+  and both cameras, recorded a 63.6 s episode (1854 frames, 29.95 Hz) plus a
+  2 s exclusion-test episode, stored a note edit and the exclusion, and
+  converted to `training/piper_20261130_172350_train_20261130_173109`
+  (`kept_episodes [0]`, `excluded_episodes [1]`, 1 episode / 1854 frames /
+  30 fps). It is a surface validation, not training data. Evidence:
+  `evidence/20261130_piper_capture_session/`.
 - Real teach-episode replay (2026-11-29): `tools/piper/export_episode.py` can
   read the follower's `observation.state`, unnormalize the capture stack's
   `m100_100` values with the plugin calibration, select a frame window,
@@ -144,6 +152,13 @@ All notable changes to this project are documented here. Format based on
 - `/api/health` reports `demo`; backend suite is now 222 tests. Mode-dependent
   sections stay rendered: mock fault injection and the `/v1` diagnostics card
   remain visible in hardware mode with a disabled state and a reason.
+
+### Fixed
+
+- `tools/studio/start_capture.sh`: the default `ORIN_HOST` included `:22`, which
+  ssh treated as a hostname and rejected in the first real capture run. The
+  default is now `ckw@192.168.5.31` with `ORIN_SSH_PORT` (default 22) passed as
+  `ssh -p`; a legacy `user@host:port` value is split for compatibility.
 
 ### Tests
 

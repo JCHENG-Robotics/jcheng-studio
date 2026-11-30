@@ -95,7 +95,7 @@
 | PiPER X 回放中继（`validate` + `execute`，一键） | `backend/app/adapters/piper_replay.py`；`backend/app/application/piper_replay_ops.py`；`/joints` 页回放面板 | mock 网关已验证；首次实机会话为部分验证（系统证据） |
 | PiPER X 注册位姿与受监督到达 | `configs/devices/catalog.yaml`；`POST /api/piper/replay/poses/{id}/plan` | 部分验证（视野垂直位，2026-11-30）；点击只规划，执行仍需 lease |
 | 真实示教 episode 导出与回放 | `tools/piper/export_episode.py` | 部分验证（一条 EP50 片段，2026-11-29） |
-| PiPER X 采集（示教）面 | `backend/app/adapters/capture_web.py`；`/teach` 页；`docs/CAPTURE.md` | mock/离线已验证；操作员侧服务以 `--dry-run` 演练 |
+| PiPER X 采集（示教）面 | `backend/app/adapters/capture_web.py`；`/teach` 页；`docs/CAPTURE.md` | mock/离线已验证；2026-11-30 首次真实会话（1 条 episode + 排除 + 转换） |
 | 一键采集栈 | `tools/studio/start_capture.sh` | 仅操作员运行；在 tmux 启动 Orin 服务、回环隧道与采集版 Studio |
 | React/TypeScript 控制台（十一个页面、设备选择页与设备工作区） | `frontend/` | 已迁移；生产构建通过 |
 | 能力总览（所有功能始终可见的状态清单） | `backend/app/application/capability_ops.py`；`/capabilities` 页面 | 完成；实机只读与演示模式探针已记录 |
@@ -225,7 +225,8 @@ tools/studio/start_studio.sh --demo
 | 设备控制台 router：目录/设备转发、受门禁切换、忙租约拒绝、WebSocket 代理与控制台配置校验 | 已验证（L1/L2，mock，2026-11-29） | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |
 | PiPER 采集-回放写者门禁：`capture_connected`、`ready=false`、`REPLAY_CAPTURE_CONNECTED` | 已验证（L1，mock，2026-11-29） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py) |
 | PiPER 采集面：回环客户端、令牌中继、相机 MJPEG 中继、episode 编辑/排除与转换触发 | 已验证（L1/L2，mock/dry-run，2026-11-29） | [`backend/tests/test_capture_web.py`](backend/tests/test_capture_web.py)；[`docs/CAPTURE.md`](docs/CAPTURE.md) |
-| 一键采集栈：端口占用拒绝、复用采集版 Studio、优雅停止 | 未验证（仅操作员运行；`--dry-run` 有文档，无自动化测试） | `tools/studio/start_capture.sh`；[`docs/CAPTURE.md`](docs/CAPTURE.md) |
+| 首次真实采集会话：连接 + 双相机、63.6 s episode、备注编辑、2 s 排除测试 episode、转换保留 `[0]` / 丢弃 `[1]` | 部分验证（L5，实机，2026-11-30；采集面验证，非训练数据） | [`evidence/20261130_piper_capture_session/`](evidence/20261130_piper_capture_session/README.md) |
+| 一键采集栈：首次真实 service/tunnel/Studio 启动；`ORIN_HOST`/`ORIN_SSH_PORT` host-port 修复 | 部分验证（L0/L5，实机，2026-11-30；仅 happy path） | [`tools/studio/start_capture.sh`](tools/studio/start_capture.sh)；[`evidence/20261130_piper_capture_session/`](evidence/20261130_piper_capture_session/README.md) |
 | PiPER 一键回放：一次操作先 `validate` 再 `execute`，系统短语由界面内部传递，预览令牌绑定轨迹/lease/holder | 已验证（L2，mock 网关，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md) |
 | PiPER 注册位姿与规划：类型化目录项；从实测位姿生成两点、≤3°/s、检查固件包络的轨迹，不自行下发运动 | 已验证（L1，mock，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[`backend/tests/test_devices.py`](backend/tests/test_devices.py) |
 | 真实示教 episode 导出/回放：EP50，20 点 / 24.0 s，`COMPLETED`，总线校验终点，末误差 ≤0.14°，leader tx 不变 | 部分验证（L5，实机，2026-11-29） | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
