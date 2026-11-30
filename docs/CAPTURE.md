@@ -47,7 +47,7 @@ The service is reached through an SSH tunnel, which is why the loopback rule is
 enforced. Port **8081** is the default: 8080 is the Orin's llama-server.
 
 ```bash
-ssh -N -L 8081:127.0.0.1:8081 ckw@192.168.10.101
+ssh -N -L 8081:127.0.0.1:8081 ckw@192.168.5.31:22
 export JCHENG_CAPTURE_URL=http://127.0.0.1:8081
 export JCHENG_CAPTURE_TOKEN=change-me
 ```

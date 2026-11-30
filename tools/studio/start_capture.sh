@@ -23,7 +23,7 @@
 #   tools/studio/start_capture.sh -- --demo       # args after -- go to start_studio.sh
 #
 # Configuration (environment):
-#   ORIN_HOST       default ckw@192.168.10.101
+#   ORIN_HOST       default ckw@192.168.5.31:22
 #   ORIN_SSH_KEY    default ~/ckw-ssh-key (if present)
 #   ORIN_SCRIPTS    default /home/ckw/Projects/piper-collection/lerobot_piper_local/scripts
 #   ORIN_WEB        default /home/ckw/Projects/piper-collection/bin/piper_web_start.sh
@@ -36,7 +36,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 STATE_DIR="${CAPTURE_STATE_DIR:-$HOME/.local/state/jcheng-capture}"
 TOKEN_FILE="${CAPTURE_TOKEN_FILE:-$HOME/.config/jcheng/capture-token}"
-ORIN_HOST="${ORIN_HOST:-ckw@192.168.10.101}"
+ORIN_HOST="${ORIN_HOST:-ckw@192.168.5.31:22}"
 ORIN_SSH_KEY="${ORIN_SSH_KEY:-$HOME/ckw-ssh-key}"
 ORIN_SCRIPTS="${ORIN_SCRIPTS:-/home/ckw/Projects/piper-collection/lerobot_piper_local/scripts}"
 ORIN_WEB="${ORIN_WEB:-/home/ckw/Projects/piper-collection/bin/piper_web_start.sh}"
