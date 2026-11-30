@@ -193,9 +193,9 @@ devices:
     binding:
       kind: gateway_v1
       note: >-
-        只读 /v1 HTTP 客户端。P2 只读后端与 P3 受监督执行尚未在
-        jcheng-system 实现；在此之前工作区只展示设备档案与未接入状态，
-        Studio 不打开 CAN 设备。
+        只读 /v1 HTTP 客户端：经操作员侧 PiPER 网关读取健康、契约、实测
+        状态与安全；受监督回放只把意图转发给系统层，由系统层的运动入口
+        执行。Studio 不打开 CAN 设备、不持有租约。
     capabilities:
       - arm.position_control
       - arm.joint_feedback
@@ -282,7 +282,7 @@ devices:
         capability: arm.joint_feedback
         access: read
         implementation: available
-        description: 接入状态、能力矩阵、关键事实与 P2/P3 前置条件。
+        description: 接入状态、能力矩阵、关键事实与只读/回放前置条件。
       - id: joints
         title: 关节与回放
         route: "joints"

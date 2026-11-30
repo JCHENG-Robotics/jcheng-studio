@@ -41,7 +41,7 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
         <span>
           {readable
             ? "只读 /v1 已连接；登记档案见下表，实时实测与回放在页面下方。"
-            : "P2 只读后端未接入；下表是登记限位，不是安全包络。回放网关启用后，实时实测在页面下方显示。"}
+            : "下表是登记限位，不是安全包络；回放网关启用后，实时实测在页面下方显示。"}
         </span>
       </div>
 
@@ -169,7 +169,7 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
       <PiperExecute embedded />
 
       <div className="grid grid-2">
-        <Card title="读数前置条件" subtitle="P2 只读接入的出口条件">
+        <Card title="读数前置条件" subtitle="交付单元的只读验收条件">
           <ul className="device-check-list">
             <li>确认 Orin 上两路 candleLight 的通道拓扑，哪一路对应左/右臂。</li>
             <li>读取交付单元的固件版本与配置限位，不照抄 URDF 或预设。</li>
@@ -201,7 +201,7 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
             </div>
           </div>
           <p className="footnote">
-            本页没有轮询 /v1，也没有打开 CAN。实时反馈必须走 P2 的只读后端。
+            本页没有轮询 /v1，也没有打开 CAN；实时反馈只在下方回放面读取网关 /v1 时显示。
           </p>
         </Card>
       </div>

@@ -56,8 +56,8 @@ export function PiperDiagnostics({ device }: { device: DeviceEntry }) {
           {error && <div className="global-error">{error}</div>}
           {!probe && !error && (
             <p className="muted">
-              尚未探测。PiPER X 的 P2 只读后端尚未在 jcheng-system 实现；未配置时
-              探测会明确返回 not_configured，而不是伪造状态。
+              尚未探测。探测读取 PiPER 网关的 /v1 health/contract/state/safety；
+              未配置时明确返回 not_configured，而不是伪造状态。
             </p>
           )}
           {probe && (
@@ -115,7 +115,7 @@ export function PiperDiagnostics({ device }: { device: DeviceEntry }) {
         </Card>
       </div>
 
-      <Card title="P2 只读接入的出口条件" subtitle="来自平台转向文档">
+      <Card title="只读接入的验收条件" subtitle="交付单元上逐项确认">
         <ul className="device-check-list">
           <li>30 min 只读，writes=0，进程不使能、不下发。</li>
           <li>实测关节反馈与 pyAgxArm SDK 读数一致；差异有解释。</li>
