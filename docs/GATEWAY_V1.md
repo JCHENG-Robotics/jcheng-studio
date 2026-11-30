@@ -12,9 +12,10 @@ The console reaches the robot only through a `jcheng-system` gateway. The
 read-only clients implement the published contract in `jcheng-interfaces` so
 the operator can see whether a gateway is reachable, which contract it runs and
 what state/safety it reports. The M2b intent client forwards one joint/gripper
-command only after an authorized session and with an **operator-supplied
-system lease**; the Studio never acquires or holds a lease. Intent forwarding
-is hardware-only and opt-in (`ARMPI_MODE=hardware` + `ARMPI_SYSTEM_INTENT=1`).
+command only after an authorized session and with a **system lease** — supplied
+by the operator, or requested by the Studio for that one intent and released
+afterwards. The Studio holds no lease authority. Intent forwarding is
+hardware-only and opt-in (`ARMPI_MODE=hardware` + `ARMPI_SYSTEM_INTENT=1`).
 
 ## 2. Surface
 
@@ -27,7 +28,7 @@ is hardware-only and opt-in (`ARMPI_MODE=hardware` + `ARMPI_SYSTEM_INTENT=1`).
 | REST endpoints | `GET /v1/health`, `/v1/contract`, `/v1/state`, `/v1/safety` |
 | WS endpoint | `GET /v1/ws/state` upgrade; `hello`, then `state` + `safety` at ~10 Hz |
 | Intent endpoints | `POST /v1/motion/validate`, `POST /v1/motion/execute` (Idempotency-Key) |
-| Lease methods | none: the Studio never calls `/v1/leases`; the operator supplies the lease |
+| Lease methods | the intent path requests a short-lived lease (`POST /v1/leases`) and releases it (`DELETE /v1/leases/{id}`) when the operator supplies none; no renew or revoke |
 | Contract identity | pinned to `sha256:d2185f40…e972027`; a mismatch is reported and fails closed |
 | Backend routes | `GET /api/gateway/v1/status`, `GET /api/gateway/v1/stream`; `POST /api/session/intent/joint|gripper` |
 | UI | Diagnostics → “Gateway v1 · 只读诊断” and the “操作会话 · M2” intent panel |
@@ -41,7 +42,7 @@ is hardware-only and opt-in (`ARMPI_MODE=hardware` + `ARMPI_SYSTEM_INTENT=1`).
 | `ARMPI_GATEWAY_V1_CONTRACT_HASH` | Optional override; default is the pinned v0.1.0 hash |
 | `ARMPI_GATEWAY_V1_TIMEOUT_S` | Connect/read timeout, default 2.0 s; must be positive |
 | `ARMPI_MODE` | `hardware` is required for intent; `mock` and `legacy` answer `409 SYSTEM_INTENT_REQUIRES_HARDWARE` |
-| `ARMPI_SYSTEM_INTENT` | `1` enables the intent endpoints in hardware mode; unset answers `403 SYSTEM_INTENT_DISABLED`. The Studio still never acquires a lease |
+| `ARMPI_SYSTEM_INTENT` | `1` enables the intent endpoints in hardware mode; unset answers `403 SYSTEM_INTENT_DISABLED`. The Studio requests a short-lived lease per intent when none is supplied |
 | `ARMPI_MODE=mock` + `/v1` URL/token | Cleared at startup with a warning; a mock process cannot call a real system |
 
 These are separate from the legacy `ARMPI_GATEWAY_URL` / `ARMPI_GATEWAY_TOKEN`
@@ -101,9 +102,12 @@ exactly two endpoints:
 
 It is reachable only through `POST /api/session/intent/joint` or
 `/api/session/intent/gripper`, which require an M2a session in the
-`authorized` state. The **operator supplies a lease ID issued by the system
-layer**; the Studio never calls `/v1/leases`, and this read-only intent client
-has no lease or stop method. The command carries `source=studio:<session>`, the
+`authorized` state. The lease is issued by the system layer: the operator may
+supply one, or the Studio requests a short-lived lease for that one intent
+(`POST /v1/leases`, holder `ARMPI_LEASE_HOLDER`, default `jcheng-studio`) and
+releases it afterwards. The client has no renew and no stop method. A supplied
+`lease_id` (and optional `holder`) still wins. The command carries
+`source=studio:<session>`, the
 pinned contract, bus verification and a measured-state requirement. A
 validation refusal is recorded as `intent_rejected`; an UNKNOWN result is
 recorded as `intent_unknown` and degrades the session. No retry is attempted.
@@ -128,7 +132,8 @@ lease and executes no motion; it latches the system software stop. See
 
 ## 7. Not in this slice
 
-- No lease acquisition, renewal, release or revoke.
+- No lease renewal or revoke. The intent path only acquires and releases its
+  own short-lived lease when the operator supplies none.
 - No base pulse or local trajectory execution. The only trajectory path is
   the PiPER X replay relay above, forwarded to the system gateway; only one
   joint step or one gripper command goes through the M2b client. The only stop
@@ -145,10 +150,13 @@ lease and executes no motion; it latches the system software stop. See
 - `backend/tests/test_gateway_v1_stream.py`: 8 WebSocket tests covering
   hello/state/safety, Bearer enforcement, contract mismatch, hello-first,
   bounded reconnect, unreachable gateway and the stream route.
-- `backend/tests/test_gateway_v1_intent.py`: 8 intent tests covering
-  unauthorized refusal, joint/gripper commands, validation rejection, missing
-  lease, UNKNOWN degradation, missing gateway and the absence of lease/stop
-  methods. The mock records every path; no `/v1/leases` call occurs.
+- `backend/tests/test_gateway_v1_intent.py`: 11 intent tests covering
+  unauthorized refusal, joint/gripper commands, validation rejection,
+  UNKNOWN degradation, missing gateway, auto-lease acquire/release for joint
+  (arm scope) and gripper (gripper scope), release after a rejection, a
+  holder-without-lease refusal, and the absence of renew/stop methods. The
+  explicit-lease tests assert the mock saw no `/v1/leases` call; the auto-lease
+  tests assert the acquire/release pair.
 - [`../evidence/20261126_gateway_v1/`](../evidence/20261126_gateway_v1/README.md),
   [`../evidence/20261126_gateway_ws/`](../evidence/20261126_gateway_ws/README.md)
   and [`../evidence/20261126_intent/`](../evidence/20261126_intent/README.md).

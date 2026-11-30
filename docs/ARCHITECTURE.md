@@ -59,7 +59,7 @@ Rules that come from the ecosystem and are not negotiable here:
 | Console router | `backend/app/router.py` | HTTP/ASGI, in-process child apps | One SPA, one active logical console per device; proxies `/api`, WebSockets and MJPEG; no DDS, device, lease or motion |
 | `/v1` read-only REST client | `backend/app/adapters/gateway_v1.py` | HTTP, Bearer, GET only | health/contract/state/safety; no lease, motion or stop |
 | `/v1/ws/state` read-only client | `backend/app/adapters/gateway_v1_stream.py` | WebSocket, Bearer, one subscription | hello/state/safety; bounded reconnect; no intent |
-| `/v1` intent client | `backend/app/adapters/gateway_v1_intent.py` | HTTP POST, Bearer | validate/execute one joint/gripper intent; operator-supplied lease; no lease acquisition |
+| `/v1` intent client | `backend/app/adapters/gateway_v1_intent.py` | HTTP POST/DELETE, Bearer | validate/execute one joint/gripper intent; request and release a short-lived `arm`/`gripper` lease when the operator supplies none; explicit lease still accepted; no renew/stop method |
 | PiPER replay client | `backend/app/adapters/piper_replay.py` | HTTP POST/GET/DELETE, Bearer, loopback | validate/execute one `JOINT_TRAJECTORY`, read the deployed contract, request and release a short-lived `arm` lease; Studio-local trajectory JSON store; explicit operator lease pair still accepted; no arm/reset/stop method |
 | Offline replay | `backend/app/analysis/session_replay.py` | In-process, files | commanded/measured separated; delta only with joint order; hashed export |
 | Session store | `backend/app/sessions/store.py` | SQLite outside git | Append-only events; authorization gate; no lease |
@@ -86,9 +86,10 @@ the read-only `/v1` status and refuses unless the gateway is configured,
 reachable, authenticated, contract-matching, fresh and not stop-latched.
 Failures degrade the session. No token is stored; the gateway URL drops
 userinfo, query and fragment. A restart closes sessions left active. M2b adds
-joint/gripper intent: the operator supplies a system-issued lease, the Studio
-submits validate/execute, records the result, and never acquires or holds a
-lease itself. There is no base pulse or intent-side stop endpoint in M2b. The
+joint/gripper intent: with no operator-supplied lease the Studio requests a
+short-lived `arm`/`gripper` lease for that one intent and releases it, then
+submits validate/execute and records the result; it holds no lease authority.
+There is no base pulse or intent-side stop endpoint in M2b. The
 PiPER X replay surface is a separate relay for one `JOINT_TRAJECTORY`
 (`profile=fast`) with a Studio preview token and a short-lived system lease
 requested per call (an explicit operator-supplied pair still wins); since

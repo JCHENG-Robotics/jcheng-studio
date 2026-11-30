@@ -94,7 +94,7 @@ repository's boundary. The complete source and exclusion record is in
 | Read-only `/v1` REST client and diagnostics | `backend/app/adapters/gateway_v1.py`; Diagnostics page | M1a complete; mock-gateway verified |
 | Read-only `/v1/ws/state` subscription | `backend/app/adapters/gateway_v1_stream.py`; Diagnostics page | M1b complete; mock + real `jcheng-system` gateway verified |
 | M2a operator-session store and authorization gate | `backend/app/sessions/`; Diagnostics page | Complete; SQLite outside git, seal/export tested |
-| M2b joint/gripper intent forwarding | `backend/app/adapters/gateway_v1_intent.py`; Diagnostics page | Complete; operator-supplied lease, mock validate/execute verified |
+| M2b joint/gripper intent forwarding | `backend/app/adapters/gateway_v1_intent.py`; Diagnostics page | Complete; system lease (operator-supplied or Studio-requested per intent), mock validate/execute verified |
 | M3 offline session replay and commanded/measured analysis | `backend/app/analysis/session_replay.py`; Diagnostics page | Complete; provenance-labelled replay and hashed export |
 | PiPER X replay relay (`validate` + `execute`, one click) | `backend/app/adapters/piper_replay.py`; `backend/app/application/piper_replay_ops.py`; replay panel on the `/joints` page | Mock-gateway verified; first hardware session Partially verified (system evidence) |
 | PiPER X registered poses and supervised arrival | `configs/devices/catalog.yaml`; `POST /api/piper/replay/poses/{id}/plan` | Partially verified (视野垂直位, 2026-11-30); the click plans only, execution still needs the lease |
@@ -118,8 +118,9 @@ Not ported: the robot-side `ros2_gateway/` (ROS 2/DDS, L2), the runtime
 The legacy HTTP adapter targets the frozen gateway (`/health`,
 `X-Armpi-Token`); it is not the ecosystem `/v1` contract. The `/v1` clients and
 the M2a session store are read-only for robot motion; M2b forwards joint/gripper
-intent with an **operator-supplied, system-issued lease**. The Studio never
-acquires, renews, releases or holds a lease.
+intent with a **system-issued lease** — operator-supplied, or requested and
+released by the Studio for that one intent. The Studio holds no lease authority
+and never renews one.
 
 ## Repository layout
 
@@ -234,7 +235,7 @@ domain.
 | Read-only `/v1/ws/state` subscription | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1_stream.py`](backend/tests/test_gateway_v1_stream.py); [evidence](evidence/20261126_gateway_ws/README.md) |
 | WS interop with the real `jcheng-system` read-only gateway | Verified (L2, loopback, 2026-11-26) | [`evidence/20261126_gateway_ws/integration.txt`](evidence/20261126_gateway_ws/integration.txt) |
 | M2a session lifecycle, authorization refusal, seal/export hash and redaction | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py); [evidence](evidence/20261126_sessions/README.md) |
-| M2b joint/gripper intent validate + execute, lease supplied by operator, no `/v1/leases` call | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [evidence](evidence/20261126_intent/README.md) |
+| M2b joint/gripper intent validate + execute with a system lease (operator-supplied, or requested and released by the Studio per intent) | Verified (L2, mock gateway, 2026-11-26; auto-lease 2026-11-30) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [evidence](evidence/20261126_intent/README.md) |
 | M3 offline replay keeps commanded and measured separate, computes a joint delta only when the joint order is recorded, and exports a hashed analysis | Verified (L2, offline, 2026-11-26) | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py); [evidence](evidence/20261126_replay/README.md) |
 | PiPER X replay relay: validate/execute with a short-lived system lease requested per call (an explicit operator-supplied pair still wins) and released afterwards, a Studio preview token and a system-issued confirmation phrase (passed internally since 2026-11-30) | Verified (L2 mock, 2026-11-29; L5 real gateway smoke, 2026-11-30) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py); [evidence](evidence/20261130_piper_auto_lease/README.md) |
 | Device console router: forwarded catalog/devices, guarded switch, busy lease refusal, WebSocket proxy and per-console config validation | Verified (L1/L2, mock, 2026-11-29) | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |
@@ -242,7 +243,7 @@ domain.
 | PiPER capture surface: loopback client, token relay, camera MJPEG relay, episode edits, exclusion and conversion trigger | Verified (L1/L2, mock/dry-run, 2026-11-29) | [`backend/tests/test_capture_web.py`](backend/tests/test_capture_web.py); [`docs/CAPTURE.md`](docs/CAPTURE.md) |
 | First real capture session: connect + both cameras, 63.6 s episode, note edit, 2 s excluded test episode, conversion kept `[0]` / dropped `[1]` | Partially verified (L5, hardware, 2026-11-30; surface validation, not training data) | [`evidence/20261130_piper_capture_session/`](evidence/20261130_piper_capture_session/README.md) |
 | One-command capture stack: first real service/tunnel/Studio run; `ORIN_HOST`/`ORIN_SSH_PORT` host-port fix | Partially verified (L0/L5, hardware, 2026-11-30; happy path only) | [`tools/studio/start_capture.sh`](tools/studio/start_capture.sh); [`evidence/20261130_piper_capture_session/`](evidence/20261130_piper_capture_session/README.md) |
-| PiPER one-click replay: `validate` then `execute` in one action, system phrase passed internally, preview token bound to trajectory/lease/holder | Verified (L2, mock gateway, 2026-11-30) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py); [`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md) |
+| PiPER one-click replay: request a short lease, `validate` then `execute` in one action, system phrase passed internally, preview token bound to the trajectory hash and holder | Verified (L2 mock, 2026-11-30; L5 real gateway, 2026-11-30) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py); [`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md); [evidence](evidence/20261130_piper_auto_lease/README.md) |
 | PiPER registered poses and planner: typed catalog entries; a two-point measured-to-pose plan at ≤3 deg/s with a firmware-envelope check, no command | Verified (L1, mock, 2026-11-30) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py); [`backend/tests/test_devices.py`](backend/tests/test_devices.py) |
 | Real teach-episode export/replay: EP50, 20 points / 24.0 s, `COMPLETED`, bus-verified target, ≤0.14 deg error, leader tx unchanged | Partially verified (L5, hardware, 2026-11-29) | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
 | Registered-pose arrival: 视野垂直位, 2 points / 25.0 s, `COMPLETED`, bus-verified target, ≤0.08 deg error | Partially verified (L5, hardware, 2026-11-30) | [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md) |

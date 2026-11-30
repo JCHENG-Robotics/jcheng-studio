@@ -81,9 +81,9 @@
   and keeps `?trajectory=`. One **执行回放** click calls the system `validate`
   and, only on approval, immediately submits `execute`. The backend still
   returns and checks the system-issued confirmation phrase; the UI passes it
-  internally and the operator no longer types it. The preview token still binds
-  the trajectory hash, lease and holder, and the system layer still enforces
-  the lease, deadman, limits, start pose and stop latch. The physical e-stop is
+  internally and the operator no longer types it. The preview token binds the
+  trajectory hash (and the holder for an explicit lease), and the system layer
+  still enforces the lease, deadman, limits, start pose and stop latch. The physical e-stop is
   planned, not installed: the stop button and the power cutoff must be in place
   before the click.
 - **Registered poses**: the catalog carries typed `poses` (id, label,
@@ -173,8 +173,8 @@
 | Authorization is refused (and the session degraded) when the gateway status is not ready or the contract does not match | L2 | `backend/tests/test_sessions.py` |
 | A tampered session record is rejected on export; the token and URL credentials are not stored | L2 | `backend/tests/test_sessions.py` |
 | A backend restart closes a session left active | L2 | `backend/tests/test_sessions.py` |
-| An authorized session is required before any intent; the intent carries an operator-supplied system lease | L2 | `backend/tests/test_gateway_v1_intent.py` |
-| The intent client validates the command and submits it to `/v1/motion/validate` and `/v1/motion/execute`; it never calls `/v1/leases` and has no stop method | L2 | `backend/tests/test_gateway_v1_intent.py` |
+| An authorized session is required before any intent; the intent carries a system lease — operator-supplied, or requested and released by the Studio for that one intent | L2 | `backend/tests/test_gateway_v1_intent.py` |
+| The intent client validates the command and submits it to `/v1/motion/validate` and `/v1/motion/execute`; with no supplied lease it requests an `arm`/`gripper` lease and releases it (also after a rejection), and it has no renew or stop method | L2 | `backend/tests/test_gateway_v1_intent.py` |
 | A validation rejection records `intent_rejected`; an UNKNOWN execution records `intent_unknown` and degrades the session | L2 | `backend/tests/test_gateway_v1_intent.py` |
 | The session/intent path has no device or DDS call; the Studio never becomes a lease holder | L0/L2 | `backend/app/sessions/`, `backend/app/adapters/gateway_v1_intent.py`; `tests/test_no_hardware.py` |
 | M3 replay keeps `commanded` targets and gateway `measured` positions in separate fields; a delta is computed only for a COMPLETED joint step with a recorded joint order | L2 | `backend/tests/test_session_replay.py` |

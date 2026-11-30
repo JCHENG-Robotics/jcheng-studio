@@ -6,14 +6,14 @@
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
 > `/v1` REST 客户端（health、contract、state、safety）与只读 `/v1/ws/state` 订阅；
 > 已用 mock 网关和真实的 `jcheng-system` 只读网关验证。M2a 操作会话存储、M2b
-> 关节/夹爪意图转发与 M3 离线会话回放已实现；lease 由操作员从系统层取得，
-> Studio 不申请、不持有。M5 新增遥操作面板：轮询只读 teleop 状态 API，并提供
+> 关节/夹爪意图转发与 M3 离线会话回放已实现；系统 lease 可由操作员提供，或由
+> Studio 在每次意图时自行申请并释放，Studio 不持有租约权威。M5 新增遥操作面板：轮询只读 teleop 状态 API，并提供
 > 一个需显式开启的系统停止代理（`POST /v1/motion/stop`），不持有 lease、不执行运动。
 > 2026-11-28 新增设备优先控制台：设备选择页、`/api/devices` 设备目录，以及
 > ArmPi Ultra、PiPER X 与 AR5 的设备工作区。2026-11-29 新增 PiPER X 回放面：
 > 把一条 `JOINT_TRAJECTORY` 的 validate/execute 意图转发给 `jcheng-system`
-> PiPER 网关，轨迹是 Studio 本地的 JSON 文件，lease 由操作员提供，Studio
-> 不持有 lease、不打开设备。2026-11-29 新增设备控制台 router：
+> PiPER 网关，轨迹是 Studio 本地的 JSON 文件；每次调用由 Studio 向系统申请
+> 短租约并释放，不持有租约权威、不打开设备。2026-11-29 新增设备控制台 router：
 > `configs/consoles.yaml`、每设备一个逻辑后端、picker 受门禁切换；单设备
 > `ARMPI_DEVICE` 控制台仍保留。每个控制台有独立的 adapter、状态、DB 和安全门禁；
 > 运动/租约/停止锁存期间拒绝切换。PiPER 采集服务连接时回放被拒绝（同一 CAN
@@ -90,10 +90,10 @@
 | 只读 `/v1` REST 客户端与诊断 | `backend/app/adapters/gateway_v1.py`；诊断页 | M1a 完成；已用 mock 网关验证 |
 | 只读 `/v1/ws/state` 订阅 | `backend/app/adapters/gateway_v1_stream.py`；诊断页 | M1b 完成；mock 与真实 `jcheng-system` 网关验证 |
 | M2a 操作会话存储与授权门禁 | `backend/app/sessions/`；诊断页 | 完成；SQLite 在仓库外，封存/导出已测试 |
-| M2b 关节/夹爪意图转发 | `backend/app/adapters/gateway_v1_intent.py`；诊断页 | 完成；操作员提供 lease，mock 校验/执行已验证 |
+| M2b 关节/夹爪意图转发 | `backend/app/adapters/gateway_v1_intent.py`；诊断页 | 完成；系统 lease（操作员提供或 Studio 每次意图自行申请），mock 校验/执行已验证 |
 | M3 离线会话回放与 commanded/measured 分析 | `backend/app/analysis/session_replay.py`；诊断页 | 完成；带 provenance 的回放与哈希导出 |
 | PiPER X 回放中继（`validate` + `execute`，一键） | `backend/app/adapters/piper_replay.py`；`backend/app/application/piper_replay_ops.py`；`/joints` 页回放面板 | mock 网关已验证；首次实机会话为部分验证（系统证据） |
-| PiPER X 注册位姿与受监督到达 | `configs/devices/catalog.yaml`；`POST /api/piper/replay/poses/{id}/plan` | 部分验证（视野垂直位，2026-11-30）；点击只规划，执行仍需 lease |
+| PiPER X 注册位姿与受监督到达 | `configs/devices/catalog.yaml`；`POST /api/piper/replay/poses/{id}/plan` | 部分验证（视野垂直位，2026-11-30）；点击只规划，执行仍由系统层校验租约 |
 | 真实示教 episode 导出与回放 | `tools/piper/export_episode.py` | 部分验证（一条 EP50 片段，2026-11-29） |
 | PiPER X 采集（示教）面 | `backend/app/adapters/capture_web.py`；`/teach` 页；`docs/CAPTURE.md` | mock/离线已验证；2026-11-30 首次真实会话（1 条 episode + 排除 + 转换） |
 | 一键采集栈 | `tools/studio/start_capture.sh` | 仅操作员运行；在 tmux 启动 Orin 服务、回环隧道与采集版 Studio |
@@ -112,8 +112,9 @@
 未迁移：机器人侧 `ros2_gateway/`（ROS 2/DDS，L2）、运行时 `data/studio.db`、硬件
 证据包，以及厂商派生的 URDF。legacy HTTP 适配器面向冻结网关（`/health`、
 `X-Armpi-Token`），不是生态的 `/v1` 契约。`/v1` REST 与 WebSocket 客户端都是
-只读的；M2a 会话存储对机器人运动仍是只读，M2b 使用**操作员从系统层取得的 lease**
-转发关节/夹爪意图；Studio 不申请、不持有 lease。
+只读的；M2a 会话存储对机器人运动仍是只读，M2b 使用**系统层签发的 lease**
+（操作员提供，或 Studio 每次意图自行申请并释放）转发关节/夹爪意图；Studio
+不持有租约权威。
 
 ## 仓库结构
 
@@ -219,7 +220,7 @@ tools/studio/start_studio.sh --demo
 | 只读 `/v1/ws/state` 订阅 | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_gateway_v1_stream.py`](backend/tests/test_gateway_v1_stream.py)；[证据](evidence/20261126_gateway_ws/README.md) |
 | 真实 `jcheng-system` 只读网关的 WS 联调 | 已验证（L2，loopback，2026-11-26） | [`evidence/20261126_gateway_ws/integration.txt`](evidence/20261126_gateway_ws/integration.txt) |
 | M2a 会话生命周期、授权拒绝、封存/导出哈希与脱敏 | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py)；[证据](evidence/20261126_sessions/README.md) |
-| M2b 关节/夹爪意图校验+执行、操作员提供 lease、不调用 `/v1/leases` | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)；[证据](evidence/20261126_intent/README.md) |
+| M2b 关节/夹爪意图校验+执行：系统 lease 由操作员提供，或 Studio 每次意图自行申请并释放 | 已验证（L2，mock 网关，2026-11-26；自动租约 2026-11-30） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)；[证据](evidence/20261126_intent/README.md) |
 | M3 离线回放：commanded 与 measured 分离；仅在记录 joint_order 时计算关节 Δ；导出带哈希 | 已验证（L2，离线，2026-11-26） | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py)；[证据](evidence/20261126_replay/README.md) |
 | PiPER X 回放中继：每次调用向系统申请短租约（显式提供 lease/holder 时仍优先使用）并在结束后释放、Studio 预览令牌、确认短语 | 已验证（L2 mock，2026-11-29；L5 真实网关冒烟，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[证据](evidence/20261130_piper_auto_lease/README.md) |
 | 设备控制台 router：目录/设备转发、受门禁切换、忙租约拒绝、WebSocket 代理与控制台配置校验 | 已验证（L1/L2，mock，2026-11-29） | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |
@@ -227,7 +228,7 @@ tools/studio/start_studio.sh --demo
 | PiPER 采集面：回环客户端、令牌中继、相机 MJPEG 中继、episode 编辑/排除与转换触发 | 已验证（L1/L2，mock/dry-run，2026-11-29） | [`backend/tests/test_capture_web.py`](backend/tests/test_capture_web.py)；[`docs/CAPTURE.md`](docs/CAPTURE.md) |
 | 首次真实采集会话：连接 + 双相机、63.6 s episode、备注编辑、2 s 排除测试 episode、转换保留 `[0]` / 丢弃 `[1]` | 部分验证（L5，实机，2026-11-30；采集面验证，非训练数据） | [`evidence/20261130_piper_capture_session/`](evidence/20261130_piper_capture_session/README.md) |
 | 一键采集栈：首次真实 service/tunnel/Studio 启动；`ORIN_HOST`/`ORIN_SSH_PORT` host-port 修复 | 部分验证（L0/L5，实机，2026-11-30；仅 happy path） | [`tools/studio/start_capture.sh`](tools/studio/start_capture.sh)；[`evidence/20261130_piper_capture_session/`](evidence/20261130_piper_capture_session/README.md) |
-| PiPER 一键回放：一次操作先 `validate` 再 `execute`，系统短语由界面内部传递，预览令牌绑定轨迹/lease/holder | 已验证（L2，mock 网关，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md) |
+| PiPER 一键回放：一次操作先申请短租约、`validate` 再 `execute`，系统短语由界面内部传递，预览令牌绑定轨迹 hash 与 holder | 已验证（L2，mock 网关，2026-11-30；L5 真实网关，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md) |
 | PiPER 注册位姿与规划：类型化目录项；从实测位姿生成两点、≤3°/s、检查固件包络的轨迹，不自行下发运动 | 已验证（L1，mock，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[`backend/tests/test_devices.py`](backend/tests/test_devices.py) |
 | 真实示教 episode 导出/回放：EP50，20 点 / 24.0 s，`COMPLETED`，总线校验终点，末误差 ≤0.14°，leader tx 不变 | 部分验证（L5，实机，2026-11-29） | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
 | 注册位姿到达：视野垂直位，2 点 / 25.0 s，`COMPLETED`，总线校验终点，末误差 ≤0.08° | 部分验证（L5，实机，2026-11-30） | [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md) |

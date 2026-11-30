@@ -1,9 +1,11 @@
 """M2b intent client: validate and execute one joint step or gripper command.
 
-This is deliberately separate from the read-only client. It has exactly two
-mutation methods and never acquires, renews or releases a lease. The operator
-supplies a lease ID issued by the system layer; the system layer remains the
-only motion authority.
+This is deliberately separate from the read-only client. It forwards the two
+motion intents, and when the caller supplies no lease it asks the system
+gateway for a short-lived lease and releases it afterwards. The system layer
+remains the only lease authority: it issues, validates, expires and revokes the
+lease, and still applies limits, deadman and the stop latch. An explicit
+operator-supplied lease id still wins.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ import json
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import ProxyHandler, Request, build_opener
 
 from .gateway_v1 import EXPECTED_CONTRACT_HASH, GatewayV1Error
@@ -23,6 +26,7 @@ CONTRACT_VERSION = {
     "contract_hash": EXPECTED_CONTRACT_HASH,
 }
 MOTION_OUTCOMES = {"COMPLETED", "REJECTED", "ABORTED", "TIMEOUT", "UNKNOWN"}
+LEASE_PRIORITY = 100
 
 
 class GatewayV1IntentError(GatewayV1Error):
@@ -39,11 +43,13 @@ def joint_step_command(
     target_rad: float,
     duration_s: float,
     max_velocity_rad_s: float,
+    holder: str = "",
 ) -> dict[str, Any]:
     return {
         "intent_id": intent_id,
         "idempotency_key": idempotency_key,
         "lease_id": lease_id,
+        "holder": holder,
         "source": source,
         "kind": "JOINT_STEP",
         "profile": "step",
@@ -66,11 +72,13 @@ def gripper_command(
     position_rad: float,
     duration_s: float,
     max_velocity_rad_s: float,
+    holder: str = "",
 ) -> dict[str, Any]:
     return {
         "intent_id": intent_id,
         "idempotency_key": idempotency_key,
         "lease_id": lease_id,
+        "holder": holder,
         "source": source,
         "kind": "GRIPPER",
         "profile": "gripper",
@@ -87,10 +95,12 @@ def gripper_command(
 
 
 class GatewayV1IntentClient:
-    """POST-only client for the two motion-intent endpoints.
+    """Client for the two motion-intent endpoints plus a short-lived lease.
 
-    There is intentionally no lease method and no stop method. The Studio never
-    acquires a lease; the operator supplies one issued by the system layer.
+    There is intentionally no stop and no renew method. The lease methods exist
+    only so the Studio can request and release the lease for its own intent
+    calls when the operator supplies none; the system layer still issues and
+    validates it.
     """
 
     def __init__(
@@ -107,7 +117,7 @@ class GatewayV1IntentClient:
 
     # --------------------------------------------------------------- validate
     def validate_motion(self, command: dict[str, Any]) -> dict[str, Any]:
-        payload = self._post("/v1/motion/validate", command)
+        payload = self._request("POST", "/v1/motion/validate", command)
         self._validate_report(payload)
         return payload
 
@@ -118,7 +128,8 @@ class GatewayV1IntentClient:
         *,
         idempotency_key: str,
     ) -> dict[str, Any]:
-        payload = self._post(
+        payload = self._request(
+            "POST",
             "/v1/motion/execute",
             command,
             headers={"Idempotency-Key": idempotency_key},
@@ -126,9 +137,53 @@ class GatewayV1IntentClient:
         self._validate_result(payload)
         return payload
 
-    # ---------------------------------------------------------------- transport
-    def _post(
+    # ------------------------------------------------------- system lease
+    def acquire_lease(
         self,
+        *,
+        contract: dict[str, Any],
+        holder: str,
+        scope: str,
+        ttl_ms: int,
+        deadman_ms: int,
+        priority: int = LEASE_PRIORITY,
+    ) -> dict[str, Any]:
+        """Ask the system gateway for a short-lived lease for one intent."""
+        if not holder.strip():
+            raise GatewayV1IntentError("holder is required", code="INVALID_COMMAND")
+        payload = self._request(
+            "POST",
+            "/v1/leases",
+            {
+                "holder": holder.strip(),
+                "scope": scope,
+                "mode": "exclusive",
+                "priority": int(priority),
+                "ttl_ms": int(ttl_ms),
+                "deadman_ms": int(deadman_ms),
+                "contract": dict(contract),
+            },
+        )
+        lease_id = payload.get("lease_id")
+        if not isinstance(lease_id, str) or not lease_id:
+            raise GatewayV1IntentError(
+                "lease payload is missing lease_id", code="INVALID_PAYLOAD"
+            )
+        return payload
+
+    def release_lease(self, lease_id: str, *, holder: str) -> bool:
+        """Release a Studio-requested lease; False means still held."""
+        payload = self._request(
+            "DELETE",
+            f"/v1/leases/{quote(lease_id, safe='')}",
+            {"holder": holder.strip()},
+        )
+        return bool(payload.get("released"))
+
+    # ---------------------------------------------------------------- transport
+    def _request(
+        self,
+        method: str,
         path: str,
         body: dict[str, Any],
         *,
@@ -150,7 +205,7 @@ class GatewayV1IntentClient:
             f"{self.base_url}{path}",
             data=json.dumps(body, separators=(",", ":")).encode("utf-8"),
             headers=all_headers,
-            method="POST",
+            method=method,
         )
         try:
             with self._opener.open(request, timeout=self.timeout_s) as response:

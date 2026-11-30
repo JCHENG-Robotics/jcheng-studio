@@ -101,6 +101,17 @@ All notable changes to this project are documented here. Format based on
 
 ### Changed
 
+- **M2b joint/gripper intent requests its own short-lived system lease
+  (2026-11-30).** The Diagnostics intent panel no longer requires the operator
+  to paste a system lease ID. With no `lease_id`, the Studio requests an `arm`
+  (joint step) or `gripper` lease from the system gateway (`POST /v1/leases`,
+  holder `ARMPI_LEASE_HOLDER`, default `jcheng-studio`) and releases it in a
+  `finally` block, including after a rejection or an unknown outcome. The
+  deadman is sized to the bounded command (duration + 20 s, min 10 s, max
+  60 s). An explicit lease id and optional `holder` still win. The authorized
+  session gate, contract check, limits and stop latch are unchanged; the system
+  layer remains the only lease issuer/validator. Tests:
+  `backend/tests/test_gateway_v1_intent.py`.
 - **PiPER replay requests its own short-lived system lease (2026-11-30).** The
   replay surface no longer asks the operator to type a lease id and holder.
   A `validate` or `execute` call without an explicit pair requests an `arm`

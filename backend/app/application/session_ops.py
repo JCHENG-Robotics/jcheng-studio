@@ -2,8 +2,9 @@
 
 The session store is lazy: existing read-only/mock tests do not create a
 session database. M2a has no motion; M2b forwards one joint/gripper intent only
-when the session is authorized and the operator supplies a system-issued lease.
-The Studio never acquires, renews or releases a lease.
+when the session is authorized. With no operator-supplied lease the Studio
+requests a short-lived lease from the system gateway for that intent and
+releases it afterwards; it holds no lease authority and never renews one.
 """
 
 from __future__ import annotations
@@ -27,6 +28,17 @@ from ..domain.visual import load_visual_config
 from ..errors import ServiceError
 from ..sessions import SessionStore, SessionStoreError
 from ..system_intent import require_system_intent
+
+# Lease windows for a Studio-requested M2b intent lease. The bounds mirror
+# jcheng_system_core.authority (deadman <= 60 s, ttl <= 300 s). M2b executes one
+# bounded step/gripper command synchronously, so the deadman only has to outlive
+# that command plus the post-motion check.
+INTENT_LEASE_DEADMAN_MIN_MS = 10_000
+INTENT_LEASE_DEADMAN_MARGIN_MS = 20_000
+INTENT_LEASE_TTL_MARGIN_MS = 20_000
+MAX_INTENT_LEASE_DEADMAN_MS = 60_000
+MAX_INTENT_LEASE_TTL_MS = 300_000
+DEFAULT_INTENT_LEASE_HOLDER = "jcheng-studio"
 
 
 class SessionOperations:
@@ -250,90 +262,180 @@ class SessionOperations:
             f"idem-{uuid.uuid4().hex[:12]}",
         )
 
+    @staticmethod
+    def _intent_lease_pair(
+        lease_id: str | None, holder: str | None
+    ) -> tuple[str, str]:
+        """Explicit (lease_id, holder), or ("", "") to request a Studio lease."""
+        lease_id = (lease_id or "").strip()
+        holder = (holder or "").strip()
+        if holder and not lease_id:
+            raise ServiceError(
+                "INTENT_INVALID",
+                "holder requires a lease_id; omit both to request a Studio lease",
+                status_code=400,
+            )
+        return lease_id, holder
+
+    def _intent_lease_holder(self) -> str:
+        holder = str(
+            getattr(self.settings, "system_intent_lease_holder", "") or ""
+        ).strip()
+        return holder or DEFAULT_INTENT_LEASE_HOLDER
+
+    @staticmethod
+    def _intent_lease_window(duration_s: float) -> tuple[int, int]:
+        """(ttl_ms, deadman_ms) for one bounded intent command."""
+        deadman = min(
+            MAX_INTENT_LEASE_DEADMAN_MS,
+            max(
+                INTENT_LEASE_DEADMAN_MIN_MS,
+                int(math.ceil(duration_s * 1000.0)) + INTENT_LEASE_DEADMAN_MARGIN_MS,
+            ),
+        )
+        ttl = min(MAX_INTENT_LEASE_TTL_MS, deadman + INTENT_LEASE_TTL_MARGIN_MS)
+        return ttl, deadman
+
+    def _release_intent_lease(
+        self, client: GatewayV1IntentClient, lease: dict[str, Any], holder: str
+    ) -> bool:
+        """Best-effort release of a Studio-requested lease; never raises."""
+        lease_id = str(lease.get("lease_id", ""))
+        if not lease_id:
+            return False
+        try:
+            return client.release_lease(lease_id, holder=holder)
+        except GatewayV1IntentError:
+            return False
+
     def _run_intent(
-        self, session_id: str, command: dict[str, Any]
+        self,
+        session_id: str,
+        command: dict[str, Any],
+        *,
+        scope: str,
     ) -> dict[str, Any]:
         client = self._intent_client()
-        self._record_intent(
-            session_id, "intent_requested", {"command": command}
-        )
+        acquired: dict[str, Any] | None = None
+        holder = str(command.get("holder") or "")
+        released: bool | None = None
         try:
-            validation = client.validate_motion(command)
-        except GatewayV1IntentError as exc:
+            if not str(command.get("lease_id") or "").strip():
+                holder = self._intent_lease_holder()
+                ttl_ms, deadman_ms = self._intent_lease_window(
+                    float(command.get("duration_s") or 0.0)
+                )
+                try:
+                    acquired = client.acquire_lease(
+                        contract=command.get("contract") or {},
+                        holder=holder,
+                        scope=scope,
+                        ttl_ms=ttl_ms,
+                        deadman_ms=deadman_ms,
+                    )
+                except GatewayV1IntentError as exc:
+                    self._record_intent(
+                        session_id,
+                        "intent_rejected",
+                        {"command": command, "error": exc.to_public_dict()},
+                    )
+                    raise ServiceError(
+                        "GATEWAY_V1_ERROR",
+                        str(exc),
+                        status_code=503 if exc.status is None else 409,
+                        details={"error": exc.to_public_dict()},
+                    ) from exc
+                command["lease_id"] = str(acquired.get("lease_id", ""))
+                command["holder"] = holder
             self._record_intent(
-                session_id,
-                "intent_rejected",
-                {"command": command, "error": exc.to_public_dict()},
-            )
-            raise ServiceError(
-                "GATEWAY_V1_ERROR",
-                str(exc),
-                status_code=503 if exc.status is None else 409,
-                details={"error": exc.to_public_dict()},
-            ) from exc
-        if not validation.get("approved"):
-            self._record_intent(
-                session_id,
-                "intent_rejected",
-                {"command": command, "validation": validation},
-            )
-            raise ServiceError(
-                "INTENT_REJECTED",
-                str(validation.get("reason_code") or "validation rejected"),
-                status_code=409,
-                details={"validation": validation},
-            )
-        try:
-            result = client.submit_intent(
-                command, idempotency_key=command["idempotency_key"]
-            )
-        except GatewayV1IntentError as exc:
-            self._record_intent(
-                session_id,
-                "intent_unknown",
-                {
-                    "command": command,
-                    "validation": validation,
-                    "error": exc.to_public_dict(),
-                },
+                session_id, "intent_requested", {"command": command}
             )
             try:
-                self._session_store().degrade(
-                    session_id, reason="motion outcome unknown: gateway error"
+                validation = client.validate_motion(command)
+            except GatewayV1IntentError as exc:
+                self._record_intent(
+                    session_id,
+                    "intent_rejected",
+                    {"command": command, "error": exc.to_public_dict()},
                 )
-            except SessionStoreError:
-                pass
-            raise ServiceError(
-                "INTENT_OUTCOME_UNKNOWN",
-                str(exc),
-                status_code=503,
-                details={
-                    "validation": validation,
-                    "error": exc.to_public_dict(),
-                },
-            ) from exc
-        event = (
-            "intent_unknown"
-            if result.get("outcome") == "UNKNOWN"
-            else "intent_executed"
-        )
-        self._record_intent(
-            session_id,
-            event,
-            {"command": command, "validation": validation, "result": result},
-        )
-        if event == "intent_unknown":
+                raise ServiceError(
+                    "GATEWAY_V1_ERROR",
+                    str(exc),
+                    status_code=503 if exc.status is None else 409,
+                    details={"error": exc.to_public_dict()},
+                ) from exc
+            if not validation.get("approved"):
+                self._record_intent(
+                    session_id,
+                    "intent_rejected",
+                    {"command": command, "validation": validation},
+                )
+                raise ServiceError(
+                    "INTENT_REJECTED",
+                    str(validation.get("reason_code") or "validation rejected"),
+                    status_code=409,
+                    details={"validation": validation},
+                )
             try:
-                self._session_store().degrade(
-                    session_id, reason="motion outcome unknown"
+                result = client.submit_intent(
+                    command, idempotency_key=command["idempotency_key"]
                 )
-            except SessionStoreError:
-                pass
-        return {
-            "session_id": session_id,
-            "validation": validation,
-            "result": result,
+            except GatewayV1IntentError as exc:
+                self._record_intent(
+                    session_id,
+                    "intent_unknown",
+                    {
+                        "command": command,
+                        "validation": validation,
+                        "error": exc.to_public_dict(),
+                    },
+                )
+                try:
+                    self._session_store().degrade(
+                        session_id, reason="motion outcome unknown: gateway error"
+                    )
+                except SessionStoreError:
+                    pass
+                raise ServiceError(
+                    "INTENT_OUTCOME_UNKNOWN",
+                    str(exc),
+                    status_code=503,
+                    details={
+                        "validation": validation,
+                        "error": exc.to_public_dict(),
+                    },
+                ) from exc
+            event = (
+                "intent_unknown"
+                if result.get("outcome") == "UNKNOWN"
+                else "intent_executed"
+            )
+            self._record_intent(
+                session_id,
+                event,
+                {"command": command, "validation": validation, "result": result},
+            )
+            if event == "intent_unknown":
+                try:
+                    self._session_store().degrade(
+                        session_id, reason="motion outcome unknown"
+                    )
+                except SessionStoreError:
+                    pass
+            response = {
+                "session_id": session_id,
+                "validation": validation,
+                "result": result,
+            }
+        finally:
+            if acquired is not None:
+                released = self._release_intent_lease(client, acquired, holder)
+        response["lease"] = {
+            "auto": acquired is not None,
+            "holder": holder,
+            "released": released,
         }
+        return response
 
     def session_intent_joint(
         self,
@@ -343,14 +445,16 @@ class SessionOperations:
         target_rad: float,
         duration_s: float,
         max_velocity_rad_s: float,
+        holder: str = "",
     ) -> dict[str, Any]:
         require_system_intent(self.settings, "session intent (joint)")
         self._authorized_session(session_id)
         joint = joint.strip()
         if not joint or len(joint) > 64:
             raise ServiceError("INTENT_INVALID", "joint must be 1..64 chars", status_code=400)
-        if not lease_id.strip() or len(lease_id) > 128:
-            raise ServiceError("INTENT_INVALID", "lease_id must be 1..128 chars", status_code=400)
+        lease_id, holder = self._intent_lease_pair(lease_id, holder)
+        if len(lease_id) > 128:
+            raise ServiceError("INTENT_INVALID", "lease_id must be at most 128 chars", status_code=400)
         if not all(
             math.isfinite(value)
             for value in (target_rad, duration_s, max_velocity_rad_s)
@@ -362,14 +466,15 @@ class SessionOperations:
         command = joint_step_command(
             intent_id=intent_id,
             idempotency_key=idempotency_key,
-            lease_id=lease_id.strip(),
+            lease_id=lease_id,
+            holder=holder,
             source=f"studio:{session_id}",
             joint=joint,
             target_rad=target_rad,
             duration_s=duration_s,
             max_velocity_rad_s=max_velocity_rad_s,
         )
-        return self._run_intent(session_id, command)
+        return self._run_intent(session_id, command, scope="arm")
 
     def session_intent_gripper(
         self,
@@ -378,11 +483,13 @@ class SessionOperations:
         position_rad: float,
         duration_s: float,
         max_velocity_rad_s: float,
+        holder: str = "",
     ) -> dict[str, Any]:
         require_system_intent(self.settings, "session intent (gripper)")
         self._authorized_session(session_id)
-        if not lease_id.strip() or len(lease_id) > 128:
-            raise ServiceError("INTENT_INVALID", "lease_id must be 1..128 chars", status_code=400)
+        lease_id, holder = self._intent_lease_pair(lease_id, holder)
+        if len(lease_id) > 128:
+            raise ServiceError("INTENT_INVALID", "lease_id must be at most 128 chars", status_code=400)
         if not all(
             math.isfinite(value)
             for value in (position_rad, duration_s, max_velocity_rad_s)
@@ -394,10 +501,11 @@ class SessionOperations:
         command = gripper_command(
             intent_id=intent_id,
             idempotency_key=idempotency_key,
-            lease_id=lease_id.strip(),
+            lease_id=lease_id,
+            holder=holder,
             source=f"studio:{session_id}",
             position_rad=position_rad,
             duration_s=duration_s,
             max_velocity_rad_s=max_velocity_rad_s,
         )
-        return self._run_intent(session_id, command)
+        return self._run_intent(session_id, command, scope="gripper")

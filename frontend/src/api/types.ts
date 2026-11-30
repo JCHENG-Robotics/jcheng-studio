@@ -317,6 +317,7 @@ export interface SessionIntentResult {
   session_id: string;
   validation: IntentValidation;
   result: IntentMotionResult;
+  lease?: { auto: boolean; holder: string; released?: boolean | null };
 }
 
 export interface SessionSummary {
