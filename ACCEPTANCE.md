@@ -4,17 +4,21 @@
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
-> one-click replay, teach-episode replay and physical stop measurement records.
+> one-click replay, per-intent/per-replay short-lived lease, M2b timeout sizing,
+> teach-episode replay and physical stop measurement records.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: the ported backend and UI, the read-only `/v1` REST and WebSocket
-> clients, the M2a session store, the M2b intent path, the M3 offline replay,
+> clients, the M2a session store, the M2b intent path (per-intent short-lived
+> lease and duration-sized execute timeout), the M3 offline replay,
 > the M5 teleop panel, the device catalog/workspaces for ArmPi Ultra, PiPER X
 > and AR5, the PiPER capture/replay relay, the console router and its guarded
 > switch, the offline/mock test surface and the static boundary. The supervised
 > PiPER runs of 2026-11-29/30 are **Partially verified** and recorded in
 > `jcheng-system/e2e/reports/20261129_piper_replay/`,
-> `evidence/20261129_piper_teach_replay/` and
-> `evidence/20261130_piper_pose_arrival/`; no device was opened by
+> `evidence/20261129_piper_teach_replay/`,
+> `evidence/20261130_piper_pose_arrival/`,
+> `evidence/20261130_piper_stop_measurement/` and
+> `evidence/20261130_piper_auto_lease/`; no device was opened by
 > this repository and no DDS domain was joined.
 > The report is additive: the v0.1.0 scaffold acceptance remains in
 > `evidence/20261126_scaffold/`; the device-first record is in
@@ -124,14 +128,14 @@
 |---|---|---|---|---|
 | Repository gate | `bash scripts/check_repo_gate.sh` | L0 | pass | `evidence/20261127_capabilities/gate.txt` |
 | Unit tests (manifest, document set, no-hardware scan) | `python3 -m pytest -q tests` | L1 | pass (13 tests) | `tests/` |
-| Backend suite | `backend/.venv/bin/python -m pytest backend/tests` | L1 | pass (current suite) | `evidence/20261129_console_router/backend-tests.txt` |
+| Backend suite | `backend/.venv/bin/python -m pytest backend/tests` | L1 | pass (262 tests, local run 2026-11-30) | `backend/tests/` |
 | Frontend production build | `npm run build` in `frontend/` | L0 | pass | `evidence/20261127_capabilities/frontend-build.txt` |
 | Mock HTTP API | covered by the backend suite | L2 | pass (mock only) | `backend/tests/` |
 | Mock `/v1` REST gateway | `backend/tests/test_gateway_v1.py` | L2 | pass (10 tests) | `evidence/20261126_gateway_v1/` |
 | Mock `/v1/ws/state` stream | `backend/tests/test_gateway_v1_stream.py` | L2 | pass (8 tests) | `evidence/20261126_gateway_ws/` |
 | Real `jcheng-system` read-only gateway WS | loopback integration probe | L2 | pass (hello → state → safety) | `evidence/20261126_gateway_ws/integration.txt` |
 | M2a session lifecycle, authorization gate, seal/export | `backend/tests/test_sessions.py` | L2 | pass (7 tests) | `evidence/20261126_sessions/` |
-| M2b joint/gripper intent validate + execute | `backend/tests/test_gateway_v1_intent.py` | L2 | pass (8 tests) | `evidence/20261126_intent/` |
+| M2b joint/gripper intent validate + execute | `backend/tests/test_gateway_v1_intent.py` | L2 | pass (12 tests; per-intent short-lived lease and duration-sized timeout) | `evidence/20261126_intent/`; `backend/tests/test_gateway_v1_intent.py` |
 | M3 offline replay and hashed analysis export | `backend/tests/test_session_replay.py` | L2 | pass (4 tests) | `evidence/20261126_replay/` |
 | M5 teleop panel status + system stop proxy | `backend/tests/test_teleop_panel.py` | L2 | pass (10 tests; mock gateway run) | `evidence/20261126_teleop_panel/` |
 | Capability registry (19 fixed rows) | `backend/tests/test_capabilities.py` | L2 | pass (6 tests; hardware read-only + demo probes) | `evidence/20261127_capabilities/` |
@@ -150,6 +154,7 @@
 | Hardware | real EP50 teach-episode replay, 2026-11-29 | L5 | Partially verified; one episode, `COMPLETED`, bus verified | `evidence/20261129_piper_teach_replay/` |
 | Hardware | first registered-pose arrival (视野垂直位), 2026-11-30 | L5 | Partially verified; one pose, `COMPLETED`, bus verified, no stop test | `evidence/20261130_piper_pose_arrival/` |
 | Hardware | physical stop measurement, 2026-11-30 | L5 | Partially verified; one run, `STOP_LATCHED` + `ABORTED`, firmware emergency_stop, measured post-stop motion outside the envelope; not a hold or e-stop | `evidence/20261130_piper_stop_measurement/` |
+| Hardware | real-gateway auto-lease smoke, 2026-11-30 | L5 | Partially verified; validate/execute/release per call, 8 s `COMPLETED`, bus-verified target, ≤0.08 deg from the start; the deployed gateway was still contract v0.3.0 | `evidence/20261130_piper_auto_lease/` |
 | CI | `.github/workflows/ci.yml` jobs `studio-gate`, `console-tests`, `frontend-build` | L0/L1 | unverified until the first run | — |
 
 ## 2. Verified claims
@@ -175,6 +180,7 @@
 | A backend restart closes a session left active | L2 | `backend/tests/test_sessions.py` |
 | An authorized session is required before any intent; the intent carries a system lease — operator-supplied, or requested and released by the Studio for that one intent | L2 | `backend/tests/test_gateway_v1_intent.py` |
 | The intent client validates the command and submits it to `/v1/motion/validate` and `/v1/motion/execute`; with no supplied lease it requests an `arm`/`gripper` lease and releases it (also after a rejection), and it has no renew or stop method | L2 | `backend/tests/test_gateway_v1_intent.py` |
+| The M2b execute timeout is `max(timeout_s, duration_s + 10 s)`, so a 3 s `JOINT_STEP` is not cut off by a fixed 2 s timeout | L2 (mock) | `backend/tests/test_gateway_v1_intent.py`; `CHANGELOG.md` |
 | A validation rejection records `intent_rejected`; an UNKNOWN execution records `intent_unknown` and degrades the session | L2 | `backend/tests/test_gateway_v1_intent.py` |
 | The session/intent path has no device or DDS call; the Studio never becomes a lease holder | L0/L2 | `backend/app/sessions/`, `backend/app/adapters/gateway_v1_intent.py`; `tests/test_no_hardware.py` |
 | M3 replay keeps `commanded` targets and gateway `measured` positions in separate fields; a delta is computed only for a COMPLETED joint step with a recorded joint order | L2 | `backend/tests/test_session_replay.py` |
@@ -217,7 +223,8 @@
 
 | Item | Reason | Risk |
 |---|---|---|
-| M2b intent against a real gateway or robot | Mock validate/execute only | Real safety, lease and bus behavior is not exercised |
+| M2b intent against a real gateway or robot | Mock validate/execute only; the first real 3.0 s `JOINT_STEP` was aborted by the old fixed 2 s timeout and the arm left the envelope | Real safety, lease and bus behavior is not exercised, and no clean real M2b step exists |
+| M2b timeout fix on hardware | Mock test only; the first real step ran under the old timeout | A clean 3 s step with the fixed timeout is unproven |
 | Gripper measured position in replay | `MotionResult` carries arm positions only | No gripper delta can be computed from this record |
 | Playwright browser E2E | Not run in this port | UI regressions are not yet caught in CI |
 | Teleop panel browser E2E and a real teleop process | Backend routes tested; panel is build-verified; the live run used the demo harness | UI/staleness rendering is not browser-tested |
