@@ -2,9 +2,10 @@
 
 The Studio forwards one operator intent to ``jcheng-system``
 (``/v1/motion/validate`` + ``/v1/motion/execute``) with a lease the system
-issued. It never acquires, checks, renews or holds a motion lease. The path is
-therefore refused outside hardware mode and refused unless the operator opted
-in with ``ARMPI_SYSTEM_INTENT=1``.
+issued — supplied by the operator, or requested by the Studio for that call and
+released afterwards. The Studio holds no lease authority and never renews one.
+The path is therefore refused outside hardware mode and refused unless the
+operator opted in with ``ARMPI_SYSTEM_INTENT=1``.
 
 Mock and legacy mode are refused too: neither may reach a real system gateway.
 """

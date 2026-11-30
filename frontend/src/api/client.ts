@@ -305,7 +305,8 @@ export const api = {
   },
   async sessionIntentJoint(input: {
     session_id: string;
-    lease_id: string;
+    lease_id?: string;
+    holder?: string;
     joint: string;
     target_rad: number;
     duration_s: number;
@@ -318,7 +319,8 @@ export const api = {
   },
   async sessionIntentGripper(input: {
     session_id: string;
-    lease_id: string;
+    lease_id?: string;
+    holder?: string;
     position_rad: number;
     duration_s: number;
     max_velocity_rad_s: number;

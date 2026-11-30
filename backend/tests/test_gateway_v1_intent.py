@@ -1,8 +1,9 @@
 """M2b intent tests against a loopback mock gateway.
 
-The mock implements only ``/v1/motion/validate`` and
-``/v1/motion/execute``. It records every path so a lease acquisition by the
-Studio would fail the test.
+The mock implements ``/v1/motion/validate``, ``/v1/motion/execute`` and the
+``/v1/leases`` acquire/release pair. It records every path so the explicit-lease
+tests can assert the Studio does not touch the lease endpoints, and the
+auto-lease tests can assert it acquires and releases its own lease.
 """
 
 from __future__ import annotations
@@ -78,8 +79,40 @@ class _IntentHandler(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer test-token":
             self._send(401, {"error": {"code": "UNAUTHORIZED", "message": "bad token"}})
             return
+        if self.path == "/v1/leases" and self.command == "POST":
+            lease_error = getattr(self.server, "lease_error", None)
+            if lease_error is not None:
+                status, payload = lease_error
+                self._send(status, payload)
+                return
+            issues = len(
+                [call for call in self.server.calls if call["path"] == "/v1/leases"]
+            )
+            self._send(
+                200,
+                {
+                    "lease_id": f"lease-auto-{issues}",
+                    "holder": body.get("holder", ""),
+                    "scope": body.get("scope", "arm"),
+                    "mode": "exclusive",
+                    "priority": body.get("priority", 100),
+                    "deadman_required": True,
+                    "deadman_ms": body.get("deadman_ms", 0),
+                    "issued_at": "2026-11-26T00:00:00Z",
+                    "expires_at": "2026-11-26T00:01:00Z",
+                },
+            )
+            return
+        if self.path.startswith("/v1/leases/") and self.command == "DELETE":
+            lease_id = self.path.rsplit("/", 1)[-1]
+            released = lease_id not in getattr(self.server, "unreleased", set())
+            self._send(200, {"released": released})
+            return
         if self.path == "/v1/motion/validate":
-            approved = body.get("lease_id") == "lease-1"
+            reject_all = bool(getattr(self.server, "reject_all", False))
+            approved = (
+                not reject_all and str(body.get("lease_id", "")).startswith("lease-")
+            )
             self._send(
                 200,
                 {
@@ -108,6 +141,8 @@ class _IntentHandler(BaseHTTPRequestHandler):
             return
         self._send(404, {"error": {"code": "NOT_FOUND", "message": self.path}})
 
+    do_DELETE = do_POST  # noqa: N815
+
     def _send(self, status: int, payload: dict[str, Any]) -> None:
         body = json.dumps(payload).encode()
         self.send_response(status)
@@ -125,6 +160,9 @@ def intent_gateway():
     server = ThreadingHTTPServer(("127.0.0.1", 0), _IntentHandler)
     server.calls = []  # type: ignore[attr-defined]
     server.unknown_result = False  # type: ignore[attr-defined]
+    server.reject_all = False  # type: ignore[attr-defined]
+    server.lease_error = None  # type: ignore[attr-defined]
+    server.unreleased = set()  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -279,7 +317,9 @@ def test_intent_rejected_by_validation(intent_gateway, settings, monkeypatch) ->
     assert [call["path"] for call in server.calls] == ["/v1/motion/validate"]
 
 
-def test_intent_requires_a_lease_id(intent_gateway, settings, monkeypatch) -> None:
+def test_joint_intent_requests_and_releases_its_own_lease(
+    intent_gateway, settings, monkeypatch
+) -> None:
     client = _client(intent_gateway, settings, monkeypatch)
     try:
         session = _authorized(client)
@@ -287,12 +327,108 @@ def test_intent_requires_a_lease_id(intent_gateway, settings, monkeypatch) -> No
             "/api/session/intent/joint",
             json={
                 "session_id": session["session_id"],
-                "lease_id": "",
+                "joint": "joint1",
+                "target_rad": 0.05,
+                "duration_s": 1.0,
+                "max_velocity_rad_s": 0.35,
+            },
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["result"]["outcome"] == "COMPLETED"
+        assert body["lease"] == {
+            "auto": True,
+            "holder": "jcheng-studio",
+            "released": True,
+        }
+    finally:
+        client.__exit__(None, None, None)
+    _, server = intent_gateway
+    paths = [call["path"] for call in server.calls]
+    assert paths[0] == "/v1/leases"
+    assert paths[1] == "/v1/motion/validate"
+    assert paths[2] == "/v1/motion/execute"
+    assert paths[3].startswith("/v1/leases/")
+    acquire = server.calls[0]["body"]
+    assert acquire["holder"] == "jcheng-studio"
+    assert acquire["scope"] == "arm"
+    assert acquire["mode"] == "exclusive"
+    # The deadman must outlive the bounded 1 s command plus the margin.
+    assert acquire["deadman_ms"] >= 1_000 + 20_000
+    assert acquire["ttl_ms"] > acquire["deadman_ms"]
+    command = server.calls[1]["body"]
+    assert command["lease_id"] == "lease-auto-1"
+    assert command["holder"] == "jcheng-studio"
+
+
+def test_gripper_intent_requests_a_gripper_scoped_lease(
+    intent_gateway, settings, monkeypatch
+) -> None:
+    client = _client(intent_gateway, settings, monkeypatch)
+    try:
+        session = _authorized(client)
+        response = client.post(
+            "/api/session/intent/gripper",
+            json={
+                "session_id": session["session_id"],
+                "position_rad": 0.8,
+                "duration_s": 2.0,
+                "max_velocity_rad_s": 0.5,
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["lease"]["auto"] is True
+    finally:
+        client.__exit__(None, None, None)
+    _, server = intent_gateway
+    assert server.calls[0]["path"] == "/v1/leases"
+    assert server.calls[0]["body"]["scope"] == "gripper"
+    assert server.calls[-1]["path"].startswith("/v1/leases/")
+
+
+def test_auto_lease_is_released_when_validation_rejects(
+    intent_gateway, settings, monkeypatch
+) -> None:
+    client = _client(intent_gateway, settings, monkeypatch)
+    _, server = intent_gateway
+    server.reject_all = True  # type: ignore[attr-defined]
+    try:
+        session = _authorized(client)
+        response = client.post(
+            "/api/session/intent/joint",
+            json={
+                "session_id": session["session_id"],
                 "joint": "joint1",
                 "target_rad": 0.05,
             },
         )
-        assert response.status_code == 422
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "INTENT_REJECTED"
+    finally:
+        client.__exit__(None, None, None)
+    paths = [call["path"] for call in server.calls]
+    assert paths[1] == "/v1/motion/validate"
+    assert paths[-1] == "/v1/leases/lease-auto-1"
+    assert server.calls[-1]["body"]["holder"] == "jcheng-studio"
+
+
+def test_holder_without_a_lease_is_rejected(
+    intent_gateway, settings, monkeypatch
+) -> None:
+    client = _client(intent_gateway, settings, monkeypatch)
+    try:
+        session = _authorized(client)
+        response = client.post(
+            "/api/session/intent/joint",
+            json={
+                "session_id": session["session_id"],
+                "holder": "operator",
+                "joint": "joint1",
+                "target_rad": 0.05,
+            },
+        )
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "INTENT_INVALID"
     finally:
         client.__exit__(None, None, None)
     _, server = intent_gateway
@@ -357,8 +493,10 @@ def test_intent_requires_a_configured_gateway(settings, monkeypatch) -> None:
         client.__exit__(None, None, None)
 
 
-def test_intent_client_has_no_lease_or_stop_methods(intent_gateway) -> None:
+def test_intent_client_has_lease_but_no_stop_or_renew_methods(intent_gateway) -> None:
     url, _ = intent_gateway
     client = GatewayV1IntentClient(url, token="test-token")
-    for name in ("acquire_lease", "release_lease", "renew_lease", "stop", "stop_motion"):
+    assert hasattr(client, "acquire_lease")
+    assert hasattr(client, "release_lease")
+    for name in ("renew_lease", "stop", "stop_motion"):
         assert not hasattr(client, name)

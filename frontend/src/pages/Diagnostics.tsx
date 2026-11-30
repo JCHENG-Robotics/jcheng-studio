@@ -66,7 +66,6 @@ export function DiagnosticsPage() {
     path: string;
     hash: string;
   } | null>(null);
-  const [intentLease, setIntentLease] = useState("");
   const [intentJoint, setIntentJoint] = useState("");
   const [intentTarget, setIntentTarget] = useState("0");
   const [intentDuration, setIntentDuration] = useState("1");
@@ -203,10 +202,6 @@ export function DiagnosticsPage() {
     const target = Number(intentTarget);
     const duration = Number(intentDuration);
     const velocity = Number(intentVelocity);
-    if (!intentLease.trim()) {
-      setIntentError("需要系统层签发的 lease ID");
-      return;
-    }
     if (
       !Number.isFinite(target) ||
       !Number.isFinite(duration) ||
@@ -220,7 +215,6 @@ export function DiagnosticsPage() {
     void runIntent(() =>
       api.sessionIntentJoint({
         session_id: session.session_id,
-        lease_id: intentLease.trim(),
         joint: intentJoint || robot?.joints[0]?.name || "joint1",
         target_rad: target,
         duration_s: duration,
@@ -234,10 +228,6 @@ export function DiagnosticsPage() {
     const position = Number(intentGripperPosition);
     const duration = Number(intentGripperDuration);
     const velocity = Number(intentGripperVelocity);
-    if (!intentLease.trim()) {
-      setIntentError("需要系统层签发的 lease ID");
-      return;
-    }
     if (
       !Number.isFinite(position) ||
       !Number.isFinite(duration) ||
@@ -251,7 +241,6 @@ export function DiagnosticsPage() {
     void runIntent(() =>
       api.sessionIntentGripper({
         session_id: session.session_id,
-        lease_id: intentLease.trim(),
         position_rad: position,
         duration_s: duration,
         max_velocity_rad_s: velocity,
@@ -737,17 +726,11 @@ export function DiagnosticsPage() {
               <div className="intent-panel">
                 <h3 className="card-title">M2b 关节 / 夹爪意图</h3>
                 <p className="footnote">
-                  lease ID 必须由系统层签发；Studio 不申请、不持有 lease，校验与执行都由系统网关完成。这不是急停。
+                  点击执行时 Studio 向系统网关申请一条短租约（holder
+                  <span className="mono"> ARMPI_LEASE_HOLDER</span>，默认
+                  <span className="mono"> jcheng-studio</span>），意图完成后立即释放；
+                  系统层仍是唯一租约权威，校验与执行都由系统网关完成。这不是急停。
                 </p>
-                <label className="field">
-                  <span>系统层 lease ID</span>
-                  <input
-                    className="input"
-                    value={intentLease}
-                    onChange={(event) => setIntentLease(event.target.value)}
-                    maxLength={128}
-                  />
-                </label>
                 <div className="form-grid">
                   <label className="field">
                     <span>关节</span>

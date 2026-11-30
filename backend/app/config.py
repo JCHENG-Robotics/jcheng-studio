@@ -104,9 +104,12 @@ class Settings:
     # to set this; the default runtime never dispatches or stops motion
     # locally. See app/legacy_motion.py.
     legacy_motion_enabled: bool = False
-    # System intent (M2b) is opt-in and hardware-only: the Studio forwards the
-    # operator's System-issued lease to /v1 and never acquires one itself.
+    # System intent (M2b) is opt-in and hardware-only. When the operator supplies
+    # no lease, the Studio requests a short-lived one from the system gateway
+    # and releases it after the intent; it holds no lease authority.
     system_intent_enabled: bool = False
+    # Holder recorded on Studio-requested M2b leases (audit trail).
+    system_intent_lease_holder: str = "jcheng-studio"
     # Non-fatal startup findings from Settings.from_env (e.g. a mock process
     # that was configured with a real /v1 gateway and had it cleared).
     startup_warnings: tuple[str, ...] = ()
@@ -252,6 +255,11 @@ class Settings:
             )
             warnings.append(message)
             LOGGER.warning(message)
+        system_intent_lease_holder = (
+            os.getenv("ARMPI_LEASE_HOLDER", "").strip() or "jcheng-studio"
+        )
+        if len(system_intent_lease_holder) > 128:
+            raise ValueError("ARMPI_LEASE_HOLDER must be at most 128 chars")
 
         system_stop_enabled = _env_bool("ARMPI_SYSTEM_STOP", False)
         if system_stop_enabled and resolved_mode is Mode.MOCK:
@@ -409,6 +417,7 @@ class Settings:
             capture_timeout_s=capture_timeout_s,
             legacy_motion_enabled=legacy_motion_enabled,
             system_intent_enabled=system_intent_enabled,
+            system_intent_lease_holder=system_intent_lease_holder,
             startup_warnings=tuple(warnings),
             demo=demo,
             api_token=api_token,

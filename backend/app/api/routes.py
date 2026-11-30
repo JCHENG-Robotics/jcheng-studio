@@ -117,7 +117,10 @@ class SessionReasonIn(SessionIdIn):
 
 
 class JointIntentIn(SessionIdIn):
-    lease_id: str = Field(min_length=1, max_length=128)
+    # Optional: with both fields empty the Studio requests a short-lived lease
+    # from the system gateway for this intent and releases it afterwards.
+    lease_id: str = Field(default="", max_length=128)
+    holder: str = Field(default="", max_length=128)
     joint: str = Field(min_length=1, max_length=64)
     target_rad: float
     duration_s: float = Field(default=1.0, gt=0, le=30)
@@ -125,7 +128,8 @@ class JointIntentIn(SessionIdIn):
 
 
 class GripperIntentIn(SessionIdIn):
-    lease_id: str = Field(min_length=1, max_length=128)
+    lease_id: str = Field(default="", max_length=128)
+    holder: str = Field(default="", max_length=128)
     position_rad: float
     duration_s: float = Field(default=1.0, gt=0, le=30)
     max_velocity_rad_s: float = Field(default=0.5, gt=0, le=4.0)
@@ -325,6 +329,7 @@ def session_intent_joint(request: Request, body: JointIntentIn) -> dict[str, Any
         body.target_rad,
         body.duration_s,
         body.max_velocity_rad_s,
+        holder=body.holder,
     )
 
 
@@ -338,6 +343,7 @@ def session_intent_gripper(request: Request, body: GripperIntentIn) -> dict[str,
         body.position_rad,
         body.duration_s,
         body.max_velocity_rad_s,
+        holder=body.holder,
     )
 
 

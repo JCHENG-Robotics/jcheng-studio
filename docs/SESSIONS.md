@@ -93,7 +93,7 @@ never re-labelled as a measurement.
 |---|---|---|
 | Read-only | Health, contract, state, safety, event history | A reachable gateway; no authorization |
 | Diagnostic | Refresh a stream, re-read the contract, open the local log | An open session record; no motion |
-| Intent | One joint step or one gripper command (M2b) | An authorized session **and** an operator-supplied lease issued by the system layer |
+| Intent | One joint step or one gripper command (M2b) | An authorized session **and** a system lease — operator-supplied, or requested and released by the Studio for that one intent |
 | Export | Write a session record or experiment bundle | A sealed or open record; redaction applied |
 
 The Studio has no class that writes a device, executes a trajectory or changes
@@ -146,8 +146,9 @@ gateway; the system layer decides.
 - No robot access is used to satisfy these criteria.
 
 M2a satisfies the store/lifecycle/export and authorization-refusal criteria.
-M2b satisfies the intent criterion with an operator-supplied system lease
-(validate + execute against a mock gateway); no robot is used.
+M2b satisfies the intent criterion with a system lease (operator-supplied, or
+requested and released by the Studio per intent; validate + execute against a
+mock gateway); no robot is used.
 
 ## 9. M2a implementation (2026-11-26)
 
@@ -168,14 +169,14 @@ M2b satisfies the intent criterion with an operator-supplied system lease
 
 | Item | Implementation |
 |---|---|
-| Client | `backend/app/adapters/gateway_v1_intent.py`; only `/v1/motion/validate` and `/v1/motion/execute` |
+| Client | `backend/app/adapters/gateway_v1_intent.py`; `/v1/motion/validate`, `/v1/motion/execute` and the short-lived lease (`POST /v1/leases`, `DELETE /v1/leases/{id}`) |
 | API | `POST /api/session/intent/joint`, `/api/session/intent/gripper` |
-| Gate | Session must be `authorized`; contract hash must match; lease ID must be supplied by the operator |
-| Lease | The Studio never calls `/v1/leases`; the system layer issues the lease and remains the only motion authority |
+| Gate | Session must be `authorized`; contract hash must match; the lease is operator-supplied or Studio-requested for that one intent |
+| Lease | When no lease is supplied, the Studio requests one (`arm` for a joint step, `gripper` for a gripper command; holder `ARMPI_LEASE_HOLDER`, default `jcheng-studio`) and releases it in a `finally` block; the system layer issues it and remains the only motion authority |
 | Command | `JOINT_STEP`/`step` or `GRIPPER`/`gripper`; contract v0.1.0/hash; `verify_bus=true`, `require_measured_state=true` |
 | Record | `intent_requested` before the call; `intent_rejected`, `intent_executed` or `intent_unknown` after it; `actions` is derived from these events |
 | Fail closed | Validation refusal does not execute; an UNKNOWN outcome records the event and degrades the session; no retry |
-| Tests | `backend/tests/test_gateway_v1_intent.py` (8 tests); mock gateway only |
+| Tests | `backend/tests/test_gateway_v1_intent.py` (11 tests); mock gateway only |
 
 ### 9.2 M3 replay and analysis (2026-11-26)
 
