@@ -1,0 +1,42 @@
+{
+  "before": {
+    "firmware": {
+      "t": 1.5016,
+      "kind": "status",
+      "ctrl_mode": 0,
+      "arm_status": 1,
+      "arm_status_name": "emergency_stop",
+      "err_code": 0,
+      "motion_status": 0
+    },
+    "pose_deg": [
+      4.64,
+      -2.391,
+      1.654,
+      34.472,
+      7.416,
+      10.874
+    ],
+    "capture": "before_resume.jsonl"
+  },
+  "after": {
+    "firmware": {
+      "t": 2.5004,
+      "kind": "status",
+      "ctrl_mode": 0,
+      "arm_status": 0,
+      "arm_status_name": "normal",
+      "err_code": 0,
+      "motion_status": 0
+    },
+    "pose_deg": [
+      4.672,
+      -2.454,
+      1.731,
+      34.561,
+      7.379,
+      10.872
+    ],
+    "capture": "after_resume.jsonl"
+  }
+}

@@ -245,13 +245,14 @@ domain.
 | PiPER registered poses and planner: typed catalog entries; a two-point measured-to-pose plan at ≤3 deg/s with a firmware-envelope check, no command | Verified (L1, mock, 2026-11-30) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py); [`backend/tests/test_devices.py`](backend/tests/test_devices.py) |
 | Real teach-episode export/replay: EP50, 20 points / 24.0 s, `COMPLETED`, bus-verified target, ≤0.14 deg error, leader tx unchanged | Partially verified (L5, hardware, 2026-11-29) | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
 | Registered-pose arrival: 视野垂直位, 2 points / 25.0 s, `COMPLETED`, bus-verified target, ≤0.08 deg error | Partially verified (L5, hardware, 2026-11-30) | [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md) |
+| Physical stop measurement: `STOP_LATCHED` + `ABORTED` (23 ms HTTP stop), firmware emergency_stop/standby, unbraked post-stop motion j2 −10.3° / j3 +6.6° / j4 +15.1°, final outside the envelope; one resume frame clears the e-stop | Partially verified (L5, hardware, 2026-11-30; not a hold or e-stop) | [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md) |
 | Frontend production build passes | Verified (L0, 2026-11-29) | `npm run build`; [console-router evidence](evidence/20261129_console_router/README.md) |
 | No device path, DDS/ROS interface, vendor topic or motion call appears in scanned code, config or scripts | Verified (L0, 2026-11-26) | `tests/test_no_hardware.py`; [gate record](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API paths (preview, execute, peripherals, task plan) | Verified (L2, mock only, 2026-11-26) | `backend/tests/` |
 | Playwright browser E2E | Unverified | Not run in this port |
 | Legacy gateway integration (read-only or motion) | Unverified | The legacy adapter is not exercised here |
 | Hardware acceptance (M4) | Not started | M4 roadmap |
-| Hardware motion | Partially verified (supervised replay + stop test 2026-11-29; real EP50 teach replay 2026-11-29; registered-pose arrival 2026-11-30) | `jcheng-system/e2e/reports/20261129_piper_replay/`; [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md); [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md); physical stop unverified; post-stop j2/j3 outside the firmware envelope |
+| Hardware motion | Partially verified (supervised replay + stop test 2026-11-29; real EP50 teach replay 2026-11-29; registered-pose arrival 2026-11-30; physical stop measurement 2026-11-30) | `jcheng-system/e2e/reports/20261129_piper_replay/`; [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md); [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md); [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md); the stop is not a hold or physical e-stop; post-stop j2/j3 outside the firmware envelope |
 
 Full report: [ACCEPTANCE.md](ACCEPTANCE.md).
 

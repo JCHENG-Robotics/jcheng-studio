@@ -1,0 +1,44 @@
+{
+  "header": {
+    "stamp": "2026-11-30T09:03:49.257765+00:00",
+    "frame_id": "base_link"
+  },
+  "seq": 0,
+  "source": "jcheng_hardware",
+  "fresh": true,
+  "joint_names": [
+    "joint1",
+    "joint2",
+    "joint3",
+    "joint4",
+    "joint5",
+    "joint6"
+  ],
+  "positions": [
+    0.08098327729253689,
+    0.1239183768915974,
+    -0.015655603390389135,
+    0.7225314037406126,
+    0.14510667401080857,
+    0.21034708145035658
+  ],
+  "velocities": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "gripper_position": 0.0,
+  "base_duty": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "battery_voltage": 0.0,
+  "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+  "truth": "measured",
+  "verification": "bus"
+}

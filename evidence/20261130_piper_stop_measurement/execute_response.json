@@ -1,0 +1,16 @@
+{
+  "elapsed_s": 3.2435278680059128,
+  "outcome": "ABORTED",
+  "reason_code": "SAFETY_STOP_LATCHED",
+  "message": "software stop",
+  "measured_positions": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "bus_verified": false,
+  "intent_id": "intent-a7ac5b043d22"
+}

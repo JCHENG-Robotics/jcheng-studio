@@ -14,15 +14,21 @@
 > as `COMPLETED` (`bus verified final target`, ≤0.14 deg final error, leader tx
 > unchanged). On 2026-11-30 the first supervised **registered-pose arrival**
 > (视野垂直位) also completed: a two-point / 25.0 s plan, `COMPLETED`,
-> bus-verified final target and ≤0.08 deg final error. The **physical stop is
-> unverified**: the quick stop left the
-> firmware in emergency-stop/standby, the unbraked arm sagged outside the
-> envelope (j2/j3/j5) and is stable at rest, not holding. Do not move the arm
-> until it is supported, repositioned and the emergency stop is cleared.
+> bus-verified final target and ≤0.08 deg final error. On 2026-11-30 a
+> supervised **physical stop measurement** ran an 8 s smoke and stopped it at
+> +3.0 s: the system stop latched `STOP_LATCHED` (23 ms HTTP), the replay
+> returned `ABORTED`, and the firmware went to `emergency_stop`/standby. The
+> unbraked arm moved after the stop (max j2 −10.3°, j3 +6.6°, j4 +15.1° within
+> the first 0.5 s; final j2 < 0, j3 > 0, outside the envelope). A stop is
+> **not a hold and not a physical e-stop**; the physical e-stop is planned but
+> not installed. The emergency stop was cleared afterwards with one vendor
+> resume frame (no joint target); the arm is in standby and **must not receive
+> a CAN move until it is physically repositioned inside the envelope**.
 > Evidence: `jcheng-system/e2e/reports/20261129_piper_replay/` (smoke/stop),
 > `jcheng-system/e2e/reports/20261129_piper_teach_replay/` plus
-> `evidence/20261129_piper_teach_replay/` (real teach segment) and
-> `evidence/20261130_piper_pose_arrival/` (registered-pose arrival).
+> `evidence/20261129_piper_teach_replay/` (real teach segment),
+> `evidence/20261130_piper_pose_arrival/` (registered-pose arrival) and
+> `evidence/20261130_piper_stop_measurement/` (stop measurement).
 
 The PiPER X workspace exposes the replay panel on the joints surface at
 `/devices/agilex.piper-x/joints` (merged 2026-11-30; the old `/execute` route
@@ -171,12 +177,15 @@ measured pose within 0.09 rad of it and never pulls the arm to the start.
   outside the firmware envelope; the operator must not bypass that guard.
 - The first authorized session is recorded in
   `jcheng-system/e2e/reports/20261129_piper_replay/`: smoke COMPLETED (bus
-  verified), stop accepted (9 ms HTTP) and the replay ABORTED. The physical
-  stop is unverified: the quick stop left the firmware in
-  emergency-stop/standby, the arm sagged (j2 -2.46, j3 +1.87, j5 -8.93 deg at
-  07:22Z) and is stable at rest, not holding. The next CAN move must wait for
-  a physical reposition and an emergency-stop clear; the executor's ABORTED
-  result also reports zeros in `measured_positions` (use `/v1/state`).
+  verified), stop accepted (9 ms HTTP) and the replay ABORTED. The 2026-11-30
+  stop measurement (`evidence/20261130_piper_stop_measurement/`) measured the
+  post-stop motion: the quick stop leaves the firmware in
+  emergency-stop/standby and the unbraked arm moves (j2 −10.3°, j3 +6.6°,
+  j4 +15.1° within 0.5 s; final j2 < 0, j3 > 0). The next CAN move must wait
+  for a physical reposition and an emergency-stop clear; one vendor resume
+  frame (`0x150 emergency_stop=0x02`, no joint target) cleared it with no
+  other writer. The executor's ABORTED result still reports zeros in
+  `measured_positions` (use `/v1/state`).
 
 ## 7. Known gaps
 
@@ -192,5 +201,7 @@ measured pose within 0.09 rad of it and never pulls the arm to the start.
   because the executor never calls `record_motion`. The Studio audit events
   and the system report carry the outcome.
 - The post-stop pose can leave the firmware envelope (no brake): the stop is
-  not a physical guarantee. Support the arm and verify the pose before any
-  reset or new replay.
+  measured, not a hold and not a physical e-stop. Support the arm and verify
+  the pose before any reset or new replay; after a stop, a single vendor
+  resume frame clears the firmware emergency stop when no other writer is
+  running.

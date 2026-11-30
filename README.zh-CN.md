@@ -21,11 +21,13 @@
 > `tools/studio/start_capture.sh`。2026-11-30 新增注册位姿（起始位姿、视野垂直位）
 > 与「到达」规划、一键执行（`validate` 通过后立即 `execute`，系统确认短语由界面
 > 内部传递）以及回放面并入 `/devices/agilex.piper-x/joints`；同日完成首次真实
-> 示教 episode（EP50）导出/回放与首次注册位姿到达。2026-11-29 首次通过本控制台完成 PiPER 受监督
-> 回放并记录在 `jcheng-system/e2e/reports/20261129_piper_replay/`：
-> **Partially verified**；物理停止未验证；快停后固件处于 emergency-stop/standby，
-> 无抱闸的臂缓降到 j2 -2.46°、j3 +1.87°、j5 -8.93° 并静止、不在保持。下一次
-> CAN 运动前必须支撑/复位机械臂并清除急停。机器人侧网关仍不在本仓库。
+> 示教 episode（EP50）导出/回放与首次注册位姿到达。同日完成物理停止测量：系统
+> `STOP_LATCHED`、回放 `ABORTED`（HTTP 停止 23 ms），固件进入 emergency-stop/standby，
+> 无抱闸臂在停止后移动（j2 −10.3°、j3 +6.6°、j4 +15.1°，最终超出固件包络）；一帧
+> vendor resume（`0x150 emergency_stop=0x02`）清除急停，臂回到 standby。2026-11-29 首次
+> 通过本控制台完成 PiPER 受监督回放并记录在 `jcheng-system/e2e/reports/20261129_piper_replay/`：
+> **Partially verified**；停止不是保持、也不是物理急停，下一次 CAN 运动前必须支撑/复位
+> 机械臂并确认在包络内。机器人侧网关仍不在本仓库。
 > 英文为正式版本，见 [README.md](README.md)；本文为中文对照。
 
 `jcheng-studio` 是 JCHENG 生态的 L4 操作台，也是 ArmPi Debug Studio 在生态中的
@@ -228,13 +230,14 @@ tools/studio/start_studio.sh --demo
 | PiPER 注册位姿与规划：类型化目录项；从实测位姿生成两点、≤3°/s、检查固件包络的轨迹，不自行下发运动 | 已验证（L1，mock，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[`backend/tests/test_devices.py`](backend/tests/test_devices.py) |
 | 真实示教 episode 导出/回放：EP50，20 点 / 24.0 s，`COMPLETED`，总线校验终点，末误差 ≤0.14°，leader tx 不变 | 部分验证（L5，实机，2026-11-29） | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
 | 注册位姿到达：视野垂直位，2 点 / 25.0 s，`COMPLETED`，总线校验终点，末误差 ≤0.08° | 部分验证（L5，实机，2026-11-30） | [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md) |
+| 物理停止测量：`STOP_LATCHED` + `ABORTED`（HTTP 停止 23 ms），固件 emergency_stop/standby，停止后无抱闸臂移动 j2 −10.3° / j3 +6.6° / j4 +15.1°，最终超出包络；一帧 resume 可清除急停 | 部分验证（L5，实机，2026-11-30；不是保持，也不是物理急停） | [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md) |
 | 前端生产构建通过 | 已验证（L0，2026-11-26） | [`evidence/20261126_replay/frontend-build.txt`](evidence/20261126_replay/frontend-build.txt) |
 | 扫描范围内无设备路径、DDS/ROS 接口、厂商话题或运动调用 | 已验证（L0，2026-11-26） | `tests/test_no_hardware.py`；[门禁记录](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API 路径（预览、执行、外设、任务规划） | 已验证（L2，仅 mock，2026-11-26） | `backend/tests/` |
 | Playwright 浏览器 E2E | 未验证 | 本次迁移未运行 |
 | Legacy 网关集成（只读或运动） | 未验证 | 本仓库未实际调用 legacy 适配器 |
 | 硬件验收（M4） | 未开始 | M4 路线图 |
-| 实机运动 | 部分验证（受监督回放与停止测试 2026-11-29；真实 EP50 示教回放 2026-11-29；注册位姿到达 2026-11-30） | `jcheng-system/e2e/reports/20261129_piper_replay/`；[`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md)；[`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md)；物理停止未验证；停止后 j2/j3 超出固件包络 |
+| 实机运动 | 部分验证（受监督回放与停止测试 2026-11-29；真实 EP50 示教回放 2026-11-29；注册位姿到达 2026-11-30；物理停止测量 2026-11-30） | `jcheng-system/e2e/reports/20261129_piper_replay/`；[`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md)；[`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md)；[`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md)；停止不是保持、也不是物理急停；停止后 j2/j3 超出固件包络 |
 
 完整报告见 [ACCEPTANCE.md](ACCEPTANCE.md)。
 

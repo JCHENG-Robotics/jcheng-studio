@@ -23,6 +23,18 @@ All notable changes to this project are documented here. Format based on
   25.0 s, `COMPLETED` with `bus verified final target` and ≤0.08 deg final
   error, then the lease was released and the supervisor disarmed. Evidence:
   `evidence/20261130_piper_pose_arrival/`.
+- PiPER X physical stop measurement (2026-11-30): a supervised 8 s smoke
+  replay was stopped in flight at +3.0 s through the Studio stop proxy. The
+  system latched `STOP_LATCHED` (23 ms HTTP), the replay returned `ABORTED` /
+  `SAFETY_STOP_LATCHED`, and the firmware went to emergency_stop/standby. The
+  unbraked arm moved after the stop (max j2 −10.3°, j3 +6.6°, j4 +15.1° within
+  0.5 s; final j2 < 0, j3 > 0, outside the envelope), confirming that a
+  software stop is not a hold or an e-stop. One vendor resume frame
+  (`0x150 emergency_stop=0x02`, no joint target) cleared the emergency stop
+  with no other writer; the arm is in standby outside the envelope. The
+  ABORTED result still reports zeros in `measured_positions` and the gateway
+  evidence JSONL is still empty. Evidence:
+  `evidence/20261130_piper_stop_measurement/`.
 - Real teach-episode replay (2026-11-29): `tools/piper/export_episode.py` can
   read the follower's `observation.state`, unnormalize the capture stack's
   `m100_100` values with the plugin calibration, select a frame window,
