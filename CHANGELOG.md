@@ -8,6 +8,11 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Adopted `jcheng-interfaces` v0.5.0 (2026-11-30): the capability manifest,
+  contract test and backend gateway adapter expectation move to
+  `>=0.5,<0.6` and the v0.5.0 contract hash. The docs record that the deployed
+  PiPER gateway must be migrated before the default handshake is used, or an
+  explicit hash override is required. No runtime surface change.
 - PiPER X registered poses (2026-11-30): the joints/limits surface lists the
   catalog's named `poses` — 起始位姿 from the 2026-11-29 R38 small-range
   calibration start pose, and 视野垂直位 from the first waypoint of the
