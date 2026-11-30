@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type {
@@ -24,7 +24,7 @@ function outcomeTone(outcome: string): "ok" | "warning" | "fault" | "neutral" {
   return "neutral";
 }
 
-export function PiperExecute() {
+export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
   const [searchParams] = useSearchParams();
   const [status, setStatus] = useState<PiperReplayStatus | null>(null);
   const [trajectories, setTrajectories] = useState<PiperReplayTrajectories | null>(null);
@@ -71,6 +71,19 @@ export function PiperExecute() {
     const timer = window.setInterval(() => void loadStatus(), 2000);
     return () => window.clearInterval(timer);
   }, [loadStatus, loadTrajectories]);
+
+  // The 到达 action navigates to this page with ?trajectory=<id>. When the
+  // replay panel is already mounted (merged joints surface) the mount effect
+  // has already run, so re-select the planned trajectory and refresh the list.
+  const queryTrajectory = searchParams.get("trajectory") ?? "";
+  const lastQueryTrajectory = useRef(queryTrajectory);
+  useEffect(() => {
+    if (!queryTrajectory || queryTrajectory === lastQueryTrajectory.current) return;
+    lastQueryTrajectory.current = queryTrajectory;
+    setSelectedId(queryTrajectory);
+    setResult(null);
+    void loadTrajectories();
+  }, [queryTrajectory, loadTrajectories]);
 
   const selected = useMemo<PiperReplayTrajectorySummary | null>(() => {
     if (!trajectories) return null;
@@ -170,7 +183,7 @@ export function PiperExecute() {
     !busy;
 
   return (
-    <div className="page">
+    <div className={embedded ? "piper-replay" : "page"}>
       <div className="banner banner-info">
         <StatusChip
           tone={status?.ready ? "ok" : enabled ? "warning" : "neutral"}

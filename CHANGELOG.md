@@ -85,6 +85,12 @@ All notable changes to this project are documented here. Format based on
   start pose and the stop latch. The physical e-stop is planned but not
   installed, so the stop button and the power cutoff must be in place before
   the click. Evidence: [`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md).
+- The PiPER replay surface merged into the joints surface (2026-11-30):
+  `/devices/agilex.piper-x/joints` carries the registered limits and poses plus
+  the trajectory store and the one-click execute panel. The old `/execute`
+  route redirects there and keeps `?trajectory=`; the catalog no longer
+  registers a separate `execute` function, and 到达 selects the planned
+  trajectory in the panel instead of navigating to another page.
 - The SPA root `/` is now the device picker, and the console pages live under
   `/devices/<device-id>/<surface>`. The old top-level paths (`/capabilities`,
   `/joints`, `/teleop`, `/task`, `/diagnostics`, `/trajectory`,

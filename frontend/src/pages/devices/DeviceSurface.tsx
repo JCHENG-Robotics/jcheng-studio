@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useDevice } from "../../devices/DeviceCatalog";
 import { CapabilitiesPage } from "../Capabilities";
 import { Dashboard } from "../Dashboard";
@@ -15,7 +15,6 @@ import { VisualWorkbench } from "../VisualWorkbench";
 import { Ar5Overview } from "./Ar5Overview";
 import { Ar5Profile } from "./Ar5Profile";
 import { PiperDiagnostics } from "./PiperDiagnostics";
-import { PiperExecute } from "./PiperExecute";
 import { PiperJoints } from "./PiperJoints";
 import { PiperOverview } from "./PiperOverview";
 import { PiperPlanned } from "./PiperPlanned";
@@ -42,12 +41,23 @@ export function DeviceSurface() {
     surface?: string;
   }>();
   const device = useDevice(deviceId);
+  const location = useLocation();
 
   if (!device) {
     return null;
   }
 
   const route = surface ?? "";
+  // The replay surface merged into the joints page on 2026-11-30. Keep old
+  // bookmarks working and carry ?trajectory= over to the merged page.
+  if (device.id === "agilex.piper-x" && route === "execute") {
+    return (
+      <Navigate
+        to={{ pathname: `/devices/${device.id}/joints`, search: location.search }}
+        replace
+      />
+    );
+  }
   const item = device.functions.find((entry) => entry.route === route);
   if (!item) {
     return (
@@ -85,8 +95,6 @@ export function DeviceSurface() {
         return <PiperTeach />;
       case "replay":
         return <PiperPlanned device={device} item={item} />;
-      case "execute":
-        return <PiperExecute />;
       default:
         return <UnavailableSurface device={device.display_name} title={item.title} />;
     }

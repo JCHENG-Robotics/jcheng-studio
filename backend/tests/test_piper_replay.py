@@ -343,8 +343,15 @@ def test_active_piper_with_replay_enabled_is_available(settings, mapping, clock,
         )
         assert piper["active"] is True
         functions = {item["id"]: item for item in piper["functions"]}
-        assert functions["execute"]["status"] == "available"
-        assert functions["execute"]["detail"].startswith("系统意图已启用")
+        # The P3c replay relay merged into the joints surface on 2026-11-30:
+        # there is no separate execute function, and the panel readiness comes
+        # from /api/piper/replay/status instead of the function status.
+        assert "execute" not in functions
+        assert functions["joints"]["status"] in {"available", "read_only"}
+        status = service.piper_replay_status()
+        assert status["enabled"] is True
+        assert status["reachable"] is True
+        assert status["ready"] is True
         assert functions["teach"]["status"] == "not_configured"
     finally:
         service.close()

@@ -3,8 +3,9 @@
 > Status: **Partially verified**, 2026-11-29. The Studio relay, local
 > trajectory store, preview token and mock-gateway tests are implemented. On
 > 2026-11-30 the owner removed the operator-facing confirmation phrase and
-> checklist: one **执行回放** click now runs `validate` and then `execute`. A
-> physical e-stop is planned but not installed. A
+> checklist: one **执行回放** click now runs `validate` and then `execute`, and
+> the replay panel merged into the joints surface (`/execute` redirects there).
+> A physical e-stop is planned but not installed. A
 > first supervised hardware replay through the Studio completed one 8 s smoke
 > and aborted one in-flight replay on a system stop. On the same day the first
 > **real teach-episode replay** completed through the same path: EP50 of the
@@ -18,8 +19,9 @@
 > `jcheng-system/e2e/reports/20261129_piper_teach_replay/` plus
 > `evidence/20261129_piper_teach_replay/` (real teach segment).
 
-The PiPER X workspace exposes an `execute` surface at
-`/devices/agilex.piper-x/execute`. It validates and executes one bounded
+The PiPER X workspace exposes the replay panel on the joints surface at
+`/devices/agilex.piper-x/joints` (merged 2026-11-30; the old `/execute` route
+redirects there and keeps `?trajectory=`). It validates and executes one bounded
 `JOINT_TRAJECTORY` through the system layer's single motion entry
 (`POST /v1/motion/validate` + `POST /v1/motion/execute`). The Studio is an
 intent forwarder: it never acquires a lease, never opens CAN or DDS, and never
@@ -63,12 +65,12 @@ Studio.
 |---|---|
 | `backend/app/adapters/piper_replay.py` | loopback HTTP client: contract/state/safety/health reads and the two motion intents; no lease method |
 | `backend/app/application/piper_replay_ops.py` | local trajectory store, preview token (internal; binds the trajectory hash, lease and holder to the execute call), audit events |
-| `/devices/agilex.piper-x/execute` | operator surface: live state/safety, trajectory list, smoke generator, JSON import, one-click execute, stop |
+| `/devices/agilex.piper-x/joints` (replay panel) | operator surface: live state/safety, trajectory list, smoke generator, JSON import, one-click execute, stop |
 | `POST /api/piper/replay/poses/{pose_id}/plan` | measured-to-registered-pose planner: reads the live `/v1/state`, writes a two-point joint-space trajectory (≤3 deg/s, ≥2 s) into the local store and returns its summary. It commands nothing; the operator still supplies the lease and presses execute. |
 
 The joints surface (`/devices/agilex.piper-x/joints`) lists the catalog's
 registered poses and offers an **到达** action per pose. It calls the planner
-and opens the execute surface with `?trajectory=<id>` selected; it stays
+and opens the replay panel with `?trajectory=<id>` selected; it stays
 disabled unless the backend is bound to the arm and `/v1` is ready with replay
 enabled. A registered pose is a registration, not a safety envelope.
 

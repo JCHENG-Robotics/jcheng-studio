@@ -284,12 +284,14 @@ devices:
         implementation: available
         description: 接入状态、能力矩阵、关键事实与 P2/P3 前置条件。
       - id: joints
-        title: 关节与限位
+        title: 关节与回放
         route: "joints"
         capability: arm.joint_feedback
         access: read
         implementation: available
-        description: 6 关节登记限位、速度与未验证项；登记位姿可生成到达轨迹，执行走系统回放。
+        description: >-
+          6 关节登记限位与速度、登记位姿、轨迹库与受监督回放；回放仍由系统层
+          判定租约、限位与停止。
       - id: profile
         title: 设备档案
         route: "profile"
@@ -314,16 +316,6 @@ devices:
         implementation: planned
         phase: P3b
         description: 复用 SafetySupervisor 判定；回放不直接执行运动。
-      - id: execute
-        title: 轨迹回放（受监督执行）
-        route: "execute"
-        capability: arm.position_control
-        access: intent
-        implementation: available
-        requires_gateway: true
-        description: >-
-          预览并回放一条受限关节轨迹；系统层应用租约、限位、逐帧 CAN 确认与
-          停止锁存，Studio 只转发意图，不持有租约。
       - id: diagnostics
         title: 诊断
         route: "diagnostics"

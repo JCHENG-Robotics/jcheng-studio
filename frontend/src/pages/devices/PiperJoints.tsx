@@ -4,6 +4,7 @@ import { api, ApiError } from "../../api/client";
 import type { DeviceEntry } from "../../api/types";
 import { Button, Card, ErrorBanner, StatusChip } from "../../components/ui";
 import { DeviceStatusChip } from "../../devices/ui";
+import { PiperExecute } from "./PiperExecute";
 
 export function PiperJoints({ device }: { device: DeviceEntry }) {
   const navigate = useNavigate();
@@ -19,7 +20,7 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
     try {
       const plan = await api.piperReplayPosePlan(poseId);
       navigate(
-        `/devices/${device.id}/execute?trajectory=${encodeURIComponent(plan.id)}`,
+        `/devices/${device.id}/joints?trajectory=${encodeURIComponent(plan.id)}`,
       );
     } catch (caught) {
       setArriveError(
@@ -39,8 +40,8 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
         />
         <span>
           {readable
-            ? "只读 /v1 已连接，但本页仍只展示登记档案；实时关节反馈在 P2 反馈面板接入后显示。"
-            : "没有实时关节反馈：P2 只读后端未接入。下表是登记限位，不是安全包络。"}
+            ? "只读 /v1 已连接；登记档案见下表，实时实测与回放在页面下方。"
+            : "P2 只读后端未接入；下表是登记限位，不是安全包络。回放网关启用后，实时实测在页面下方显示。"}
         </span>
       </div>
 
@@ -158,12 +159,14 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
             单位：度，关节顺序 joint1–joint6。「实机记录」表示数值来自实机测量或
             已完成的实机执行，不表示该位姿对每台单元都安全。回放前实测位姿需与轨迹
             首点一致，系统不会把臂拉到起点；执行仍由系统层按限位与租约判定。
-            「到达」按当前实测位姿生成一条 ≤3°/s 的两点轨迹并跳到轨迹回放页；
-            Studio 不执行运动，仍需操作员预览、提供系统租约并输入确认短语。
+            「到达」按当前实测位姿生成一条 ≤3°/s 的两点轨迹，并在下方回放面选中；
+            Studio 不执行运动，仍需操作员提供系统租约并点击执行。
             网关未就绪或回放未启用时按钮不可用。
           </p>
         </Card>
       )}
+
+      <PiperExecute embedded />
 
       <div className="grid grid-2">
         <Card title="读数前置条件" subtitle="P2 只读接入的出口条件">
