@@ -645,6 +645,14 @@ select:focus-visible {
   cursor: pointer;
 }
 
+.pose-source {
+  margin-top: 4px;
+  max-width: 26rem;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .row-selected {
   background: rgba(90, 169, 255, 0.12) !important;
   box-shadow: inset 2px 0 0 var(--accent);

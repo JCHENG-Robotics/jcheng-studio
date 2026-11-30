@@ -934,6 +934,12 @@ def piper_replay_smoke(request: Request) -> dict[str, Any]:
     return _service(request).piper_replay_smoke()
 
 
+@router.post("/piper/replay/poses/{pose_id}/plan")
+def piper_replay_pose_plan(pose_id: str, request: Request) -> dict[str, Any]:
+    """Create a measured-to-registered-pose trajectory in the local store."""
+    return _service(request).piper_replay_pose_plan(pose_id)
+
+
 @router.post("/piper/replay/validate")
 def piper_replay_validate(
     body: PiperReplayValidateIn, request: Request

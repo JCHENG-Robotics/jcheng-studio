@@ -1,10 +1,34 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api, ApiError } from "../../api/client";
 import type { DeviceEntry } from "../../api/types";
-import { Card, StatusChip } from "../../components/ui";
+import { Button, Card, ErrorBanner, StatusChip } from "../../components/ui";
 import { DeviceStatusChip } from "../../devices/ui";
 
 export function PiperJoints({ device }: { device: DeviceEntry }) {
+  const navigate = useNavigate();
+  const [arriving, setArriving] = useState<string | null>(null);
+  const [arriveError, setArriveError] = useState<string | null>(null);
   const readable =
     device.binding.status === "read_only" || device.binding.status === "available";
+  const canPlan = device.active && device.binding.status === "available";
+
+  const arrive = async (poseId: string) => {
+    setArriveError(null);
+    setArriving(poseId);
+    try {
+      const plan = await api.piperReplayPosePlan(poseId);
+      navigate(
+        `/devices/${device.id}/execute?trajectory=${encodeURIComponent(plan.id)}`,
+      );
+    } catch (caught) {
+      setArriveError(
+        caught instanceof ApiError ? `${caught.code}: ${caught.message}` : String(caught),
+      );
+    } finally {
+      setArriving(null);
+    }
+  };
 
   return (
     <div className="page">
@@ -19,6 +43,10 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
             : "没有实时关节反馈：P2 只读后端未接入。下表是登记限位，不是安全包络。"}
         </span>
       </div>
+
+      {arriveError && (
+        <ErrorBanner message={arriveError} onDismiss={() => setArriveError(null)} />
+      )}
 
       <Card
         title="关节与登记限位"
@@ -65,6 +93,77 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
           固件里配置的限位可编辑，必须在交付单元上读取；J4/J5 的符号随固件版本变化。
         </p>
       </Card>
+
+      {device.poses.length > 0 && (
+        <Card
+          title="登记位姿"
+          subtitle="命名关节位姿；登记值，不是安全包络"
+          actions={
+            <StatusChip
+              tone="info"
+              label={`${device.poses.length} 个位姿`}
+              detail={device.poses.map((pose) => pose.id).join(", ")}
+            />
+          }
+        >
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>位姿</th>
+                  {device.joints.map((joint) => (
+                    <th key={joint.name}>{joint.name.replace("joint", "j")}</th>
+                  ))}
+                  <th>记录</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {device.poses.map((pose) => (
+                  <tr key={pose.id}>
+                    <td>
+                      <strong>{pose.label}</strong>
+                      <div className="pose-source muted">{pose.source}</div>
+                      {pose.note && (
+                        <div className="pose-source muted">{pose.note}</div>
+                      )}
+                    </td>
+                    {device.joints.map((joint) => (
+                      <td key={joint.name} className="mono">
+                        {pose.joints_deg[joint.name]?.toFixed(3)}°
+                      </td>
+                    ))}
+                    <td>
+                      <StatusChip
+                        tone={pose.verified ? "ok" : "warning"}
+                        label={pose.verified ? "实机记录" : "未实测"}
+                        detail={pose.source}
+                      />
+                    </td>
+                    <td>
+                      <Button
+                        variant="secondary"
+                        onClick={() => void arrive(pose.id)}
+                        disabled={!canPlan || arriving !== null}
+                      >
+                        {arriving === pose.id ? "生成中…" : "到达"}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="footnote">
+            单位：度，关节顺序 joint1–joint6。「实机记录」表示数值来自实机测量或
+            已完成的实机执行，不表示该位姿对每台单元都安全。回放前实测位姿需与轨迹
+            首点一致，系统不会把臂拉到起点；执行仍由系统层按限位与租约判定。
+            「到达」按当前实测位姿生成一条 ≤3°/s 的两点轨迹并跳到轨迹回放页；
+            Studio 不执行运动，仍需操作员预览、提供系统租约并输入确认短语。
+            网关未就绪或回放未启用时按钮不可用。
+          </p>
+        </Card>
+      )}
 
       <div className="grid grid-2">
         <Card title="读数前置条件" subtitle="P2 只读接入的出口条件">

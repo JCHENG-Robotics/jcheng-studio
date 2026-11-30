@@ -8,6 +8,21 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- PiPER X registered poses (2026-11-30): the joints/limits surface lists the
+  catalog's named `poses` — 起始位姿 from the 2026-11-29 R38 small-range
+  calibration start pose, and 视野垂直位 from the first waypoint of the
+  2026-11-30 wrist hand-eye trajectory — with per-joint degrees, the source and
+  a `verified` flag that means the values come from a hardware measurement or
+  a completed hardware execution. Each pose has an **到达** action:
+  `POST /api/piper/replay/poses/{id}/plan` reads the live measured state and
+  stores a two-point trajectory to the pose (≤3 deg/s, ≥2 s, firmware envelope
+  checked), then the execute surface opens with that trajectory selected. The
+  click commands nothing: preview, the operator's lease and the confirmation
+  phrase still gate execution, and the page never moves the arm itself.
+  The first supervised arrival ran on 2026-11-30: 视野垂直位, 2 points,
+  25.0 s, `COMPLETED` with `bus verified final target` and ≤0.08 deg final
+  error, then the lease was released and the supervisor disarmed. Evidence:
+  `evidence/20261130_piper_pose_arrival/`.
 - Real teach-episode replay (2026-11-29): `tools/piper/export_episode.py` can
   read the follower's `observation.state`, unnormalize the capture stack's
   `m100_100` values with the plugin calibration, select a frame window,

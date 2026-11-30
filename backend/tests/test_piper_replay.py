@@ -8,6 +8,7 @@ holder, the preview token, the confirmation phrase and the unknown outcome.
 from __future__ import annotations
 
 import json
+import math
 import threading
 from pathlib import Path
 from dataclasses import replace
@@ -255,6 +256,31 @@ def test_smoke_plan_is_measured_relative(settings, mapping, clock, gateway) -> N
         assert document["points"][0]["positions"] == [0.0] * 6
         assert document["points"][-1]["positions"] == [0.0] * 6
         assert document["points"][1]["positions"][0] == pytest.approx(0.0349066)
+    finally:
+        service.close()
+
+
+def test_registered_pose_plan_moves_from_the_measured_pose(
+    settings, mapping, clock, gateway
+) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        summary = service.piper_replay_pose_plan("start")
+        assert summary["valid"] is True
+        assert summary["point_count"] == 2
+        document = service.piper_replay_trajectory(summary["id"])
+        assert document["source"]["kind"] == "registered_pose"
+        assert document["points"][0]["positions"] == [0.0] * 6
+        assert document["points"][-1]["positions"][3] == pytest.approx(
+            math.radians(34.614)
+        )
+        # 34.614 deg at the 3 deg/s pose-plan speed, rounded up to 0.1 s.
+        assert document["points"][-1]["time_from_start"] == pytest.approx(11.6)
+        assert document["provenance"]["source_sha256"].startswith("sha256:")
+
+        with pytest.raises(ServiceError) as missing:
+            service.piper_replay_pose_plan("not-a-pose")
+        assert missing.value.code == "REPLAY_POSE_NOT_FOUND"
     finally:
         service.close()
 

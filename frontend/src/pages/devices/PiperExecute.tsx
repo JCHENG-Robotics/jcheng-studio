@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type {
   PiperReplayExecuteResult,
@@ -25,9 +26,12 @@ function outcomeTone(outcome: string): "ok" | "warning" | "fault" | "neutral" {
 }
 
 export function PiperExecute() {
+  const [searchParams] = useSearchParams();
   const [status, setStatus] = useState<PiperReplayStatus | null>(null);
   const [trajectories, setTrajectories] = useState<PiperReplayTrajectories | null>(null);
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(
+    () => searchParams.get("trajectory") ?? "",
+  );
   const [leaseId, setLeaseId] = useState("");
   const [holder, setHolder] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -53,7 +57,11 @@ export function PiperExecute() {
       const payload = await api.piperReplayTrajectories();
       setTrajectories(payload);
       const firstValid = payload.items.find((item) => item.valid);
-      setSelectedId((current) => current || firstValid?.id || "");
+      setSelectedId((current) =>
+        current && payload.items.some((item) => item.id === current)
+          ? current
+          : firstValid?.id || "",
+      );
       setError(null);
     } catch (caught) {
       setTrajectories(null);
@@ -212,6 +220,17 @@ export function PiperExecute() {
 
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
       {notice && <div className="banner banner-info">{notice}</div>}
+      {selected?.source?.kind === "registered_pose" && (
+        <div className="banner banner-warning">
+          <strong>到达登记位姿的轨迹。</strong>
+          <span>
+            这条轨迹从生成时的实测位姿移动到「{selected.name ?? selected.id}」，
+            关节空间、≤3°/s。预览时系统会重新核对实测起点、限位与停止锁存；
+            确认后仍需操作员租约与确认短语才会执行。到位后执行器保持最终目标，
+            但平台无抱闸，软件保持不是物理保证。
+          </span>
+        </div>
+      )}
       {status?.capture_connected && (
         <div className="banner banner-warning">
           <strong>采集服务已连接。</strong>

@@ -61,6 +61,13 @@ Studio.
 | `backend/app/adapters/piper_replay.py` | loopback HTTP client: contract/state/safety/health reads and the two motion intents; no lease method |
 | `backend/app/application/piper_replay_ops.py` | local trajectory store, preview token, confirmation phrase, audit events |
 | `/devices/agilex.piper-x/execute` | operator surface: live state/safety, trajectory list, smoke generator, JSON import, preview, execute, stop |
+| `POST /api/piper/replay/poses/{pose_id}/plan` | measured-to-registered-pose planner: reads the live `/v1/state`, writes a two-point joint-space trajectory (≤3 deg/s, ≥2 s) into the local store and returns its summary. It commands nothing; the operator still previews, supplies the lease and confirms. |
+
+The joints surface (`/devices/agilex.piper-x/joints`) lists the catalog's
+registered poses and offers an **到达** action per pose. It calls the planner
+and opens the execute surface with `?trajectory=<id>` selected; it stays
+disabled unless the backend is bound to the arm and `/v1` is ready with replay
+enabled. A registered pose is a registration, not a safety envelope.
 
 Trajectories are Studio-local JSON files under
 `JCHENG_PIPER_TRAJECTORY_DIR` (default

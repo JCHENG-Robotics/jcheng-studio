@@ -212,7 +212,7 @@ and `jcheng-system/e2e/reports/20261129_piper_replay/` (Partially verified).
 | Device | Platform | Binding | Workspace |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen (2026-11-28) | `local_armpi` | 11 existing surfaces, read-only / gated as before |
-| `agilex.piper-x` | Experimental, unverified | `gateway_v1` (system PiPER gateway, separate deployment) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c replay relay) |
+| `agilex.piper-x` | Experimental, unverified | `gateway_v1` (system PiPER gateway, separate deployment) | overview, joints/limits + registered poses, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c replay relay) |
 | `rokae.ar5` | Planned, P4 identity gate | `none` | overview and profile only; all `planned` |
 
 The ArmPi entry keeps the existing console and its `Frozen` status. It is not
@@ -220,6 +220,19 @@ deleted and its evidence is not migrated. PiPER X is the production execution
 arm target; the leader arm is a read-only teach input and never enters the
 control loop. AR5 stays `planned` until the six P4 identity-gate facts have a
 source or are explicitly recorded as unknown.
+
+The PiPER X joints/limits page also lists the catalog's named poses
+(`poses` in `configs/devices/catalog.yaml`): 起始位姿 from the 2026-11-29 R38
+small-range calibration start pose, and 视野垂直位 from the first waypoint of
+the 2026-11-30 wrist hand-eye trajectory. Each pose carries its source and a
+`verified` flag that means the values come from a hardware measurement or a
+completed hardware execution. A pose is a registration for comparison and
+manual placement, never a safety envelope: replay still requires the measured
+pose to match the trajectory start, and execution stays with the system layer.
+The **到达** action plans a two-point measured-to-pose trajectory (≤3 deg/s,
+≥2 s, firmware envelope checked) and opens the execute surface; it moves
+nothing by itself, and the operator's preview, lease and confirmation phrase
+still gate the move.
 
 ## 6. API
 

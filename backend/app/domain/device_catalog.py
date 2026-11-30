@@ -120,6 +120,26 @@ class DeviceJointLimit:
 
 
 @dataclass(frozen=True)
+class DevicePose:
+    id: str
+    label: str
+    joints_deg: tuple[tuple[str, float], ...]
+    source: str
+    verified: bool = False
+    note: str = ""
+
+    def to_public_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "label": self.label,
+            "joints_deg": {name: value for name, value in self.joints_deg},
+            "source": self.source,
+            "verified": self.verified,
+            "note": self.note,
+        }
+
+
+@dataclass(frozen=True)
 class DeviceEntry:
     id: str
     display_name: str
@@ -140,6 +160,7 @@ class DeviceEntry:
     sources: tuple[str, ...]
     functions: tuple[DeviceFunction, ...]
     joints: tuple[DeviceJointLimit, ...] = ()
+    poses: tuple[DevicePose, ...] = ()
     accessories: tuple[DeviceAccessory, ...] = ()
 
     def to_public_dict(self) -> dict[str, Any]:
@@ -161,6 +182,7 @@ class DeviceEntry:
             "contexts": [dict(item) for item in self.contexts],
             "sources": list(self.sources),
             "joints": [joint.to_public_dict() for joint in self.joints],
+            "poses": [pose.to_public_dict() for pose in self.poses],
             "accessories": [item.to_public_dict() for item in self.accessories],
             "functions": [item.to_public_dict() for item in self.functions],
         }
@@ -365,6 +387,31 @@ def _parse_joint(raw: dict[str, Any], index: int) -> DeviceJointLimit:
     )
 
 
+def _parse_pose(
+    raw: dict[str, Any], index: int, joint_names: tuple[str, ...]
+) -> DevicePose:
+    label = f"pose[{index}]"
+    pose_id = _id(raw.get("id"), f"{label}.id")
+    joints_raw = _mapping(raw.get("joints_deg"), f"{label}.joints_deg")
+    pose_joints = tuple(
+        (name, _number(value, f"{label}.joints_deg.{name}"))
+        for name, value in joints_raw.items()
+    )
+    _require(bool(pose_joints), f"{label}.joints_deg must not be empty")
+    _require(
+        tuple(name for name, _ in pose_joints) == joint_names,
+        f"{label}.joints_deg must list the device joints in order: {joint_names}",
+    )
+    return DevicePose(
+        id=pose_id,
+        label=_text(raw.get("label"), f"{label}.label"),
+        joints_deg=pose_joints,
+        source=_text(raw.get("source"), f"{label}.source"),
+        verified=bool(raw.get("verified", False)),
+        note=_text(raw.get("note", ""), f"{label}.note") if raw.get("note") else "",
+    )
+
+
 def _parse_device(
     raw: dict[str, Any], index: int, capabilities: dict[str, CapabilityDefinition]
 ) -> DeviceEntry:
@@ -425,6 +472,18 @@ def _parse_device(
         _parse_joint(_mapping(item, f"{label}.joints[{position}]"), position)
         for position, item in enumerate(_list(raw.get("joints", []), f"{label}.joints"))
     )
+    joint_names = tuple(joint.name for joint in joints)
+    poses = tuple(
+        _parse_pose(
+            _mapping(item, f"{label}.poses[{position}]"), position, joint_names
+        )
+        for position, item in enumerate(_list(raw.get("poses", []), f"{label}.poses"))
+    )
+    pose_ids = [pose.id for pose in poses]
+    _require(
+        len(set(pose_ids)) == len(pose_ids),
+        f"{label}.poses contains duplicate ids",
+    )
 
     return DeviceEntry(
         id=_id(raw.get("id"), f"{label}.id"),
@@ -449,6 +508,7 @@ def _parse_device(
         ),
         functions=functions,
         joints=joints,
+        poses=poses,
         accessories=accessories,
     )
 
