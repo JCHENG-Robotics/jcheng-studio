@@ -1,10 +1,13 @@
 """PiPER X replay surface operations.
 
 The Studio forwards two operator intents to the system PiPER gateway:
-``validate`` (preview) and ``execute`` (supervised replay). It never acquires
-or holds a lease; the operator supplies a lease id and the matching holder.
-A Studio-side preview token binds the approved trajectory hash, lease and
-holder to the execute call so a blind or swapped execution is refused.
+``validate`` (preview) and ``execute`` (supervised replay). When the caller
+does not supply a lease, the Studio asks the system gateway for a short-lived
+lease for the duration of the call and releases it afterwards; the system
+remains the lease authority. An operator-supplied lease id and holder still
+take precedence (headless tools). A Studio-side preview token binds the
+approved trajectory hash and holder to the execute call so a blind or swapped
+execution is refused.
 
 Trajectories are Studio-local JSON files (outside git). The operator imports an
 exported teach episode or generates a measured-relative smoke plan; the system
@@ -54,6 +57,18 @@ POSE_PLAN_MIN_DURATION_S = 2.0
 PREVIEW_TTL_S = 300.0
 MAX_TRAJECTORY_ID = 64
 MAX_LEASE_ID = 128
+# Lease windows requested from the system gateway. The bounds mirror
+# jcheng_system_core.authority (deadman <= 60 s, ttl <= 300 s). A preview only
+# needs a fence while the system pre-checks the command; execute needs the
+# deadman to outlive the blocking motion, because the arbiter re-checks the
+# lease after the bus read without refreshing the heartbeat.
+VALIDATE_LEASE_TTL_MS = 30_000
+VALIDATE_LEASE_DEADMAN_MS = 10_000
+EXECUTE_LEASE_DEADMAN_MARGIN_MS = 20_000
+EXECUTE_LEASE_TTL_MARGIN_MS = 20_000
+MAX_LEASE_DEADMAN_MS = 60_000
+MAX_LEASE_TTL_MS = 300_000
+DEFAULT_LEASE_HOLDER = "jcheng-studio"
 _TRAJECTORY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -257,19 +272,82 @@ class PiperReplayOperations:
             return
 
     @staticmethod
-    def _check_ids(trajectory_id: str, lease_id: str, holder: str) -> None:
+    def _check_ids(trajectory_id: str, lease_id: str = "", holder: str = "") -> None:
         if not trajectory_id.strip() or len(trajectory_id) > MAX_TRAJECTORY_ID:
             raise ServiceError(
                 "REPLAY_INVALID", "trajectory_id must be 1..64 chars", status_code=400
             )
-        if not lease_id.strip() or len(lease_id) > MAX_LEASE_ID:
+        if len(lease_id) > MAX_LEASE_ID:
             raise ServiceError(
-                "REPLAY_INVALID", "lease_id must be 1..128 chars", status_code=400
+                "REPLAY_INVALID", "lease_id must be at most 128 chars", status_code=400
             )
-        if not holder.strip() or len(holder) > MAX_LEASE_ID:
+        if len(holder) > MAX_LEASE_ID:
             raise ServiceError(
-                "REPLAY_INVALID", "holder must be 1..128 chars", status_code=400
+                "REPLAY_INVALID", "holder must be at most 128 chars", status_code=400
             )
+
+    @staticmethod
+    def _lease_pair(lease_id: str, holder: str) -> tuple[str, str] | None:
+        """Return the explicit lease pair, or None to request one from the system."""
+        lease_id = lease_id.strip()
+        holder = holder.strip()
+        if not lease_id and not holder:
+            return None
+        if not lease_id or not holder:
+            raise ServiceError(
+                "REPLAY_INVALID",
+                "lease_id and holder must be supplied together",
+                status_code=400,
+            )
+        return lease_id, holder
+
+    def _lease_holder(self) -> str:
+        holder = str(
+            getattr(self.settings, "piper_replay_lease_holder", "") or ""
+        ).strip()
+        return holder or DEFAULT_LEASE_HOLDER
+
+    @staticmethod
+    def _execute_lease_window_ms(duration_s: float) -> tuple[int, int]:
+        """(ttl_ms, deadman_ms) for one supervised execute."""
+        deadman = min(
+            MAX_LEASE_DEADMAN_MS,
+            max(
+                VALIDATE_LEASE_DEADMAN_MS,
+                int(math.ceil(duration_s * 1000.0)) + EXECUTE_LEASE_DEADMAN_MARGIN_MS,
+            ),
+        )
+        ttl = min(MAX_LEASE_TTL_MS, deadman + EXECUTE_LEASE_TTL_MARGIN_MS)
+        return ttl, deadman
+
+    def _release_piper_lease(
+        self, client: PiperReplayClient, lease: dict[str, Any], holder: str
+    ) -> bool:
+        """Best-effort release of a Studio-requested lease; never raises."""
+        lease_id = str(lease.get("lease_id", ""))
+        if not lease_id:
+            return False
+        try:
+            released = client.release_lease(lease_id, holder=holder)
+        except PiperReplayError as exc:
+            self._record_piper(
+                "PIPER_REPLAY_LEASE_RELEASE",
+                "failed",
+                {
+                    "lease_id": lease_id,
+                    "holder": holder,
+                    "error": exc.to_public_dict(),
+                },
+                "LEASE_RELEASE_FAILED",
+            )
+            return False
+        self._record_piper(
+            "PIPER_REPLAY_LEASE_RELEASE",
+            "released" if released else "not_released",
+            {"lease_id": lease_id, "holder": holder},
+            None if released else "LEASE_NOT_RELEASED",
+        )
+        return released
 
     @staticmethod
     def _confirm_phrase(trajectory: dict[str, Any]) -> str:
@@ -450,8 +528,9 @@ class PiperReplayOperations:
 
         The plan is a two-point joint-space move from the live measured pose to
         the catalog pose at a bounded speed. It is only a stored trajectory:
-        the operator still previews it and supplies the lease. The system
-        gateway re-checks the measured start pose, limits and the stop latch.
+        the operator still previews it and presses execute, where the Studio
+        requests the short-lived lease. The system gateway re-checks the
+        measured start pose, limits and the stop latch.
         """
         client = self._piper_client()
         device = self.device_catalog.get_device(self.settings.device_id)
@@ -600,18 +679,33 @@ class PiperReplayOperations:
 
     # -------------------------------------------------------------- validate
     def piper_replay_validate(
-        self, *, trajectory_id: str, lease_id: str, holder: str
+        self, *, trajectory_id: str, lease_id: str = "", holder: str = ""
     ) -> dict[str, Any]:
         self._check_ids(trajectory_id, lease_id, holder)
+        explicit_lease = self._lease_pair(lease_id, holder)
         client = self._piper_client()
         trajectory = self._read_document(trajectory_id)
+        contract: dict[str, Any] = {}
+        acquired: dict[str, Any] | None = None
+        auto_lease = explicit_lease is None
         try:
             contract = client.contract()["contract"]
+            if explicit_lease is not None:
+                lease_id, holder = explicit_lease
+            else:
+                holder = self._lease_holder()
+                acquired = client.acquire_lease(
+                    contract=contract,
+                    holder=holder,
+                    ttl_ms=VALIDATE_LEASE_TTL_MS,
+                    deadman_ms=VALIDATE_LEASE_DEADMAN_MS,
+                )
+                lease_id = str(acquired.get("lease_id", ""))
             command = trajectory_command(
                 contract=contract,
                 trajectory=trajectory,
-                lease_id=lease_id.strip(),
-                holder=holder.strip(),
+                lease_id=lease_id,
+                holder=holder,
                 source="jcheng-studio:piper-replay",
                 intent_id=f"intent-{secrets.token_hex(6)}",
                 idempotency_key=f"idem-{secrets.token_hex(8)}",
@@ -619,10 +713,14 @@ class PiperReplayOperations:
             validation = client.validate(command)
         except PiperReplayError as exc:
             raise self._piper_error(exc) from exc
+        finally:
+            if acquired is not None:
+                self._release_piper_lease(client, acquired, holder)
         details = {
             "trajectory_id": trajectory_id,
             "lease_id": lease_id,
             "holder": holder,
+            "lease_auto": auto_lease,
             "points_sha256": trajectory.get("points_sha256"),
             "approved": bool(validation.get("approved")),
             "reason_code": validation.get("reason_code"),
@@ -645,8 +743,11 @@ class PiperReplayOperations:
         self._previews()[token] = {
             "trajectory_id": trajectory_id,
             "points_sha256": trajectory.get("points_sha256"),
-            "lease_id": lease_id.strip(),
-            "holder": holder.strip(),
+            # An auto lease is released right after the preview, so it is not
+            # bound to the preview; execute requests a fresh one.
+            "lease_id": "" if auto_lease else lease_id,
+            "holder": holder,
+            "auto_lease": auto_lease,
             "expires_at": expires_at,
         }
         return {
@@ -665,6 +766,7 @@ class PiperReplayOperations:
                 "%Y-%m-%dT%H:%M:%SZ", time.gmtime(expires_at)
             ),
             "contract_hash": contract.get("contract_hash"),
+            "lease": {"auto": auto_lease, "holder": holder},
         }
 
     # --------------------------------------------------------------- execute
@@ -672,12 +774,13 @@ class PiperReplayOperations:
         self,
         *,
         trajectory_id: str,
-        lease_id: str,
-        holder: str,
+        lease_id: str = "",
+        holder: str = "",
         preview_token: str,
         confirm: str,
     ) -> dict[str, Any]:
         self._check_ids(trajectory_id, lease_id, holder)
+        explicit_lease = self._lease_pair(lease_id, holder)
         previews = self._previews()
         preview = previews.pop(preview_token, None)
         if preview is None:
@@ -692,16 +795,33 @@ class PiperReplayOperations:
                 "the preview token expired; validate again",
                 status_code=409,
             )
-        if (
-            preview["trajectory_id"] != trajectory_id
-            or preview["lease_id"] != lease_id.strip()
-            or preview["holder"] != holder.strip()
-        ):
+        auto_lease = bool(preview.get("auto_lease"))
+        if preview["trajectory_id"] != trajectory_id:
             raise ServiceError(
                 "REPLAY_PREVIEW_MISMATCH",
-                "the preview does not match this trajectory, lease or holder",
+                "the preview does not match this trajectory",
                 status_code=409,
             )
+        if auto_lease:
+            if explicit_lease is not None:
+                raise ServiceError(
+                    "REPLAY_PREVIEW_MISMATCH",
+                    "the preview requested a Studio lease; do not supply one",
+                    status_code=409,
+                )
+            holder = str(preview["holder"])
+        else:
+            if (
+                explicit_lease is None
+                or preview["lease_id"] != explicit_lease[0]
+                or preview["holder"] != explicit_lease[1]
+            ):
+                raise ServiceError(
+                    "REPLAY_PREVIEW_MISMATCH",
+                    "the preview does not match this lease or holder",
+                    status_code=409,
+                )
+            lease_id, holder = explicit_lease
         trajectory = self._read_document(trajectory_id)
         if trajectory.get("points_sha256") != preview["points_sha256"]:
             raise ServiceError(
@@ -728,11 +848,26 @@ class PiperReplayOperations:
             contract = client.contract()["contract"]
         except PiperReplayError as exc:
             raise self._piper_error(exc) from exc
+        acquired: dict[str, Any] | None = None
+        if auto_lease:
+            ttl_ms, deadman_ms = self._execute_lease_window_ms(
+                float(trajectory["duration_s"])
+            )
+            try:
+                acquired = client.acquire_lease(
+                    contract=contract,
+                    holder=holder,
+                    ttl_ms=ttl_ms,
+                    deadman_ms=deadman_ms,
+                )
+            except PiperReplayError as exc:
+                raise self._piper_error(exc) from exc
+            lease_id = str(acquired.get("lease_id", ""))
         command = trajectory_command(
             contract=contract,
             trajectory=trajectory,
-            lease_id=lease_id.strip(),
-            holder=holder.strip(),
+            lease_id=lease_id,
+            holder=holder,
             source="jcheng-studio:piper-replay",
             intent_id=f"intent-{secrets.token_hex(6)}",
             idempotency_key=f"idem-{secrets.token_hex(8)}",
@@ -741,10 +876,31 @@ class PiperReplayOperations:
             "trajectory_id": trajectory_id,
             "lease_id": lease_id,
             "holder": holder,
+            "lease_auto": auto_lease,
             "points_sha256": trajectory.get("points_sha256"),
             "confirm": expected,
         }
         try:
+            if acquired is not None:
+                # The preview's lease was released after the preview, so the
+                # fresh lease must pass the system pre-check before executing.
+                try:
+                    validation = client.validate(command)
+                except PiperReplayError as exc:
+                    raise self._piper_error(exc) from exc
+                if not validation.get("approved"):
+                    self._record_piper(
+                        "PIPER_REPLAY_VALIDATE",
+                        "rejected",
+                        details,
+                        "INTENT_REJECTED",
+                    )
+                    raise ServiceError(
+                        "INTENT_REJECTED",
+                        str(validation.get("reason_code") or "validation rejected"),
+                        status_code=409,
+                        details={"validation": validation},
+                    )
             result = client.execute(
                 command, idempotency_key=command["idempotency_key"]
             )
@@ -762,6 +918,9 @@ class PiperReplayOperations:
                 status_code=503,
                 details={"error": exc.to_public_dict()},
             ) from exc
+        finally:
+            if acquired is not None:
+                self._release_piper_lease(client, acquired, holder)
         outcome = str(result.get("outcome"))
         self._record_piper(
             "PIPER_REPLAY_EXECUTE",
@@ -772,5 +931,6 @@ class PiperReplayOperations:
         return {
             "trajectory_id": trajectory_id,
             "points_sha256": trajectory.get("points_sha256"),
+            "lease": {"auto": auto_lease, "holder": holder},
             "result": result,
         }

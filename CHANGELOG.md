@@ -101,6 +101,19 @@ All notable changes to this project are documented here. Format based on
 
 ### Changed
 
+- **PiPER replay requests its own short-lived system lease (2026-11-30).** The
+  replay surface no longer asks the operator to type a lease id and holder.
+  A `validate` or `execute` call without an explicit pair requests an `arm`
+  lease from the system gateway (`POST /v1/leases`, holder
+  `JCHENG_PIPER_LEASE_HOLDER`, default `jcheng-studio`) and releases it in a
+  `finally` block (`DELETE /v1/leases/{id}`), including after a rejection or an
+  unknown outcome. The preview lease uses a 10 s deadman / 30 s TTL; the
+  execute lease sizes its deadman to the trajectory duration + 20 s (≤60 s) so
+  the arbiter's post-motion check still sees a live lease. A conflicting lease
+  at the same priority is reported as `LEASE_CONFLICT`, not preempted. An
+  explicit operator-supplied pair still wins (headless tools). The system
+  layer remains the only lease issuer/validator and still applies limits,
+  deadman and the stop latch. Tests: `backend/tests/test_piper_replay.py`.
 - **PiPER replay executes in one click (2026-11-30, owner decision).** The
   execute surface no longer asks the operator to type the confirmation phrase
   or tick a checklist: **执行回放** calls the system `validate` and, only on

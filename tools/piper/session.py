@@ -3,8 +3,9 @@
 
 This CLI talks to the system gateway directly; it is not the Studio and it is
 not a motion entry. It arms/disarms the safety supervisor and acquires or
-releases the operator's control lease. The Studio never calls these endpoints;
-the operator copies the printed lease id and holder into the replay surface.
+releases the operator's control lease. The Studio only arms/disarms through
+this CLI; the replay surface requests its own short-lived lease for a call and
+releases it, so a manual lease is needed only for headless or longer sessions.
 
 The deployed PiPER gateway listens on 127.0.0.1:8768 (SSH tunnel) and uses
 ``JCHENG_PIPER_GATEWAY_TOKEN``. The contract is read from ``GET /v1/contract``.
@@ -212,7 +213,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"expires_at  : {payload.get('expires_at')}")
             print(f"deadman_ms  : {payload.get('deadman_ms')}")
             print()
-            print("Enter lease_id and holder in the Studio replay surface.")
+            print(
+                "The Studio requests its own short-lived lease per replay call; "
+                "use this one only for headless tools (pass lease_id and holder)."
+            )
             return 0
 
         if args.command == "release":

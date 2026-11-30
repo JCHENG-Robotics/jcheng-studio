@@ -180,8 +180,10 @@ ARMPI_CONSOLES_CONFIG=...           # optional console-router config path
 - A non-active device remains fully inspectable: its profile, joints, sources
   and capability map are readable, and every live surface says
   `not_connected` with the active device named.
-- The Studio never acquires a lease, opens a device, joins a DDS domain or
-  publishes a vendor topic, whichever workspace is open.
+- The Studio opens no device, joins no DDS domain and publishes no vendor
+  topic, whichever workspace is open. It holds no lease authority; the PiPER
+  replay surface requests a short-lived lease per call and releases it
+  ([PIPER_REPLAY.md](PIPER_REPLAY.md)).
 - When the active device is the ArmPi adapter, the topbar shows the live ArmPi
   state (source, connection, feedback age, faults, safety gate) and the stop
   button targets that adapter. When the active device is not ArmPi, the topbar
@@ -291,9 +293,9 @@ dependency changes only a status and its detail.
 - The replay page reads live state from the PiPER `/v1` gateway. The backend's
   local live-state pipeline is still the ArmPi adapter; the PiPER status is a
   gateway read, not the local adapter.
-- The replay surface requires an operator CLI for arm/lease (the Studio never
-  calls `/v1/leases` or the arm/disarm endpoints); the page shows the exact
-  commands.
+- The replay surface requires the operator CLI to arm (the Studio never calls
+  the arm/disarm endpoints); the lease itself is requested and released by the
+  Studio per call, and the page shows the arm command.
 - The console router is mock-verified. Child consoles are in-process logical
   backends, not OS processes; a process-per-console supervisor remains a
   deployment refinement. No hardware switch is claimed.

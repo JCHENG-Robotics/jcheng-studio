@@ -83,10 +83,14 @@ class Settings:
     teleop_status_url: str | None = None
     teleop_status_timeout_s: float = 1.0
     system_stop_enabled: bool = False
-    # PiPER X replay surface: two system intents (validate/execute) with an
-    # operator-supplied lease. It never acquires a lease and never opens CAN.
+    # PiPER X replay surface: two system intents (validate/execute). When the
+    # operator does not supply a lease, the Studio requests a short-lived one
+    # from the system gateway and releases it after the call; it holds no lease
+    # authority and never opens CAN.
     piper_replay_enabled: bool = False
     piper_replay_timeout_s: float = 90.0
+    # Holder name recorded on Studio-requested leases (audit trail).
+    piper_replay_lease_holder: str = "jcheng-studio"
     # Studio-local replay trajectories (outside git). The system gateway owns
     # the only motion authority; these files are operator-imported data.
     piper_replay_trajectory_dir: Path = Path.home() / ".local" / "state" / "jcheng-studio" / "piper-trajectories"
@@ -265,8 +269,9 @@ class Settings:
                 "ARMPI_GATEWAY_V1_TOKEN"
             )
         # PiPER replay is a hardware-only intent surface. It reuses the /v1
-        # coordinates, requires an operator lease, and implies the system stop
-        # so a stop is always reachable from the same console.
+        # coordinates, requests a short system lease per call when the operator
+        # supplies none, and implies the system stop so a stop is always
+        # reachable from the same console.
         piper_replay_flag = _env_bool("ARMPI_PIPER_REPLAY", False)
         piper_replay_enabled = piper_replay_flag and resolved_mode is Mode.HARDWARE
         if piper_replay_flag and resolved_mode is not Mode.HARDWARE:
@@ -299,6 +304,11 @@ class Settings:
                 str(Path.home() / ".local" / "state" / "jcheng-studio" / "piper-trajectories"),
             )
         ).expanduser()
+        piper_replay_lease_holder = (
+            os.getenv("JCHENG_PIPER_LEASE_HOLDER", "").strip() or "jcheng-studio"
+        )
+        if len(piper_replay_lease_holder) > 128:
+            raise ValueError("JCHENG_PIPER_LEASE_HOLDER must be at most 128 chars")
         demo = _env_bool("ARMPI_DEMO", False)
         if demo and resolved_mode is not Mode.MOCK:
             raise ValueError(
@@ -393,6 +403,7 @@ class Settings:
             piper_replay_enabled=piper_replay_enabled,
             piper_replay_timeout_s=piper_replay_timeout_s,
             piper_replay_trajectory_dir=piper_replay_trajectory_dir,
+            piper_replay_lease_holder=piper_replay_lease_holder,
             capture_url=capture_url,
             capture_token=capture_token,
             capture_timeout_s=capture_timeout_s,

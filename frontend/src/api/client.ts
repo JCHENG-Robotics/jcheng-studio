@@ -610,24 +610,26 @@ export const api = {
       { method: "POST" },
     );
   },
+  // The lease pair is optional: without it the backend requests a short-lived
+  // system lease for the call. Headless tools may still pass an explicit one.
   async piperReplayValidate(input: {
     trajectoryId: string;
-    leaseId: string;
-    holder: string;
+    leaseId?: string;
+    holder?: string;
   }): Promise<PiperReplayValidation> {
     return request<PiperReplayValidation>("/api/piper/replay/validate", {
       method: "POST",
       body: JSON.stringify({
         trajectory_id: input.trajectoryId,
-        lease_id: input.leaseId,
-        holder: input.holder,
+        lease_id: input.leaseId ?? "",
+        holder: input.holder ?? "",
       }),
     });
   },
   async piperReplayExecute(input: {
     trajectoryId: string;
-    leaseId: string;
-    holder: string;
+    leaseId?: string;
+    holder?: string;
     previewToken: string;
     confirm: string;
   }): Promise<PiperReplayExecuteResult> {
@@ -635,8 +637,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({
         trajectory_id: input.trajectoryId,
-        lease_id: input.leaseId,
-        holder: input.holder,
+        lease_id: input.leaseId ?? "",
+        holder: input.holder ?? "",
         preview_token: input.previewToken,
         confirm: input.confirm,
       }),

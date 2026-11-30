@@ -1,6 +1,8 @@
 """Local UI concurrency lock with TTL and heartbeat.
 
-This is **not** a motion lease. The Studio forwards the operator's
+This is **not** a motion lease. Apart from the short-lived lease the PiPER
+replay surface requests per call and releases
+(``app/adapters/piper_replay.py``), the Studio forwards the operator's
 System-issued lease to ``jcheng-system`` and never acquires, checks, renews,
 releases or holds motion authority itself. ``LeaseManager`` only keeps one
 console/session from racing another console/session in the UI; the system layer

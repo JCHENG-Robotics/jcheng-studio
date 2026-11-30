@@ -108,14 +108,15 @@ pinned contract, bus verification and a measured-state requirement. A
 validation refusal is recorded as `intent_rejected`; an UNKNOWN result is
 recorded as `intent_unknown` and degrades the session. No retry is attempted.
 
-The PiPER X replay surface uses a separate POST-only client,
+The PiPER X replay surface uses a separate client,
 `backend/app/adapters/piper_replay.py`, against the same two endpoints with a
 `JOINT_TRAJECTORY` command (`profile=fast`). It reads the deployed contract and
-serves trajectories from a Studio-local JSON store. It has no lease method and
-no stop method; its execute call carries an
-operator-supplied `lease_id` and `holder`, and the Studio-side preview token
-binds the trajectory hash, lease and holder to that call. The Studio still
-never calls `/v1/leases`; arm/disarm and lease acquisition are operator CLI
+serves trajectories from a Studio-local JSON store. It has no arm/reset/stop
+method; each validate/execute call without an explicit pair requests a
+short-lived `arm` lease (`POST /v1/leases`) and releases it
+(`DELETE /v1/leases/{id}`), and the Studio-side preview token binds the
+trajectory hash and holder to the execute call. An explicit operator-supplied
+`lease_id` and `holder` still win; arm/disarm remain operator CLI
 actions (`jcheng-system/tools/piper/session.py`). See
 [PIPER_REPLAY.md](PIPER_REPLAY.md).
 

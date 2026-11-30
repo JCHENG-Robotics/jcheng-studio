@@ -3,9 +3,13 @@
 This is a separate client from the read-only ``/v1`` client and the M2b joint
 intent client. It reaches the jcheng-system PiPER gateway over loopback HTTP,
 reads the deployed contract and the registered replay trajectories, and
-forwards exactly two motion intents: validate and execute. It never acquires,
-renews, releases or revokes a lease. The operator supplies a lease id and the
-matching holder; the system layer owns the lease, limits and stop latch.
+forwards exactly two motion intents: validate and execute. It also asks the
+system gateway for a short-lived lease (``POST /v1/leases``) and releases it
+(``DELETE /v1/leases/{id}``) on the operator's behalf, so the replay surface
+needs no manual lease id. The system layer stays the only lease authority: it
+issues, validates, expires and revokes the lease, and still applies limits,
+deadman and the stop latch. An operator-supplied lease pair still wins when the
+caller provides one (headless tools).
 
 The execute call is synchronous on the system side, so the timeout is set by
 the trajectory duration plus a margin; a timeout is an unknown outcome, never
@@ -18,6 +22,7 @@ import json
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import ProxyHandler, Request, build_opener
 
 from .loopback import require_loopback
@@ -30,6 +35,11 @@ REPLAY_PROFILE = "fast"
 MAX_VELOCITY_RAD_S = 2.0
 MAX_ACCELERATION_RAD_S2 = 5.0
 EXECUTE_MARGIN_S = 15.0
+# JOINT_TRAJECTORY is checked against the "arm" scope. Priority 100 matches the
+# session CLI default, so a Studio-requested lease conflicts with an operator's
+# live lease instead of silently preempting it.
+LEASE_SCOPE = "arm"
+LEASE_PRIORITY = 100
 
 
 class PiperReplayError(RuntimeError):
@@ -242,6 +252,53 @@ class PiperReplayClient:
         )
         self._validate_result(payload)
         return payload
+
+    # -- system lease, requested on the operator's behalf ------------------
+    def acquire_lease(
+        self,
+        *,
+        contract: dict[str, Any],
+        holder: str,
+        ttl_ms: int,
+        deadman_ms: int,
+        priority: int = LEASE_PRIORITY,
+    ) -> dict[str, Any]:
+        """Ask the system gateway for a short-lived arm lease."""
+        if not holder.strip():
+            raise PiperReplayError("holder is required", code="INVALID_COMMAND")
+        payload = self._request(
+            "POST",
+            "/v1/leases",
+            {
+                "holder": holder.strip(),
+                "scope": LEASE_SCOPE,
+                "mode": "exclusive",
+                "priority": int(priority),
+                "ttl_ms": int(ttl_ms),
+                "deadman_ms": int(deadman_ms),
+                "contract": dict(contract),
+            },
+        )
+        lease_id = payload.get("lease_id")
+        if not isinstance(lease_id, str) or not lease_id:
+            raise PiperReplayError(
+                "lease payload is missing lease_id", code="INVALID_PAYLOAD"
+            )
+        if str(payload.get("holder", "")) != holder.strip():
+            raise PiperReplayError(
+                "lease payload holder does not match the request",
+                code="INVALID_PAYLOAD",
+            )
+        return payload
+
+    def release_lease(self, lease_id: str, *, holder: str) -> bool:
+        """Release a Studio-requested lease; False means still held."""
+        payload = self._request(
+            "DELETE",
+            f"/v1/leases/{quote(lease_id, safe='')}",
+            {"holder": holder.strip()},
+        )
+        return bool(payload.get("released"))
 
     # -- stop is delegated to the system stop client ----------------------
     @staticmethod

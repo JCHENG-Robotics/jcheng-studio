@@ -212,8 +212,8 @@ class DeviceOperations:
                         "kind": kind,
                         "status": AVAILABLE,
                         "detail": (
-                            "系统 /v1 已连接；只读 + 意图（租约由操作员提供，"
-                            "Studio 不持有租约）。"
+                            "系统 /v1 已连接；只读 + 意图（Studio 按需申请短租约"
+                            "并立即释放，不持有租约权威）。"
                         ),
                     }
                 return {
