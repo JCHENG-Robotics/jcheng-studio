@@ -24,11 +24,17 @@
 > not installed. The emergency stop was cleared afterwards with one vendor
 > resume frame (no joint target); the arm is in standby and **must not receive
 > a CAN move until it is physically repositioned inside the envelope**.
+> On 2026-11-30 the Studio-requested short lease was verified against the real
+> Orin gateway: one supervised 8 s smoke completed (`COMPLETED`, bus verified)
+> with the Studio acquiring and releasing every lease itself, and a validate
+> while `DISARMED` was rejected without leaving a lease behind. The arm had been
+> repositioned inside the envelope before that session.
 > Evidence: `jcheng-system/e2e/reports/20261129_piper_replay/` (smoke/stop),
 > `jcheng-system/e2e/reports/20261129_piper_teach_replay/` plus
 > `evidence/20261129_piper_teach_replay/` (real teach segment),
-> `evidence/20261130_piper_pose_arrival/` (registered-pose arrival) and
-> `evidence/20261130_piper_stop_measurement/` (stop measurement).
+> `evidence/20261130_piper_pose_arrival/` (registered-pose arrival),
+> `evidence/20261130_piper_stop_measurement/` (stop measurement) and
+> `evidence/20261130_piper_auto_lease/` (Studio-requested lease, real gateway).
 
 The PiPER X workspace exposes the replay panel on the joints surface at
 `/devices/agilex.piper-x/joints` (merged 2026-11-30; the old `/execute` route
