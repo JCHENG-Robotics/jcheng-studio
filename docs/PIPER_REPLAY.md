@@ -104,8 +104,11 @@ command envelope** before storing it.
 | `JCHENG_PIPER_TRAJECTORY_DIR` | Studio-local trajectory store | `~/.local/state/jcheng-studio/piper-trajectories` |
 | `ARMPI_SYSTEM_STOP` | implied by `ARMPI_PIPER_REPLAY=1` | unset |
 
-The deployed gateway is contract v0.3.0, which matches the Studio pin
-(`sha256:8bc92d…`). No hash override is needed for that deployment.
+At the time of this evidence the deployed gateway was contract v0.3.0
+(`sha256:8bc92d…`), matching the then-current Studio pin. The Studio pin is
+now v0.5.0 (`sha256:d2185f40…`); migrate the gateway to v0.5.0 before using
+the default handshake against it, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH`
+explicitly.
 
 ## 4. Operator flow
 
