@@ -21,9 +21,10 @@
 > v0.10.0 adds the PiPER capture (teach) surface, the PiPER replay relay, the
 > device console router and a one-command capture-stack launcher. The first
 > supervised PiPER replay is partially verified; the physical stop was measured
-> on 2026-11-30 and is not a hold or an e-stop. The M2b execute timeout now
-> covers the command duration (the fixed 2 s timeout aborted a real 3.0 s step
-> mid-motion). The robot-side gateway remains outside this repository.
+> on 2026-11-30 and is not a hold or an e-stop. The M2b execute timeout covers
+> the command duration: after the fixed 2 s timeout aborted a real 3.0 s step
+> mid-motion, one supervised 3.0 s step completed on the real gateway on
+> 2026-12-01. The robot-side gateway remains outside this repository.
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the
@@ -243,7 +244,7 @@ domain.
 | M2a session lifecycle, authorization refusal, seal/export hash and redaction | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py); [evidence](evidence/20261126_sessions/README.md) |
 | Contract adoption: `jcheng-interfaces` v0.5.0 (`>=0.5,<0.6`, hash `sha256:d2185f40…`) | Verified (L0, 2026-11-30) | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; [`tests/test_contract.py`](tests/test_contract.py) |
 | M2b joint intent validate + execute with a system lease (operator-supplied, or requested and released by the Studio per intent); one real PiPER joint step completed | Verified (L2 mock, 2026-11-26; auto-lease 2026-11-30; L5 real gateway, 2026-12-01) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py) (12 tests); [evidence](evidence/20261201_piper_m2b_step/README.md) |
-| M2b execute timeout sized by the command duration (`max(timeout_s, duration_s + 10 s)`) | Verified (L2, mock, 2026-11-30) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [CHANGELOG](CHANGELOG.md) |
+| M2b execute timeout sized by the command duration (`max(timeout_s, duration_s + 10 s)`) | Verified (L2, mock, 2026-11-30; a supervised 3.0 s step then completed, L5 real gateway, 2026-12-01) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [evidence](evidence/20261201_piper_m2b_step/README.md) |
 | M3 offline replay keeps commanded and measured separate, computes a joint delta only when the joint order is recorded, and exports a hashed analysis | Verified (L2, offline, 2026-11-26) | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py); [evidence](evidence/20261126_replay/README.md) |
 | PiPER X replay relay: validate/execute with a short-lived system lease requested per call (an explicit operator-supplied pair still wins) and released afterwards, a Studio preview token and a system-issued confirmation phrase (passed internally since 2026-11-30) | Verified (L2 mock, 2026-11-29; L5 real gateway smoke, 2026-11-30) | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py); [evidence](evidence/20261130_piper_auto_lease/README.md) |
 | Device console router: forwarded catalog/devices, guarded switch, busy lease refusal, WebSocket proxy and per-console config validation | Verified (L1/L2, mock, 2026-11-29) | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |

@@ -11,7 +11,8 @@
 > 关节/夹爪意图转发与 M3 离线会话回放已实现；系统 lease 可由操作员提供，或由
 > Studio 在每次意图时自行申请并释放，Studio 不持有租约权威，也不续租。M2b 的
 > `/v1/motion/execute` 超时现按命令时长计算（`max(timeout_s, duration_s + 10 s)`）；
-> 此前固定的 2 s 超时曾在真实 3.0 s step 中途触发并导致快速停止。M5 新增遥操作面板：轮询只读 teleop 状态 API，并提供
+> 此前固定的 2 s 超时曾在真实 3.0 s step 中途触发并导致快速停止；2026-12-01
+> 一次受监督的 3.0 s step 已在真实网关上完成。M5 新增遥操作面板：轮询只读 teleop 状态 API，并提供
 > 一个需显式开启的系统停止代理（`POST /v1/motion/stop`），不持有 lease、不执行运动。
 > 2026-11-28 新增设备优先控制台：设备选择页、`/api/devices` 设备目录，以及
 > ArmPi Ultra、PiPER X 与 AR5 的设备工作区。2026-11-29 新增 PiPER X 回放面：
@@ -225,7 +226,7 @@ tools/studio/start_studio.sh --demo
 | 真实 `jcheng-system` 只读网关的 WS 联调 | 已验证（L2，loopback，2026-11-26） | [`evidence/20261126_gateway_ws/integration.txt`](evidence/20261126_gateway_ws/integration.txt) |
 | M2a 会话生命周期、授权拒绝、封存/导出哈希与脱敏 | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py)；[证据](evidence/20261126_sessions/README.md) |
 | M2b 关节意图校验+执行：系统 lease 由操作员提供，或 Studio 每次意图自行申请并释放；一次真实 PiPER 关节步进完成 | 已验证（L2 mock，2026-11-26；自动租约 2026-11-30；L5 真实网关，2026-12-01） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)（12 项）；[证据](evidence/20261201_piper_m2b_step/README.md) |
-| M2b execute 超时按命令时长计算（`max(timeout_s, duration_s + 10 s)`） | 已验证（L2，mock，2026-11-30） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)；[CHANGELOG](CHANGELOG.md) |
+| M2b execute 超时按命令时长计算（`max(timeout_s, duration_s + 10 s)`） | 已验证（L2，mock，2026-11-30；随后一次受监督的 3.0 s step 完成，L5 真实网关，2026-12-01） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)；[证据](evidence/20261201_piper_m2b_step/README.md) |
 | M3 离线回放：commanded 与 measured 分离；仅在记录 joint_order 时计算关节 Δ；导出带哈希 | 已验证（L2，离线，2026-11-26） | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py)；[证据](evidence/20261126_replay/README.md) |
 | PiPER X 回放中继：每次调用向系统申请短租约（显式提供 lease/holder 时仍优先使用）并在结束后释放、Studio 预览令牌、确认短语 | 已验证（L2 mock，2026-11-29；L5 真实网关冒烟，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[证据](evidence/20261130_piper_auto_lease/README.md) |
 | 设备控制台 router：目录/设备转发、受门禁切换、忙租约拒绝、WebSocket 代理与控制台配置校验 | 已验证（L1/L2，mock，2026-11-29） | [`backend/tests/test_console_router.py`](backend/tests/test_console_router.py) |
