@@ -2,8 +2,8 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-11-30。版本 0.10.0，契约采用 `jcheng-interfaces`
-> v0.6.0。2026-11-30 证据中的已部署 PiPER 网关仍为 v0.3.0；使用默认握手前需先
+> 状态：**实验性**，2026-12-01。版本 0.10.0，契约采用 `jcheng-interfaces`
+> v0.6.0。2026-12-01 M4 证据中的已部署 PiPER 网关仍为 v0.5.0；使用默认握手前需先
 > 迁移网关，或显式设置 `ARMPI_GATEWAY_V1_CONTRACT_HASH`。
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
 > `/v1` REST 客户端（health、contract、state、safety）与只读 `/v1/ws/state` 订阅；
@@ -32,7 +32,9 @@
 > vendor resume（`0x150 emergency_stop=0x02`）清除急停，臂回到 standby。2026-11-29 首次
 > 通过本控制台完成 PiPER 受监督回放并记录在 `jcheng-system/e2e/reports/20261129_piper_replay/`：
 > **Partially verified**；停止不是保持、也不是物理急停，下一次 CAN 运动前必须支撑/复位
-> 机械臂并确认在包络内。机器人侧网关仍不在本仓库。
+> 机械臂并确认在包络内。2026-12-01 完成 M4 受监督硬件验收：一次经授权的 Studio
+> `JOINT_STEP`（joint1 +0.03 rad / 3.0 s）在真实网关上走到 `COMPLETED`，总线复核
+> 最终目标，系统停止锁存已武装但未触发。机器人侧网关仍不在本仓库。
 > 英文为正式版本，见 [README.md](README.md)；本文为中文对照。
 
 `jcheng-studio` 是 JCHENG 生态的 L4 操作台，也是 ArmPi Debug Studio 在生态中的

@@ -26,7 +26,7 @@
 | Item | State | Evidence |
 |---|---|---|
 | Admission manifest (`capability.yaml`) | Complete (2026-11-26) | `capability.yaml`; `tests/test_contract.py` |
-| Contract adoption: interfaces v0.6.0 (`>=0.6,<0.7`, `sha256:60e9afd2…`) | Complete (2026-11-30); deployed gateway still v0.3.0 | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; `tests/test_contract.py`; `docs/PIPER_REPLAY.md` |
+| Contract adoption: interfaces v0.6.0 (`>=0.6,<0.7`, `sha256:60e9afd2…`) | Complete (2026-12-01); the deployed gateway used in the 2026-12-01 M4 session was still v0.5.0 | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; `tests/test_contract.py`; `docs/PIPER_REPLAY.md` |
 | Repository scaffold, gate and CI | Complete (2026-11-26) | `scripts/check_repo_gate.sh`; CI `studio-gate` |
 | Console port (backend, UI, configs, tools) | Complete (2026-11-26) | `backend/tests/`; `frontend/`; [`docs/MIGRATION.md`](docs/MIGRATION.md) |
 | Mock HTTP API and offline validation | Complete (2026-11-26) | 220 passed; `evidence/20261126_replay/` |

@@ -2,9 +2,9 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-11-30. Version 0.10.0, on
+> Status: **Experimental** as of 2026-12-01. Version 0.10.0, on
 > `jcheng-interfaces` v0.6.0. The deployed PiPER gateway used in the
-> 2026-11-30 evidence was still v0.3.0, so migrate it to v0.6.0 before using
+> 2026-12-01 M4 evidence was still v0.5.0, so migrate it to v0.6.0 before using
 > the default handshake, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH` explicitly.
 > The frozen ArmPi Debug Studio console has been ported from the
 > `jcheng-manipulation` baseline. The read-only `/v1` REST client
@@ -24,7 +24,10 @@
 > on 2026-11-30 and is not a hold or an e-stop. The M2b execute timeout covers
 > the command duration: after the fixed 2 s timeout aborted a real 3.0 s step
 > mid-motion, one supervised 3.0 s step completed on the real gateway on
-> 2026-12-01. The robot-side gateway remains outside this repository.
+> 2026-12-01. The 2026-12-01 M4 supervised hardware acceptance then drove one
+> authorized Studio `JOINT_STEP` (joint1 +0.03 rad / 3.0 s) to a bus-verified
+> `COMPLETED` with the system stop latch armed but untriggered. The robot-side
+> gateway remains outside this repository.
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the
