@@ -94,7 +94,7 @@
 | 只读 `/v1` REST 客户端与诊断 | `backend/app/adapters/gateway_v1.py`；诊断页 | M1a 完成；已用 mock 网关验证 |
 | 只读 `/v1/ws/state` 订阅 | `backend/app/adapters/gateway_v1_stream.py`；诊断页 | M1b 完成；mock 与真实 `jcheng-system` 网关验证 |
 | M2a 操作会话存储与授权门禁 | `backend/app/sessions/`；诊断页 | 完成；SQLite 在仓库外，封存/导出已测试 |
-| M2b 关节/夹爪意图转发 | `backend/app/adapters/gateway_v1_intent.py`；诊断页 | 完成；系统 lease（操作员提供或 Studio 每次意图自行申请），mock 校验/执行已验证 |
+| M2b 关节/夹爪意图转发 | `backend/app/adapters/gateway_v1_intent.py`；诊断页 | 完成；系统 lease（操作员提供或 Studio 每次意图自行申请）；mock 校验/执行以及一次真实 PiPER 关节步进（L5，2026-12-01）已验证 |
 | M3 离线会话回放与 commanded/measured 分析 | `backend/app/analysis/session_replay.py`；诊断页 | 完成；带 provenance 的回放与哈希导出 |
 | PiPER X 回放中继（`validate` + `execute`，一键） | `backend/app/adapters/piper_replay.py`；`backend/app/application/piper_replay_ops.py`；`/joints` 页回放面板 | mock 网关已验证；首次实机会话为部分验证（系统证据） |
 | PiPER X 注册位姿与受监督到达 | `configs/devices/catalog.yaml`；`POST /api/piper/replay/poses/{id}/plan` | 部分验证（视野垂直位，2026-11-30）；点击只规划，执行仍由系统层校验租约 |
@@ -224,7 +224,7 @@ tools/studio/start_studio.sh --demo
 | 只读 `/v1/ws/state` 订阅 | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_gateway_v1_stream.py`](backend/tests/test_gateway_v1_stream.py)；[证据](evidence/20261126_gateway_ws/README.md) |
 | 真实 `jcheng-system` 只读网关的 WS 联调 | 已验证（L2，loopback，2026-11-26） | [`evidence/20261126_gateway_ws/integration.txt`](evidence/20261126_gateway_ws/integration.txt) |
 | M2a 会话生命周期、授权拒绝、封存/导出哈希与脱敏 | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py)；[证据](evidence/20261126_sessions/README.md) |
-| M2b 关节/夹爪意图校验+执行：系统 lease 由操作员提供，或 Studio 每次意图自行申请并释放 | 已验证（L2，mock 网关，2026-11-26；自动租约 2026-11-30） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)（12 项）；[证据](evidence/20261126_intent/README.md) |
+| M2b 关节意图校验+执行：系统 lease 由操作员提供，或 Studio 每次意图自行申请并释放；一次真实 PiPER 关节步进完成 | 已验证（L2 mock，2026-11-26；自动租约 2026-11-30；L5 真实网关，2026-12-01） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)（12 项）；[证据](evidence/20261201_piper_m2b_step/README.md) |
 | M2b execute 超时按命令时长计算（`max(timeout_s, duration_s + 10 s)`） | 已验证（L2，mock，2026-11-30） | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py)；[CHANGELOG](CHANGELOG.md) |
 | M3 离线回放：commanded 与 measured 分离；仅在记录 joint_order 时计算关节 Δ；导出带哈希 | 已验证（L2，离线，2026-11-26） | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py)；[证据](evidence/20261126_replay/README.md) |
 | PiPER X 回放中继：每次调用向系统申请短租约（显式提供 lease/holder 时仍优先使用）并在结束后释放、Studio 预览令牌、确认短语 | 已验证（L2 mock，2026-11-29；L5 真实网关冒烟，2026-11-30） | [`backend/tests/test_piper_replay.py`](backend/tests/test_piper_replay.py)；[证据](evidence/20261130_piper_auto_lease/README.md) |

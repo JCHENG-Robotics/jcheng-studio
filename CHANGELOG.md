@@ -101,6 +101,14 @@ All notable changes to this project are documented here. Format based on
 
 ### Changed
 
+- **M2b joint step verified on the real PiPER gateway (2026-12-01).** One
+  supervised `JOINT_STEP` (3.0 s, j1 +0.05 rad, below the 0.08 rad start
+  window) ran through the Diagnostics intent path with a Studio-requested
+  lease: `COMPLETED`, `bus verified final target`, the lease released, final
+  joint error 0.10°. The run also exercised the system `JOINT_STEP` executor
+  and its new start clamp: a start just outside the profile (j2 < 0, j3 > 0)
+  had produced a 0.56° deviation on the first attempt. Evidence:
+  `evidence/20261201_piper_m2b_step/`.
 - **M2b joint/gripper intent requests its own short-lived system lease
   (2026-11-30).** The Diagnostics intent panel no longer requires the operator
   to paste a system lease ID. With no `lease_id`, the Studio requests an `arm`
