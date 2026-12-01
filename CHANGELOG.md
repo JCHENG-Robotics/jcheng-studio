@@ -8,6 +8,11 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Adopted `jcheng-interfaces` v0.6.0 (2026-12-01): the capability manifest,
+  contract test and backend gateway adapter expectation move to `>=0.6,<0.7`
+  and the v0.6.0 contract hash. v0.6.0 adds the `ethernet_arm` kind to
+  `robot-profile.v2`; no other IDL or behaviour change. The deployed PiPER
+  gateway still reports v0.3.0 and needs migration or an explicit hash override.
 - **M4 supervised hardware acceptance (2026-12-01).** One owner-authorized
   Studio `JOINT_STEP` (`joint1` +0.03 rad / 3.0 s) ran on the real Orin
   gateway with a Studio-requested short-lived lease (`lease-52f8bce1e81b`) and

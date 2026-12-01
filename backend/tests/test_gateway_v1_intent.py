@@ -269,13 +269,13 @@ def test_joint_intent_validates_and_executes(intent_gateway, settings, monkeypat
     assert command["target_positions"] == [0.05]
     assert command["source"].startswith("studio:sess-")
     assert command["contract"]["contract_hash"] == EXPECTED_CONTRACT_HASH
-    # The adopted contract is v0.5.0; the tuple used to stay at 0.1.0 and only
+    # The adopted contract is v0.6.0; the tuple used to stay at 0.1.0 and only
     # passed because the gateway compares major + hash.
     assert (
         command["contract"]["major"],
         command["contract"]["minor"],
         command["contract"]["patch"],
-    ) == (0, 5, 0)
+    ) == (0, 6, 0)
 
 
 def test_gripper_intent_validates_and_executes(intent_gateway, settings, monkeypatch) -> None:

@@ -21,7 +21,7 @@ from .gateway_v1 import EXPECTED_CONTRACT_HASH, GatewayV1Error
 
 CONTRACT_VERSION = {
     "major": 0,
-    "minor": 5,
+    "minor": 6,
     "patch": 0,
     "contract_hash": EXPECTED_CONTRACT_HASH,
 }
