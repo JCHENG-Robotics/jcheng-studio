@@ -349,6 +349,50 @@ class PiperReplayOperations:
         )
         return released
 
+    def _abandoned_piper_leases(self) -> list[dict[str, Any]]:
+        leases = getattr(self, "_piper_abandoned_leases", None)
+        if leases is None:
+            leases = []
+            self._piper_abandoned_leases = leases
+        return leases
+
+    def _hold_piper_lease(self, lease: dict[str, Any], holder: str) -> None:
+        """Keep a Studio-requested lease after an unknown outcome.
+
+        Releasing it while the system may still be executing makes the
+        executor's per-frame lease gate abort the motion and take the
+        no-feedback quick-stop path, which can leave the unbraked arm outside
+        the envelope. Holding the lease lets the bounded, already-validated
+        motion finish; the lease then expires by its TTL (or is released by the
+        next Studio call).
+        """
+        lease_id = str(lease.get("lease_id", ""))
+        if not lease_id:
+            return
+        self._abandoned_piper_leases().append(
+            {"lease_id": lease_id, "holder": holder}
+        )
+        self._record_piper(
+            "PIPER_REPLAY_LEASE_HELD",
+            "held",
+            {"lease_id": lease_id, "holder": holder},
+            "INTENT_OUTCOME_UNKNOWN",
+        )
+
+    def _release_abandoned_piper_leases(self, client: PiperReplayClient) -> None:
+        """Best-effort release of leases held after a previous unknown outcome."""
+        for item in list(self._abandoned_piper_leases()):
+            try:
+                client.release_lease(item["lease_id"], holder=item["holder"])
+            except PiperReplayError:
+                continue
+            self._abandoned_piper_leases().remove(item)
+            self._record_piper(
+                "PIPER_REPLAY_LEASE_RELEASE",
+                "released",
+                {"lease_id": item["lease_id"], "holder": item["holder"]},
+            )
+
     @staticmethod
     def _confirm_phrase(trajectory: dict[str, Any]) -> str:
         return (
@@ -844,6 +888,7 @@ class PiperReplayOperations:
                 status_code=409,
             )
         client = self._piper_client()
+        self._release_abandoned_piper_leases(client)
         try:
             contract = client.contract()["contract"]
         except PiperReplayError as exc:
@@ -880,6 +925,7 @@ class PiperReplayOperations:
             "points_sha256": trajectory.get("points_sha256"),
             "confirm": expected,
         }
+        keep_lease = False
         try:
             if acquired is not None:
                 # The preview's lease was released after the preview, so the
@@ -905,6 +951,11 @@ class PiperReplayOperations:
                 command, idempotency_key=command["idempotency_key"]
             )
         except PiperReplayError as exc:
+            # The transport failed while the system may still be executing.
+            # Releasing now would make the executor's per-frame lease gate
+            # abort the motion and take the no-feedback quick-stop path (the
+            # arm can sag); keep the lease and let the bounded motion finish.
+            keep_lease = True
             self._record_piper(
                 "PIPER_REPLAY_UNKNOWN",
                 "unknown",
@@ -920,7 +971,10 @@ class PiperReplayOperations:
             ) from exc
         finally:
             if acquired is not None:
-                self._release_piper_lease(client, acquired, holder)
+                if keep_lease:
+                    self._hold_piper_lease(acquired, holder)
+                else:
+                    self._release_piper_lease(client, acquired, holder)
         outcome = str(result.get("outcome"))
         self._record_piper(
             "PIPER_REPLAY_EXECUTE",
