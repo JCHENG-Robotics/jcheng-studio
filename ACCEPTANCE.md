@@ -166,7 +166,7 @@
 
 | Claim | Level | Evidence |
 |---|---|---|
-| The manifest parses, matches `VERSION`, validates against the v1 schema and pins the interfaces v0.5.0 contract hash `sha256:d2185f40…` | L0 | `capability.yaml`; `tests/test_contract.py` |
+| The manifest parses, matches `VERSION`, validates against the v1 schema and pins the interfaces v0.6.0 contract hash `sha256:60e9afd2…` | L0 | `capability.yaml`; `tests/test_contract.py` |
 | `hardware_access: none`, `safety.class: observer` with `arm`/`gripper` intent scopes and an empty ROS runtime surface are declared | L0 | `capability.yaml`; `tests/test_contract.py` |
 | No device path, DDS/ROS interface, vendor topic, motion service or base-intent topic appears in scanned code, config or scripts | L0 | `tests/test_no_hardware.py` |
 | No model weight, session database, operator env file or oversized file is tracked | L0 | `scripts/check_repo_gate.sh` |

@@ -117,7 +117,7 @@ command envelope** before storing it.
 
 At the time of this evidence the deployed gateway was contract v0.3.0
 (`sha256:8bc92d…`), matching the then-current Studio pin. The Studio pin is
-now v0.5.0 (`sha256:d2185f40…`); migrate the gateway to v0.5.0 before using
+now v0.6.0 (`sha256:60e9afd2…`); migrate the gateway to v0.6.0 before using
 the default handshake against it, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH`
 explicitly.
 
