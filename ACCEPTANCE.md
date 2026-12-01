@@ -5,8 +5,9 @@
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
 > one-click replay, per-intent/per-replay short-lived lease, M2b timeout sizing,
-> teach-episode replay and physical stop measurement records, and the
-> 2026-12-01 M2b real joint-step record.
+> teach-episode replay and physical stop measurement records, the
+> 2026-12-01 M2b real joint-step record and the 2026-12-01 M4 supervised
+> hardware-acceptance record.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: the ported backend and UI, the read-only `/v1` REST and WebSocket
 > clients, the M2a session store, the M2b intent path (per-intent short-lived
@@ -19,9 +20,9 @@
 > `evidence/20261129_piper_teach_replay/`,
 > `evidence/20261130_piper_pose_arrival/`,
 > `evidence/20261130_piper_stop_measurement/`,
-> `evidence/20261130_piper_auto_lease/` and
-> `evidence/20261201_piper_m2b_step/`; no device was opened by
-> this repository and no DDS domain was joined.
+> `evidence/20261130_piper_auto_lease/`,
+> `evidence/20261201_piper_m2b_step/` and `evidence/20261201_piper_m4/`; no
+> device was opened by this repository and no DDS domain was joined.
 > The report is additive: the v0.1.0 scaffold acceptance remains in
 > `evidence/20261126_scaffold/`; the device-first record is in
 > `evidence/20261128_device_workspaces/`; the replay relay is in
@@ -158,6 +159,7 @@
 | Hardware | physical stop measurement, 2026-11-30 | L5 | Partially verified; one run, `STOP_LATCHED` + `ABORTED`, firmware emergency_stop, measured post-stop motion outside the envelope; not a hold or e-stop | `evidence/20261130_piper_stop_measurement/` |
 | Hardware | real-gateway auto-lease smoke, 2026-11-30 | L5 | Partially verified; validate/execute/release per call, 8 s `COMPLETED`, bus-verified target, ≤0.08 deg from the start; the deployed gateway was still contract v0.3.0 | `evidence/20261130_piper_auto_lease/` |
 | Hardware | M2b joint step on the real PiPER gateway, 2026-12-01 | L5 | Verified (one supervised run); j1 +0.05 rad / 3.0 s, `COMPLETED`, bus verified, final pose inside the envelope | `evidence/20261201_piper_m2b_step/` |
+| Hardware | M4 supervised hardware acceptance, 2026-12-01 | L5 | Verified (one supervised run); j1 +0.03 rad / 3.0 s via the Studio, auto lease `lease-52f8bce1e81b`, `COMPLETED`, bus verified, system evidence `ev-8a2ab07f38b6`, stop latch armed but not triggered | `evidence/20261201_piper_m4/` |
 | CI | `.github/workflows/ci.yml` jobs `studio-gate`, `console-tests`, `frontend-build` | L0/L1 | unverified until the first run | — |
 
 ## 2. Verified claims
@@ -221,20 +223,21 @@
 | The system stop path latched `STOP_LATCHED` and aborted the in-flight replay in 3.24 s (23 ms HTTP stop latency); the firmware went to emergency_stop/standby and the unbraked arm moved after the stop (max j2 −10.3°, j3 +6.6°, j4 +15.1° within 0.5 s; final outside the envelope) | L5 (hardware) | `evidence/20261130_piper_stop_measurement/` |
 | One vendor resume frame (`0x150 emergency_stop=0x02`, no joint target), sent with no other writer, cleared the firmware emergency stop (`arm_status` 1 → 0) and left the arm in standby | L5 (hardware) | `evidence/20261130_piper_stop_measurement/resume.json` |
 | The first supervised PiPER replay through the Studio completed a smoke run and aborted a stop test with a 9 ms HTTP stop; the physical stop is unverified | L5 (hardware) | `jcheng-system/e2e/reports/20261129_piper_replay/` |
+| The M4 supervised acceptance ran one authorized Studio intent on the real gateway: `joint1` +0.03 rad / 3.0 s, auto lease `lease-52f8bce1e81b`, limits and stop latch active, `COMPLETED`, bus verified, and the system gateway wrote its own `motion` record `ev-8a2ab07f38b6`; the arm stayed inside the envelope | L5 (hardware) | `evidence/20261201_piper_m4/` |
 
 ## 3. Not verified
 
 | Item | Reason | Risk |
 |---|---|---|
-| M2b joint-step repeatability and gripper | One supervised run only (j1, 0.05 rad, 3.0 s); the PiPER executor rejects `GRIPPER` because motor 7 is never enabled | Other joints, larger steps and the gripper are unproven on hardware |
-| M2b system-layer evidence on the real gateway | The 2026-12-01 step completed, but the gateway evidence JSONL was empty because the PiPER executor did not call `record_motion`; the fix is offline until the Orin copy is rebuilt and restarted | The system layer's own evidence is missing for that run |
+| M2b/M4 joint-step repeatability and gripper | Two supervised runs, both `joint1` (+0.05 and +0.03 rad); the PiPER executor rejects `GRIPPER` because motor 7 is never enabled | Other joints, larger steps and the gripper are unproven on hardware |
+| M4 stop-latch behaviour in the acceptance session | The stop latch was armed but never triggered in the 2026-12-01 M4 run; the only stop-path evidence is the 2026-11-30 measurement | A triggered stop during a Studio session is unverified; the software stop is not a hold or e-stop |
 | Gripper measured position in replay | `MotionResult` carries arm positions only | No gripper delta can be computed from this record |
 | Playwright browser E2E | Not run in this port | UI regressions are not yet caught in CI |
 | Teleop panel browser E2E and a real teleop process | Backend routes tested; panel is build-verified; the live run used the demo harness | UI/staleness rendering is not browser-tested |
 | Legacy gateway integration | No gateway in this repository | The ported hardware path is unproven here |
 | Legacy motion under the double switch | Mock adapter only in this pass; the frozen gateway is not in this repository | The deprecated transport is unproven here and is not a supported default |
 | PiPER X live read-only feedback (P2) | The `jcheng-system` P2 backend and the PiPER gateway are deployed outside this repository; no hardware session was recorded here | The workspace shows `not_configured`/`degraded` without a gateway; no hardware evidence is claimed here |
-| PiPER X replay hardware path (P3c) | The supervised smoke, stop test, teach-episode replay, registered-pose arrival and stop measurement ran, but the stop is not a hold or a physical e-stop; the 2026-12-01 M2b step ended inside the envelope (j2/j3 0.00°), so the 2026-11-30 out-of-envelope state is cleared | The physical e-stop is planned, not installed; the gateway evidence JSONL needs the system-side fix deployed |
+| PiPER X replay hardware path (P3c) | The supervised smoke, stop test, teach-episode replay, registered-pose arrival, stop measurement, M2b step and M4 acceptance ran, but the stop is not a hold or a physical e-stop; the 2026-12-01 runs ended inside the envelope, so the 2026-11-30 out-of-envelope state is cleared | The physical e-stop is planned, not installed; the stop latch has not been triggered since the 2026-11-30 measurement |
 | AR5 identity, SDK, URDF and controller | P4 identity gate not passed; no local assets | The AR5 workspace is `planned`; no code or plan uses it |
 | Device-first browser E2E | Specs were updated to the new entry path but not run here | Redirects and device navigation are build/browser-checked, not CI-tested |
 | Lease acquisition/ownership by the Studio | By design it acquires no motion lease; `/api/control/*` is a UI concurrency lock and the operator supplies the System lease | No end-to-end lease UI in this console yet |
@@ -297,7 +300,7 @@
 
 | Role | Name | Date |
 |---|---|---|
-| Operator | JerichoCheng | 2026-11-30 |
+| Operator | JerichoCheng | 2026-12-01 |
 | Reviewer | pending | — |
 
 ## 6. Machine-readable report
