@@ -39,7 +39,7 @@ hardware-only and opt-in (`ARMPI_MODE=hardware` + `ARMPI_SYSTEM_INTENT=1`).
 |---|---|
 | `ARMPI_GATEWAY_V1_URL` | Base URL, for example `http://<gateway-host>:8766`; unset means not configured |
 | `ARMPI_GATEWAY_V1_TOKEN` | Bearer token; never logged, never returned to the browser |
-| `ARMPI_GATEWAY_V1_CONTRACT_HASH` | Optional override; default is the pinned v0.1.0 hash |
+| `ARMPI_GATEWAY_V1_CONTRACT_HASH` | Optional override; default is the pinned v0.5.0 hash |
 | `ARMPI_GATEWAY_V1_TIMEOUT_S` | Connect/read timeout, default 2.0 s; must be positive |
 | `ARMPI_MODE` | `hardware` is required for intent; `mock` and `legacy` answer `409 SYSTEM_INTENT_REQUIRES_HARDWARE` |
 | `ARMPI_SYSTEM_INTENT` | `1` enables the intent endpoints in hardware mode; unset answers `403 SYSTEM_INTENT_DISABLED`. The Studio requests a short-lived lease per intent when none is supplied |

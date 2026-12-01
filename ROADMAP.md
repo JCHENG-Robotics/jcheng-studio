@@ -71,11 +71,13 @@
    lease (or uses one the operator supplies), the system layer applies
    limits/deadman/stop latch, and the Studio records L5 evidence alongside the
    system layer's own. Never from CI or unattended.
-2. **Recover the arm after the aborted first step.** The M2b timeout is fixed
-   (`duration_s + 10 s`), but the first real 3.0 s `JOINT_STEP` was aborted by
-   the old 2 s timeout, the lease release drove the system quick stop, and the
-   arm is in standby outside the envelope. Reposition/support it before any
-   further step or replay; the Studio commands no recovery move.
+2. **Arm recovery after the aborted first step is complete (2026-12-01).**
+   The system clamp fix plus a supervised corrective step brought the arm back
+   inside the envelope (j2 0.00°, j3 0.00°), and the clean M2b step ended inside
+   it. Before another move: a fresh per-session authorization, the system-side
+   `record_motion` evidence fix deployed on the Orin gateway (its JSONL was
+   still empty on the 2026-12-01 run), and the physical e-stop is still planned,
+   not installed. The Studio commands no recovery move.
 3. **PiPER X physical e-stop and real capture data.** The first
    supervised session is recorded in
    `jcheng-system/e2e/reports/20261129_piper_replay/`; the real teach-episode

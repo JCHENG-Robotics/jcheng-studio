@@ -197,6 +197,10 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- **M2b intent contract tuple (2026-12-01).** The intent command now carries
+  the adopted `v0.5.0` tuple (`0.5.0`) instead of the stale `0.1.0`. The
+  gateway compares major + hash only, so the 2026-12-01 real step passed with
+  the stale minor/patch. Test: `test_joint_intent_validates_and_executes`.
 - **Lease held on an unknown execute outcome (2026-12-01).** When a replay or
   M2b execute call fails in **transport** (timeout/unreachable), the Studio no
   longer releases its auto lease. Releasing it while the system may still be
