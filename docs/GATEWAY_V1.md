@@ -160,6 +160,9 @@ lease and executes no motion; it latches the system software stop. See
 - [`../evidence/20261126_gateway_v1/`](../evidence/20261126_gateway_v1/README.md),
   [`../evidence/20261126_gateway_ws/`](../evidence/20261126_gateway_ws/README.md)
   and [`../evidence/20261126_intent/`](../evidence/20261126_intent/README.md).
+- [`../evidence/20261201_piper_m2b_step/`](../evidence/20261201_piper_m2b_step/README.md):
+  one supervised `JOINT_STEP` on the real PiPER gateway (3.0 s, 0.05 rad,
+  `COMPLETED` with bus verification, Studio-requested lease released).
 - Real interop: the Studio client read `hello → state → safety` from the
   `jcheng-system` read-only gateway on loopback; see
   [`../evidence/20261126_gateway_ws/integration.txt`](../evidence/20261126_gateway_ws/integration.txt).

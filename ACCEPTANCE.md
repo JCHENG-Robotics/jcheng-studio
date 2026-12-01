@@ -135,7 +135,7 @@
 | Mock `/v1/ws/state` stream | `backend/tests/test_gateway_v1_stream.py` | L2 | pass (8 tests) | `evidence/20261126_gateway_ws/` |
 | Real `jcheng-system` read-only gateway WS | loopback integration probe | L2 | pass (hello → state → safety) | `evidence/20261126_gateway_ws/integration.txt` |
 | M2a session lifecycle, authorization gate, seal/export | `backend/tests/test_sessions.py` | L2 | pass (7 tests) | `evidence/20261126_sessions/` |
-| M2b joint/gripper intent validate + execute | `backend/tests/test_gateway_v1_intent.py` | L2 | pass (12 tests; per-intent short-lived lease and duration-sized timeout) | `evidence/20261126_intent/`; `backend/tests/test_gateway_v1_intent.py` |
+| M2b joint intent validate + execute; one real PiPER joint step (3.0 s, 0.05 rad, COMPLETED + bus verified) | `backend/tests/test_gateway_v1_intent.py`; real Orin gateway | L2 + L5 (2026-12-01) | pass (12 tests; per-intent short-lived lease and duration-sized timeout; one supervised step) | `evidence/20261201_piper_m2b_step/`; `backend/tests/test_gateway_v1_intent.py` |
 | M3 offline replay and hashed analysis export | `backend/tests/test_session_replay.py` | L2 | pass (4 tests) | `evidence/20261126_replay/` |
 | M5 teleop panel status + system stop proxy | `backend/tests/test_teleop_panel.py` | L2 | pass (10 tests; mock gateway run) | `evidence/20261126_teleop_panel/` |
 | Capability registry (19 fixed rows) | `backend/tests/test_capabilities.py` | L2 | pass (6 tests; hardware read-only + demo probes) | `evidence/20261127_capabilities/` |
