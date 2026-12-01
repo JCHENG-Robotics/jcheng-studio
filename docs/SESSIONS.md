@@ -172,7 +172,7 @@ mock gateway); no robot is used.
 | Client | `backend/app/adapters/gateway_v1_intent.py`; `/v1/motion/validate`, `/v1/motion/execute` and the short-lived lease (`POST /v1/leases`, `DELETE /v1/leases/{id}`) |
 | API | `POST /api/session/intent/joint`, `/api/session/intent/gripper` |
 | Gate | Session must be `authorized`; contract hash must match; the lease is operator-supplied or Studio-requested for that one intent |
-| Lease | When no lease is supplied, the Studio requests one (`arm` for a joint step, `gripper` for a gripper command; holder `ARMPI_LEASE_HOLDER`, default `jcheng-studio`) and releases it in a `finally` block; the system layer issues it and remains the only motion authority |
+| Lease | When no lease is supplied, the Studio requests one (`arm` for a joint step, `gripper` for a gripper command; holder `ARMPI_LEASE_HOLDER`, default `jcheng-studio`); it releases on success, rejection and terminal results, but **holds** it when the execute call fails in transport so the bounded command can finish (releasing there would trip the executor's no-feedback quick stop). The lease then expires by TTL, or the next call releases it first. The system layer issues it and remains the only motion authority |
 | Command | `JOINT_STEP`/`step` or `GRIPPER`/`gripper`; the system checks contract major + hash (the tuple's minor/patch is still the stale 0.1.0, a known gap); `verify_bus=true`, `require_measured_state=true` |
 | Record | `intent_requested` before the call; `intent_rejected`, `intent_executed` or `intent_unknown` after it; `actions` is derived from these events |
 | Fail closed | Validation refusal does not execute; an UNKNOWN outcome records the event and degrades the session; no retry |

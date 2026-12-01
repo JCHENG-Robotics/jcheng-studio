@@ -577,3 +577,34 @@ def test_routes_request_a_lease_when_the_body_has_none(
         "POST",
         "DELETE",
     ]
+
+
+def test_unknown_execute_keeps_the_lease(
+    settings, mapping, clock, gateway, monkeypatch
+) -> None:
+    # A transport failure means the system may still be executing. Releasing
+    # the lease there would abort the motion through the no-feedback quick
+    # stop; the execute lease is held instead.
+    from app.adapters.piper_replay import PiperReplayClient, PiperReplayError
+
+    service = _service(settings, mapping, clock, gateway)
+
+    def failing_execute(self, command, *, idempotency_key, timeout_s=None):
+        raise PiperReplayError("gateway request failed: timed out", code="UNREACHABLE")
+
+    monkeypatch.setattr(PiperReplayClient, "execute", failing_execute)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        preview = service.piper_replay_validate(trajectory_id="smoke")
+        with pytest.raises(ServiceError) as unknown:
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                preview_token=preview["preview_token"],
+                confirm=preview["confirm_phrase"],
+            )
+        assert unknown.value.code == "INTENT_OUTCOME_UNKNOWN"
+    finally:
+        service.close()
+    calls = _lease_calls(gateway)
+    # validate: acquire + release; execute: acquire, then held (no release).
+    assert [item["method"] for item in calls] == ["POST", "DELETE", "POST"]

@@ -197,6 +197,17 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- **Lease held on an unknown execute outcome (2026-12-01).** When a replay or
+  M2b execute call fails in **transport** (timeout/unreachable), the Studio no
+  longer releases its auto lease. Releasing it while the system may still be
+  executing trips the executor's per-frame lease gate and its no-feedback
+  quick stop, which can leave the unbraked arm outside the envelope (the
+  2026-11-30 timeout incident). The executor refreshes the deadman per frame,
+  so the bounded, already-validated command finishes on the held lease; the
+  lease then expires by TTL, and the next Studio call releases it before
+  acquiring a new one. Rejections and terminal results still release
+  immediately. Tests: `test_piper_replay.py`,
+  `test_gateway_v1_intent.py`.
 - **M2b execute timeout (2026-11-30, first real step):** the intent client used
   a fixed 2 s timeout for the synchronous `/v1/motion/execute` call. A 3.0 s
   `JOINT_STEP` on the real PiPER gateway hit that timeout mid-motion; the

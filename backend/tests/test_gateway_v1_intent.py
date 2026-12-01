@@ -18,7 +18,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.adapters.gateway_v1 import EXPECTED_CONTRACT_HASH
-from app.adapters.gateway_v1_intent import GatewayV1IntentClient
+from app.adapters.gateway_v1_intent import (
+    GatewayV1IntentClient,
+    GatewayV1IntentError,
+)
 from app.domain.enums import Mode
 from app.main import create_app
 
@@ -519,3 +522,36 @@ def test_submit_intent_timeout_covers_the_command_duration(intent_gateway) -> No
     )
     assert captured["timeout_s"] is not None
     assert captured["timeout_s"] >= 3.0 + 10.0
+
+
+def test_unknown_execute_keeps_the_lease_for_the_motion(
+    intent_gateway, settings, monkeypatch
+) -> None:
+    # An execute timeout means the system may still be running. Releasing the
+    # lease there would abort it through the executor's no-feedback quick stop;
+    # the lease is kept so the bounded command can finish.
+    client = _client(intent_gateway, settings, monkeypatch)
+    _, server = intent_gateway
+
+    def failing_submit(self, command, *, idempotency_key):
+        raise GatewayV1IntentError("gateway request failed: timed out", code="UNREACHABLE")
+
+    monkeypatch.setattr(GatewayV1IntentClient, "submit_intent", failing_submit)
+    try:
+        session = _authorized(client)
+        response = client.post(
+            "/api/session/intent/joint",
+            json={
+                "session_id": session["session_id"],
+                "joint": "joint1",
+                "target_rad": 0.05,
+            },
+        )
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "INTENT_OUTCOME_UNKNOWN"
+    finally:
+        client.__exit__(None, None, None)
+    paths = [call["path"] for call in server.calls]
+    assert paths[0] == "/v1/leases"
+    assert paths[1] == "/v1/motion/validate"
+    assert not any(path.startswith("/v1/leases/") for path in paths)

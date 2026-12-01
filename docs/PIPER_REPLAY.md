@@ -183,9 +183,15 @@ measured pose within 0.09 rad of it and never pulls the arm to the start.
 
 - The Studio requests a short-lived `arm` lease (`POST /v1/leases`) for its own
   validate/execute calls and releases it (`DELETE /v1/leases/{id}`) in a
-  `finally` block, including when the call is rejected or its outcome is
-  unknown. It never arms, resets or revokes a lease; `/v1/safety/arm` and
-  `/v1/safety/reset` remain operator CLI actions. The preview token binds the
+  `finally` block on success, on a rejection and on a terminal result. If the
+  execute call fails in **transport** (timeout/unreachable) the lease is
+  **held**, not released: releasing it while the system may still be executing
+  makes the executor's per-frame gate abort the motion and take the
+  no-feedback quick stop, which can leave the unbraked arm outside the
+  envelope. The executor refreshes the deadman per frame, so the bounded
+  trajectory can finish; the lease expires by TTL, and the next Studio execute
+  releases it before acquiring a new one. It never arms, resets or revokes a
+  lease; `/v1/safety/arm` and `/v1/safety/reset` remain operator CLI actions. The preview token binds the
   trajectory hash and holder to the execute call; it is a UI guard, not an
   authority. The one-click flow calls validate and execute back to back and
   passes the system-issued confirmation phrase internally; the operator never

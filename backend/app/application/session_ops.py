@@ -308,6 +308,39 @@ class SessionOperations:
         except GatewayV1IntentError:
             return False
 
+    def _abandoned_intent_leases(self) -> list[dict[str, Any]]:
+        leases = getattr(self, "_intent_abandoned_leases", None)
+        if leases is None:
+            leases = []
+            self._intent_abandoned_leases = leases
+        return leases
+
+    def _hold_intent_lease(self, lease: dict[str, Any], holder: str) -> None:
+        """Keep a Studio-requested lease after an unknown outcome.
+
+        Releasing it while the system may still be executing makes the
+        executor's per-frame lease gate abort the motion and take the
+        no-feedback quick-stop path. Holding the lease lets the bounded,
+        already-validated command finish; the lease then expires by its TTL
+        (or is released by the next Studio intent call).
+        """
+        lease_id = str(lease.get("lease_id", ""))
+        if lease_id:
+            self._abandoned_intent_leases().append(
+                {"lease_id": lease_id, "holder": holder}
+            )
+
+    def _release_abandoned_intent_leases(
+        self, client: GatewayV1IntentClient
+    ) -> None:
+        """Best-effort release of leases held after a previous unknown outcome."""
+        for item in list(self._abandoned_intent_leases()):
+            try:
+                client.release_lease(item["lease_id"], holder=item["holder"])
+            except GatewayV1IntentError:
+                continue
+            self._abandoned_intent_leases().remove(item)
+
     def _run_intent(
         self,
         session_id: str,
@@ -316,9 +349,11 @@ class SessionOperations:
         scope: str,
     ) -> dict[str, Any]:
         client = self._intent_client()
+        self._release_abandoned_intent_leases(client)
         acquired: dict[str, Any] | None = None
         holder = str(command.get("holder") or "")
         released: bool | None = None
+        keep_lease = False
         try:
             if not str(command.get("lease_id") or "").strip():
                 holder = self._intent_lease_holder()
@@ -381,6 +416,11 @@ class SessionOperations:
                     command, idempotency_key=command["idempotency_key"]
                 )
             except GatewayV1IntentError as exc:
+                # The transport failed while the system may still be executing.
+                # Releasing the lease here would trip the executor's per-frame
+                # lease gate and its no-feedback quick stop; keep it so the
+                # bounded command can finish, then let the TTL expire.
+                keep_lease = True
                 self._record_intent(
                     session_id,
                     "intent_unknown",
@@ -429,7 +469,10 @@ class SessionOperations:
             }
         finally:
             if acquired is not None:
-                released = self._release_intent_lease(client, acquired, holder)
+                if keep_lease:
+                    self._hold_intent_lease(acquired, holder)
+                else:
+                    released = self._release_intent_lease(client, acquired, holder)
         response["lease"] = {
             "auto": acquired is not None,
             "holder": holder,

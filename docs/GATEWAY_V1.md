@@ -112,6 +112,15 @@ pinned contract, bus verification and a measured-state requirement. A
 validation refusal is recorded as `intent_rejected`; an UNKNOWN result is
 recorded as `intent_unknown` and degrades the session. No retry is attempted.
 
+If the execute call fails in transport (timeout/unreachable), the Studio keeps
+the auto lease instead of releasing it: releasing it while the system may still
+be executing trips the executor's per-frame lease gate and its no-feedback
+quick stop, which can leave the unbraked arm outside the envelope. The
+executor refreshes the deadman on every frame, so the bounded command can
+finish; the lease then expires by TTL, and the next Studio intent call releases
+it before acquiring a new one. Rejections and terminal results release the
+lease immediately.
+
 The PiPER X replay surface uses a separate client,
 `backend/app/adapters/piper_replay.py`, against the same two endpoints with a
 `JOINT_TRAJECTORY` command (`profile=fast`). It reads the deployed contract and
