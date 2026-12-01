@@ -8,6 +8,14 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- **M4 supervised hardware acceptance (2026-12-01).** One owner-authorized
+  Studio `JOINT_STEP` (`joint1` +0.03 rad / 3.0 s) ran on the real Orin
+  gateway with a Studio-requested short-lived lease (`lease-52f8bce1e81b`) and
+  the system limits/stop latch active: `COMPLETED`, bus verified, and the
+  system gateway wrote its own `motion` evidence record
+  (`ev-8a2ab07f38b6`, the deployed `record_motion` fix). The arm stayed inside
+  the envelope and was disarmed. The stop latch was armed but not triggered.
+  Evidence: `evidence/20261201_piper_m4/`.
 - Adopted `jcheng-interfaces` v0.5.0 (2026-11-30): the capability manifest,
   contract test and backend gateway adapter expectation move to
   `>=0.5,<0.6` and the v0.5.0 contract hash. The docs record that the deployed

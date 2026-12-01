@@ -244,8 +244,8 @@ tools/studio/start_studio.sh --demo
 | Mock HTTP API 路径（预览、执行、外设、任务规划） | 已验证（L2，仅 mock，2026-11-26） | `backend/tests/` |
 | Playwright 浏览器 E2E | 未验证 | 本次迁移未运行 |
 | Legacy 网关集成（只读或运动） | 未验证 | 本仓库未实际调用 legacy 适配器 |
-| 硬件验收（M4） | 未开始 | M4 路线图 |
-| 实机运动 | 部分验证（受监督回放与停止测试 2026-11-29；真实 EP50 示教回放 2026-11-29；注册位姿到达 2026-11-30；物理停止测量 2026-11-30） | `jcheng-system/e2e/reports/20261129_piper_replay/`；[`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md)；[`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md)；[`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md)；停止不是保持、也不是物理急停；停止后 j2/j3 超出固件包络 |
+| 硬件验收（M4） | 已验证（L5，一次受监督会话，2026-12-01）；停止锁存已启用但未触发 | [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md) |
+| 实机运动 | 部分验证（受监督回放与停止测试 2026-11-29；真实 EP50 示教回放 2026-11-29；注册位姿到达 2026-11-30；物理停止测量 2026-11-30；M2b 关节步进 2026-12-01；M4 验收 2026-12-01） | `jcheng-system/e2e/reports/20261129_piper_replay/`；[`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md)；[`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md)；[`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md)；[`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md)；停止不是保持、也不是物理急停；2026-11-30 停止后 j2/j3 曾超出固件包络 |
 
 完整报告见 [ACCEPTANCE.md](ACCEPTANCE.md)。
 

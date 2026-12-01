@@ -211,7 +211,7 @@ system layer's incident, handled by `jcheng-ops` and the operator runbook.
 | v0.6.0 M2b intent | mock `/v1/motion/validate` + `/execute`; operator-supplied lease; unauthorized, rejected, missing-lease and UNKNOWN paths; no `/v1/leases` call (L2) |
 | v0.7.0 M3 replay | offline session analysis; commanded/measured separate; delta only with a recorded joint order; hashed export with provenance (L2/L4) |
 | 2026-11-27 authority hardening | `backend/tests/test_legacy_motion_disabled.py`: the three legacy endpoints answer 410 by default and never call the adapter; intent is refused in mock mode and without the opt-in; the stop goes through the system proxy; `Settings.from_env` enforces the legacy double switch and the mock/v1 guard; static scan proves no default module names `/motion/dispatch`; local lease checks are absent from motion ops (L1/L2) |
-| M4 supervised hardware | separately authorized L5 session with system limits and stop latch active |
+| M4 supervised hardware | `evidence/20261201_piper_m4/`: one separately authorized Studio joint step with a Studio-requested lease, system limits and the stop latch active (`COMPLETED`, bus verified, system motion evidence written) |
 
 No hardware claim is valid before M4. Synthetic, mock and replay results are
 never reported as hardware validation.
