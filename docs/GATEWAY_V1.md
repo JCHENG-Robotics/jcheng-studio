@@ -29,7 +29,7 @@ hardware-only and opt-in (`ARMPI_MODE=hardware` + `ARMPI_SYSTEM_INTENT=1`).
 | WS endpoint | `GET /v1/ws/state` upgrade; `hello`, then `state` + `safety` at ~10 Hz |
 | Intent endpoints | `POST /v1/motion/validate`, `POST /v1/motion/execute` (Idempotency-Key) |
 | Lease methods | the intent path requests a short-lived lease (`POST /v1/leases`) and releases it (`DELETE /v1/leases/{id}`) when the operator supplies none; no renew or revoke |
-| Contract identity | pinned to `sha256:60e9afd2…acef48cb`; a mismatch is reported and fails closed |
+| Contract identity | pinned to `sha256:6919c437…e2ebc0`; a mismatch is reported and fails closed |
 | Backend routes | `GET /api/gateway/v1/status`, `GET /api/gateway/v1/stream`; `POST /api/session/intent/joint|gripper` |
 | UI | Diagnostics → “Gateway v1 · 只读诊断” and the “操作会话 · M2” intent panel |
 
@@ -39,7 +39,7 @@ hardware-only and opt-in (`ARMPI_MODE=hardware` + `ARMPI_SYSTEM_INTENT=1`).
 |---|---|
 | `ARMPI_GATEWAY_V1_URL` | Base URL, for example `http://<gateway-host>:8766`; unset means not configured |
 | `ARMPI_GATEWAY_V1_TOKEN` | Bearer token; never logged, never returned to the browser |
-| `ARMPI_GATEWAY_V1_CONTRACT_HASH` | Optional override; default is the pinned v0.6.0 hash |
+| `ARMPI_GATEWAY_V1_CONTRACT_HASH` | Optional override; default is the pinned v0.7.0 hash |
 | `ARMPI_GATEWAY_V1_TIMEOUT_S` | Connect/read timeout, default 2.0 s; must be positive |
 | `ARMPI_MODE` | `hardware` is required for intent; `mock` and `legacy` answer `409 SYSTEM_INTENT_REQUIRES_HARDWARE` |
 | `ARMPI_SYSTEM_INTENT` | `1` enables the intent endpoints in hardware mode; unset answers `403 SYSTEM_INTENT_DISABLED`. The Studio requests a short-lived lease per intent when none is supplied |

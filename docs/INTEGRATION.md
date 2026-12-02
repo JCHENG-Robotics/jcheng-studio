@@ -18,7 +18,7 @@ it finds:
 | `name` | `jcheng-studio` | application identity |
 | `version` | `0.7.0` | must match `VERSION` |
 | `contract.interfaces` | `>=0.2,<0.3` | pinned contract range |
-| `contract.contract_hash` | `60e9afd2…acef48cb` | must match the interfaces manifest |
+| `contract.contract_hash` | `6919c437…e2ebc0` | must match the interfaces manifest |
 | `safety.class` | `observer` | intent forwarder; the system layer executes motion |
 | `safety.scopes` | `["arm", "gripper"]` | intent scopes; the Studio holds no authority |
 | `safety.requires_lease` | `true` | the operator supplies a system-issued lease; the Studio is never the lease holder |
