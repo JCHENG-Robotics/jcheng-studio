@@ -3,7 +3,7 @@
 **简体中文** | [English](README.md)
 
 > 状态：**实验性**，2026-12-01。版本 0.10.0，契约采用 `jcheng-interfaces`
-> v0.6.0。2026-12-01 M4 证据中的已部署 PiPER 网关仍为 v0.5.0；使用默认握手前需先
+> v0.7.0。2026-12-01 M4 证据中的已部署 PiPER 网关仍为 v0.5.0；使用默认握手前需先
 > 迁移网关，或显式设置 `ARMPI_GATEWAY_V1_CONTRACT_HASH`。
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
 > `/v1` REST 客户端（health、contract、state、safety）与只读 `/v1/ws/state` 订阅；

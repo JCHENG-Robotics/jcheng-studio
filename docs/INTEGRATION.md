@@ -18,7 +18,7 @@ it finds:
 | `name` | `jcheng-studio` | application identity |
 | `version` | `0.7.0` | must match `VERSION` |
 | `contract.interfaces` | `>=0.2,<0.3` | pinned contract range |
-| `contract.contract_hash` | `60e9afd2…acef48cb` | must match the interfaces manifest |
+| `contract.contract_hash` | `6919c437…a7e2ebc0` | must match the interfaces manifest |
 | `safety.class` | `observer` | intent forwarder; the system layer executes motion |
 | `safety.scopes` | `["arm", "gripper"]` | intent scopes; the Studio holds no authority |
 | `safety.requires_lease` | `true` | the operator supplies a system-issued lease; the Studio is never the lease holder |
@@ -208,7 +208,7 @@ system layer's incident, handled by `jcheng-ops` and the operator runbook.
 | v0.5.0 M1a read-only `/v1` | health, contract, state and safety tests against a mock gateway; Bearer, mismatch and unreachable paths (L2) |
 | v0.4.0 M1b WebSocket | subscription, envelope, hello-first and reconnect tests against a mock WebSocket server; loopback interop with the real `jcheng-system` read-only gateway (L2) |
 | v0.5.0 M2a sessions | lifecycle, authorization refusal, seal/export hash, tamper detection, redaction and restart-close tests; no hardware (L2) |
-| v0.6.0 M2b intent | mock `/v1/motion/validate` + `/execute`; operator-supplied lease; unauthorized, rejected, missing-lease and UNKNOWN paths; no `/v1/leases` call (L2) |
+| v0.7.0 M2b intent | mock `/v1/motion/validate` + `/execute`; operator-supplied lease; unauthorized, rejected, missing-lease and UNKNOWN paths; no `/v1/leases` call (L2) |
 | v0.7.0 M3 replay | offline session analysis; commanded/measured separate; delta only with a recorded joint order; hashed export with provenance (L2/L4) |
 | 2026-11-27 authority hardening | `backend/tests/test_legacy_motion_disabled.py`: the three legacy endpoints answer 410 by default and never call the adapter; intent is refused in mock mode and without the opt-in; the stop goes through the system proxy; `Settings.from_env` enforces the legacy double switch and the mock/v1 guard; static scan proves no default module names `/motion/dispatch`; local lease checks are absent from motion ops (L1/L2) |
 | M4 supervised hardware | `evidence/20261201_piper_m4/`: one separately authorized Studio joint step with a Studio-requested lease, system limits and the stop latch active (`COMPLETED`, bus verified, system motion evidence written) |
