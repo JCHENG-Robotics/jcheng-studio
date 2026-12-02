@@ -10,7 +10,7 @@
 
 ## 1. Admission and discovery
 
-The system reads `capability.yaml` and checks the admission fields. For v0.7.0
+The system reads `capability.yaml` and checks the admission fields. For v0.8.0
 it finds:
 
 | Field | Value | Meaning |
@@ -18,7 +18,7 @@ it finds:
 | `name` | `jcheng-studio` | application identity |
 | `version` | `0.7.0` | must match `VERSION` |
 | `contract.interfaces` | `>=0.2,<0.3` | pinned contract range |
-| `contract.contract_hash` | `6919c437…a7e2ebc0` | must match the interfaces manifest |
+| `contract.contract_hash` | `bbaf1edc…7eb817e3` | must match the interfaces manifest |
 | `safety.class` | `observer` | intent forwarder; the system layer executes motion |
 | `safety.scopes` | `["arm", "gripper"]` | intent scopes; the Studio holds no authority |
 | `safety.requires_lease` | `true` | the operator supplies a system-issued lease; the Studio is never the lease holder |
