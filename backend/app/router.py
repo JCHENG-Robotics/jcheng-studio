@@ -139,6 +139,11 @@ def _busy_reason(console: ConsoleConfig, child: FastAPI) -> str | None:
         status = service.piper_replay_status()
     except Exception:  # noqa: BLE001 - unknown state is never idle
         return "STATUS_UNKNOWN"
+    return _status_busy_reason(status)
+
+
+def _status_busy_reason(status: Any) -> str | None:
+    """Map a replay status payload to a busy reason, fail-closed on unknowns."""
     if not isinstance(status, dict):
         return "STATUS_UNKNOWN"
     if status.get("enabled") is not True:
