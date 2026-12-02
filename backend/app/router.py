@@ -19,7 +19,9 @@ supervisor would be a deployment refinement, not a safety requirement.
 
 from __future__ import annotations
 
+import asyncio
 import os
+import threading
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -46,7 +48,7 @@ from .main import SPAStaticFiles, create_app
 
 ROUTER_PATHS = ("/api/consoles", "/api/active-device")
 ROUTER_PREFIX = "/api/router/"
-BUSY_REASONS = {"LEASE_ACTIVE", "MOTION_ACTIVE", "STOP_LATCHED"}
+BUSY_REASONS = {"LEASE_ACTIVE", "MOTION_ACTIVE", "STOP_LATCHED", "STATUS_UNKNOWN"}
 
 
 class ActiveDeviceIn(BaseModel):
@@ -119,9 +121,13 @@ def _busy_reason(console: ConsoleConfig, child: FastAPI) -> str | None:
     if console.piper_replay:
         try:
             status = service.piper_replay_status()
-        except Exception:  # noqa: BLE001 - a probe failure must not fake a switch
-            status = {}
-        safety = status.get("safety") or {}
+        except Exception:  # noqa: BLE001 - unknown state is never idle
+            return "STATUS_UNKNOWN"
+        if status.get("reachable") is False:
+            return "STATUS_UNKNOWN"
+        safety = status.get("safety")
+        if not isinstance(safety, dict) or not safety:
+            return "STATUS_UNKNOWN"
         if safety.get("stop_latched"):
             return "STOP_LATCHED"
         if safety.get("state") == "MOTION_ACTIVE":
@@ -144,6 +150,22 @@ class DeviceProxyMiddleware:
             if path.startswith("/api") and path not in ROUTER_PATHS and not path.startswith(
                 ROUTER_PREFIX
             ):
+                guard = self.state.get("switch_lock")
+                if path == "/api/control/acquire" and guard is not None:
+                    # Serialize control admission with device switching so a
+                    # lease cannot land on the old device after the busy check
+                    # but before the active device is committed. Resolve the
+                    # active child only after taking the lock.
+                    await asyncio.to_thread(guard.acquire)
+                    try:
+                        child = self.state["children"].get(self.state["active"])
+                        if child is not None:
+                            child_scope = dict(scope)
+                            child_scope["app"] = child
+                            await child(child_scope, receive, send)
+                            return
+                    finally:
+                        guard.release()
                 child = self.state["children"].get(self.state["active"])
                 if child is not None:
                     child_scope = dict(scope)
@@ -196,12 +218,20 @@ def create_router_app(
         )
         for console in console_catalog.consoles
     }
+    switch_lock = threading.Lock()
     state: dict[str, Any] = {
         "active": active_device,
+        "switch_lock": switch_lock,
         "consoles": {console.device_id: console for console in console_catalog.consoles},
         "children": children,
         "catalog": console_catalog,
     }
+    for device_id, child in children.items():
+        # Read-only binding check for the child's WebSocket loops: a socket
+        # opened on the old active device must stop streaming after a switch.
+        child.state.console_is_active = (
+            lambda device_id=device_id: state["active"] == device_id
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -292,27 +322,30 @@ def create_router_app(
                 "console": target.to_public_dict(active=True),
             }
         current = state["consoles"][current_device]
-        busy = _busy_reason(current, state["children"][current_device])
-        if busy in BUSY_REASONS:
-            raise ServiceError(
-                "CONSOLE_BUSY",
-                f"cannot switch consoles while {busy.lower().replace('_', ' ')}",
-                status_code=409,
-                details={"reason": busy, "device_id": current_device},
+        # One linearization point for the busy probe, confirmation check and
+        # active-device commit. Control lease admission takes the same lock.
+        with state["switch_lock"]:
+            busy = _busy_reason(current, state["children"][current_device])
+            if busy in BUSY_REASONS:
+                raise ServiceError(
+                    "CONSOLE_BUSY",
+                    f"cannot switch consoles while {busy.lower().replace('_', ' ')}",
+                    status_code=409,
+                    details={"reason": busy, "device_id": current_device},
+                )
+            confirm_required = (
+                current.motion_capable
+                or target.motion_capable
+                or busy == "CAPTURE_CONNECTED"
             )
-        confirm_required = (
-            current.motion_capable
-            or target.motion_capable
-            or busy == "CAPTURE_CONNECTED"
-        )
-        if confirm_required and not body.confirm:
-            raise ServiceError(
-                "CONSOLE_CONFIRM_REQUIRED",
-                "switching a motion-capable console requires explicit confirmation",
-                status_code=409,
-                details={"reason": busy, "device_id": current_device},
-            )
-        state["active"] = target.device_id
+            if confirm_required and not body.confirm:
+                raise ServiceError(
+                    "CONSOLE_CONFIRM_REQUIRED",
+                    "switching a motion-capable console requires explicit confirmation",
+                    status_code=409,
+                    details={"reason": busy, "device_id": current_device},
+                )
+            state["active"] = target.device_id
         return {
             "active_device_id": target.device_id,
             "previous_device_id": current_device,

@@ -702,6 +702,11 @@ def save_camera_reference(
     return _service(request).save_camera_reference(body.note)
 
 
+def _console_is_active(websocket: WebSocket) -> bool:
+    check = getattr(websocket.app.state, "console_is_active", None)
+    return True if check is None else bool(check())
+
+
 @router.websocket("/ws/state")
 async def ws_state(websocket: WebSocket) -> None:
     if not _ws_authorized(websocket):
@@ -711,6 +716,9 @@ async def ws_state(websocket: WebSocket) -> None:
     await websocket.accept()
     try:
         while True:
+            if not _console_is_active(websocket):
+                await websocket.close(code=1008)
+                return
             await websocket.send_json(service.get_state())
             await asyncio.sleep(0.1)
     except WebSocketDisconnect:
@@ -737,6 +745,9 @@ async def ws_events(websocket: WebSocket) -> None:
     await websocket.accept()
     try:
         while True:
+            if not _console_is_active(websocket):
+                await websocket.close(code=1008)
+                return
             payload = service.events(after_seq=after, limit=100)
             items = sorted(payload["items"], key=lambda item: item["seq"])
             for item in items:
