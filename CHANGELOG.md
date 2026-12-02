@@ -6,6 +6,33 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### Fixed
+
+- Fail closed on an unknown device state and serialize switching (2026-12-02):
+  a device switch now fails closed when the active console's state cannot be
+  read, concurrent switches are serialized so two devices cannot become active
+  at once, and the identity/status/WebSocket gaps around a switch are closed.
+  The replay-status validation was split to keep the complexity budget. No
+  device, lease or motion authority is added.
+- Latched stop stays read-only, not degraded (2026-12-02): a reachable,
+  authenticated gateway with a matching contract and fresh measured state but
+  a latched safety stop is now `read_only` with the stop state in the detail
+  (`STOP_LATCHED`/`FAULT`) instead of degrading binding, capability and
+  function surfaces; intent functions are blocked with the safety reason.
+  `_safety_block` only treats an authenticated, contract-matched, fresh probe
+  as safety-blocked. No hardware access.
+- PiPER X verification presentation (2026-12-02): the catalog, README and
+  device pages no longer say "no local hardware / all limits unmeasured". The
+  measured zero, small-range tracking and close travel are shown with their
+  evidence dates; joint extremes and full gripper travel/force stay
+  unmeasured, `joint_limits.verified` stays `false`, `platform_status` stays
+  `experimental`, and AR5/Playwright/legacy stay Unverified. The studio CI row
+  is Verified (run 46828699624) and the 2026-11-26 migration table is marked as
+  a port snapshot.
+- Adapter default imports (2026-12-02): `Truth` and `Validity` are imported
+  where adapter defaults use them, fixing a startup `NameError` on the default
+  path. No behaviour change.
+
 ### Added
 
 - Adopted `jcheng-interfaces` v0.8.0 (2026-12-02): the capability manifest,
