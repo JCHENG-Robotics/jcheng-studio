@@ -702,6 +702,16 @@ def save_camera_reference(
     return _service(request).save_camera_reference(body.note)
 
 
+def _console_generation(websocket: WebSocket) -> int | None:
+    getter = getattr(websocket.app.state, "console_generation", None)
+    return None if getter is None else int(getter())
+
+
+def _console_is_active(websocket: WebSocket, generation: int | None) -> bool:
+    check = getattr(websocket.app.state, "console_is_active", None)
+    return True if check is None else bool(check(generation=generation))
+
+
 @router.websocket("/ws/state")
 async def ws_state(websocket: WebSocket) -> None:
     if not _ws_authorized(websocket):
@@ -709,8 +719,12 @@ async def ws_state(websocket: WebSocket) -> None:
         return
     service: RobotService = websocket.app.state.service
     await websocket.accept()
+    generation = _console_generation(websocket)
     try:
         while True:
+            if not _console_is_active(websocket, generation):
+                await websocket.close(code=1008)
+                return
             await websocket.send_json(service.get_state())
             await asyncio.sleep(0.1)
     except WebSocketDisconnect:
@@ -735,11 +749,18 @@ async def ws_events(websocket: WebSocket) -> None:
     except ValueError:
         after = 0
     await websocket.accept()
+    generation = _console_generation(websocket)
     try:
         while True:
+            if not _console_is_active(websocket, generation):
+                await websocket.close(code=1008)
+                return
             payload = service.events(after_seq=after, limit=100)
             items = sorted(payload["items"], key=lambda item: item["seq"])
             for item in items:
+                if not _console_is_active(websocket, generation):
+                    await websocket.close(code=1008)
+                    return
                 await websocket.send_json(item)
                 after = max(after, int(item["seq"]))
             await asyncio.sleep(0.25)
