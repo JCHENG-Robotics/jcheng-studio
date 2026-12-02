@@ -148,6 +148,26 @@ class DeviceOperations:
     def device_capabilities(device: DeviceEntry) -> list[str]:
         return list(device.capabilities)
 
+    @staticmethod
+    def _safety_block(probe: dict[str, Any]) -> str:
+        """Return the safety state that blocks execution, or an empty string.
+
+        A reachable, authenticated gateway whose contract matches and whose
+        state is fresh is not ``degraded`` just because a stop is latched: the
+        binding stays read-only and the execution surface is ``blocked`` by the
+        safety gate.
+        """
+        if not (
+            probe.get("authenticated")
+            and probe.get("contract_match") is True
+            and probe.get("state_fresh") is True
+        ):
+            return ""
+        state = str(probe.get("safety_state") or "")
+        if probe.get("stop_latched") or state in {"STOP_LATCHED", "FAULT"}:
+            return state or "STOP_LATCHED"
+        return ""
+
     def _binding(
         self,
         device: DeviceEntry,
@@ -220,6 +240,16 @@ class DeviceOperations:
                     "kind": kind,
                     "status": READ_ONLY,
                     "detail": "只读 /v1 已连接；Studio 不持有租约、不执行运动。",
+                }
+            blocked = self._safety_block(probe)
+            if blocked:
+                return {
+                    "kind": kind,
+                    "status": READ_ONLY,
+                    "detail": (
+                        f"系统 /v1 已连接；安全状态 {blocked}，执行被阻止；"
+                        "复位并重新使能后可执行。"
+                    ),
                 }
             errors = probe.get("errors") or []
             message = errors[0].get("message") if errors else "网关未就绪"
@@ -297,6 +327,12 @@ class DeviceOperations:
                         return (
                             AVAILABLE,
                             "系统意图已启用；租约、限位与停止仍由系统层执行。",
+                        )
+                    blocked = self._safety_block(probe)
+                    if blocked:
+                        return (
+                            BLOCKED,
+                            f"系统安全状态 {blocked}；停止锁存/故障，复位后可执行。",
                         )
                     errors = probe.get("errors") or []
                     message = errors[0].get("message") if errors else "网关未就绪"
