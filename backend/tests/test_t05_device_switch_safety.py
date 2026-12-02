@@ -77,7 +77,7 @@ def _healthy_idle(monkeypatch, child) -> None:  # type: ignore[no-untyped-def]
         lambda: {
             "enabled": True,
             "reachable": True,
-            "safety": {"state": "IDLE", "stop_latched": False},
+            "safety": {"state": "ARMED_IDLE", "stop_latched": False},
             "capture_connected": False,
         },
     )
@@ -143,7 +143,7 @@ def test_std001_healthy_idle_switch_allowed(tmp_path, monkeypatch) -> None:
             lambda: {
                 "enabled": True,
                 "reachable": True,
-                "safety": {"state": "IDLE", "stop_latched": False},
+                "safety": {"state": "ARMED_IDLE", "stop_latched": False},
                 "capture_connected": False,
             },
         )
@@ -254,3 +254,215 @@ def test_std002_old_websocket_closes_after_switch(tmp_path, monkeypatch) -> None
         # A fresh connection is bound to the new active device.
         with client.websocket_connect("/api/ws/state") as ws:
             assert "mode" in ws.receive_json()
+
+
+def test_b3qa01_two_switches_use_current_identity(tmp_path, monkeypatch) -> None:
+    import asyncio
+    import httpx
+
+    app = _app(tmp_path, monkeypatch)
+    first_check = threading.Event()
+    release_first = threading.Event()
+    from app import router as router_mod
+
+    original = router_mod._busy_reason
+    calls = {"count": 0}
+
+    def paused(console, child):  # type: ignore[no-untyped-def]
+        calls["count"] += 1
+        result = original(console, child)
+        if calls["count"] == 1:
+            first_check.set()
+            assert release_first.wait(3.0)
+        return result
+
+    monkeypatch.setattr(router_mod, "_busy_reason", paused)
+    with TestClient(app):
+        _healthy_idle(monkeypatch, app.state.router["children"]["agilex.piper-x"])
+        _healthy_idle(monkeypatch, app.state.router["children"]["rokae.ar5"])
+
+        async def scenario() -> tuple[Any, Any]:
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as client:
+                first = asyncio.create_task(
+                    client.post(
+                        "/api/active-device",
+                        json={"device_id": "rokae.ar5", "confirm": True},
+                    )
+                )
+                assert await asyncio.to_thread(first_check.wait, 3.0)
+                second = asyncio.create_task(
+                    client.post(
+                        "/api/active-device",
+                        json={"device_id": "hiwonder.armpi-ultra", "confirm": True},
+                    )
+                )
+                await asyncio.sleep(0.2)
+                assert not second.done(), "second switch must wait for the lock"
+                release_first.set()
+                return await first, await second
+
+        try:
+            first_response, second_response = asyncio.run(scenario())
+        finally:
+            release_first.set()
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+    assert first_response.json()["previous_device_id"] == "agilex.piper-x"
+    assert second_response.json()["previous_device_id"] == "rokae.ar5"
+    assert app.state.router["active"] == "hiwonder.armpi-ultra"
+
+
+def test_b3qa01_lease_lands_on_new_active_device(tmp_path, monkeypatch) -> None:
+    app = _app(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        _healthy_idle(monkeypatch, app.state.router["children"]["agilex.piper-x"])
+        assert _switch(client, "rokae.ar5").status_code == 200
+        acquired = client.post(
+            "/api/control/acquire", json={"session_id": "new-active"}
+        )
+        assert acquired.status_code == 200
+        new_service = app.state.router["children"]["rokae.ar5"].state.service
+        old_service = app.state.router["children"]["agilex.piper-x"].state.service
+        assert new_service.leases.owner() == "new-active"
+        assert old_service.leases.owner() is None
+
+        blocked = _switch(client, "hiwonder.armpi-ultra")
+        assert blocked.status_code == 409
+        assert blocked.json()["error"]["details"]["device_id"] == "rokae.ar5"
+        assert blocked.json()["error"]["details"]["reason"] == "LEASE_ACTIVE"
+
+
+def test_b3qa01_cancelled_acquire_does_not_leak_lock(tmp_path, monkeypatch) -> None:
+    import asyncio
+    import httpx
+
+    app = _app(tmp_path, monkeypatch)
+    entered = threading.Event()
+    release_switch = threading.Event()
+    from app import router as router_mod
+
+    original = router_mod._busy_reason
+
+    def paused(console, child):  # type: ignore[no-untyped-def]
+        result = original(console, child)
+        entered.set()
+        assert release_switch.wait(3.0)
+        return result
+
+    monkeypatch.setattr(router_mod, "_busy_reason", paused)
+    with TestClient(app):
+        _healthy_idle(monkeypatch, app.state.router["children"]["agilex.piper-x"])
+
+        async def scenario() -> tuple[int, int]:
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as client:
+                switch_task = asyncio.create_task(
+                    client.post(
+                        "/api/active-device",
+                        json={"device_id": "rokae.ar5", "confirm": True},
+                    )
+                )
+                assert await asyncio.to_thread(entered.wait, 3.0)
+                waiting = asyncio.create_task(
+                    client.post(
+                        "/api/control/acquire",
+                        json={"session_id": "cancelled-request"},
+                    )
+                )
+                await asyncio.sleep(0.1)
+                waiting.cancel()
+                try:
+                    await waiting
+                except asyncio.CancelledError:
+                    pass
+                release_switch.set()
+                switch_response = await switch_task
+                retry = await client.post(
+                    "/api/control/acquire", json={"session_id": "after-cancel"}
+                )
+                return switch_response.status_code, retry.status_code
+
+        try:
+            switch_status, retry_status = asyncio.run(scenario())
+        finally:
+            release_switch.set()
+
+    assert switch_status == 200
+    assert retry_status == 200
+    new_service = app.state.router["children"]["rokae.ar5"].state.service
+    assert new_service.leases.owner() == "after-cancel"
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        [],
+        {"enabled": True, "safety": {"state": "ARMED_IDLE", "stop_latched": False}},
+        {"enabled": True, "reachable": "yes", "safety": {"state": "ARMED_IDLE", "stop_latched": False}},
+        {"enabled": True, "reachable": True, "safety": {}},
+        {"enabled": True, "reachable": True, "safety": {"state": "ARMED_IDLE"}},
+        {"enabled": True, "reachable": True, "safety": {"state": "IDLE", "stop_latched": False}},
+        {"enabled": True, "reachable": True, "safety": {"state": "ARMED_IDLE", "stop_latched": "no"}},
+    ],
+)
+def test_b3qa02_invalid_status_fails_closed(tmp_path, monkeypatch, status) -> None:
+    app = _app(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        child = app.state.router["children"]["agilex.piper-x"]
+        monkeypatch.setattr(child.state.service, "piper_replay_status", lambda: status)
+        assert _busy_reason(app.state.router["consoles"]["agilex.piper-x"], child) == "STATUS_UNKNOWN"
+        response = _switch(client, "rokae.ar5")
+        assert response.status_code == 409
+        assert response.json()["error"]["details"]["reason"] == "STATUS_UNKNOWN"
+        assert app.state.router["active"] == "agilex.piper-x"
+
+
+def test_b3qa02_missing_service_fails_closed(tmp_path, monkeypatch) -> None:
+    app = _app(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        child = app.state.router["children"]["agilex.piper-x"]
+        child.state._state.pop("service", None)
+        assert _busy_reason(app.state.router["consoles"]["agilex.piper-x"], child) == "STATUS_UNKNOWN"
+        response = _switch(client, "rokae.ar5")
+        assert response.status_code == 409
+        assert response.json()["error"]["details"]["reason"] == "STATUS_UNKNOWN"
+
+
+def test_b3qa02_lease_snapshot_failure_fails_closed(tmp_path, monkeypatch) -> None:
+    app = _app(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        child = app.state.router["children"]["agilex.piper-x"]
+        _healthy_idle(monkeypatch, child)
+
+        def broken_snapshot():  # type: ignore[no-untyped-def]
+            raise RuntimeError("lease snapshot failed")
+
+        monkeypatch.setattr(child.state.service.leases, "snapshot", broken_snapshot)
+        assert _busy_reason(app.state.router["consoles"]["agilex.piper-x"], child) == "STATUS_UNKNOWN"
+        response = _switch(client, "rokae.ar5")
+        assert response.status_code == 409
+        assert response.json()["error"]["details"]["reason"] == "STATUS_UNKNOWN"
+
+
+def test_b3qa03_rapid_a_b_a_closes_old_connection(tmp_path, monkeypatch) -> None:
+    app = _app(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        _healthy_idle(monkeypatch, app.state.router["children"]["agilex.piper-x"])
+        _healthy_idle(monkeypatch, app.state.router["children"]["rokae.ar5"])
+        with client.websocket_connect("/api/ws/state") as old:
+            assert "mode" in old.receive_json()
+            assert _switch(client, "rokae.ar5").status_code == 200
+            assert _switch(client, "agilex.piper-x").status_code == 200
+            with pytest.raises(WebSocketDisconnect):
+                for _ in range(5):
+                    old.receive_json()
+
+        # The active device is back to A, but a fresh connection is required.
+        with client.websocket_connect("/api/ws/state") as fresh:
+            assert "mode" in fresh.receive_json()

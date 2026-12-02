@@ -43,12 +43,19 @@ from .console_config import (
 )
 from .domain.device_catalog import load_device_catalog
 from .domain.enums import Mode
+from .adapters.gateway_v1 import SAFETY_STATES
 from .errors import ServiceError
 from .main import SPAStaticFiles, create_app
 
 ROUTER_PATHS = ("/api/consoles", "/api/active-device")
 ROUTER_PREFIX = "/api/router/"
-BUSY_REASONS = {"LEASE_ACTIVE", "MOTION_ACTIVE", "STOP_LATCHED", "STATUS_UNKNOWN"}
+BUSY_REASONS = {
+    "LEASE_ACTIVE",
+    "MOTION_ACTIVE",
+    "STOP_LATCHED",
+    "SAFETY_FAULT",
+    "STATUS_UNKNOWN",
+}
 
 
 class ActiveDeviceIn(BaseModel):
@@ -110,30 +117,54 @@ def child_settings(base: Settings, console: ConsoleConfig) -> Settings:
 
 
 def _busy_reason(console: ConsoleConfig, child: FastAPI) -> str | None:
-    """Return why the current console must not be switched away from."""
+    """Return why the current console must not be switched away from.
+
+    Any state that cannot be proven healthy and idle is fail-closed. Only an
+    explicit ``reachable=True`` plus a contract-valid idle safety state allows
+    a switch; missing/unknown fields are never interpreted as Idle.
+    """
 
     service = getattr(child.state, "service", None)
     if service is None:
-        return None
-    snapshot = service.leases.snapshot()
+        return "STATUS_UNKNOWN" if console.piper_replay else None
+    try:
+        snapshot = service.leases.snapshot()
+    except Exception:  # noqa: BLE001 - unknown lease state is never idle
+        return "STATUS_UNKNOWN"
     if snapshot:
         return "LEASE_ACTIVE"
-    if console.piper_replay:
-        try:
-            status = service.piper_replay_status()
-        except Exception:  # noqa: BLE001 - unknown state is never idle
-            return "STATUS_UNKNOWN"
-        if status.get("reachable") is False:
-            return "STATUS_UNKNOWN"
-        safety = status.get("safety")
-        if not isinstance(safety, dict) or not safety:
-            return "STATUS_UNKNOWN"
-        if safety.get("stop_latched"):
-            return "STOP_LATCHED"
-        if safety.get("state") == "MOTION_ACTIVE":
-            return "MOTION_ACTIVE"
-        if status.get("capture_connected"):
-            return "CAPTURE_CONNECTED"
+    if not console.piper_replay:
+        return None
+    try:
+        status = service.piper_replay_status()
+    except Exception:  # noqa: BLE001 - unknown state is never idle
+        return "STATUS_UNKNOWN"
+    if not isinstance(status, dict):
+        return "STATUS_UNKNOWN"
+    if status.get("enabled") is not True:
+        return "STATUS_UNKNOWN"
+    if status.get("reachable") is not True:
+        return "STATUS_UNKNOWN"
+    safety = status.get("safety")
+    if not isinstance(safety, dict):
+        return "STATUS_UNKNOWN"
+    state = safety.get("state")
+    stop_latched = safety.get("stop_latched")
+    if state not in SAFETY_STATES or not isinstance(stop_latched, bool):
+        return "STATUS_UNKNOWN"
+    if stop_latched or state == "STOP_LATCHED":
+        return "STOP_LATCHED"
+    if state == "MOTION_ACTIVE":
+        return "MOTION_ACTIVE"
+    if state == "FAULT":
+        return "SAFETY_FAULT"
+    if state not in {"DISARMED", "ARMED_IDLE"}:
+        return "STATUS_UNKNOWN"
+    capture = status.get("capture_connected", False)
+    if not isinstance(capture, bool):
+        return "STATUS_UNKNOWN"
+    if capture:
+        return "CAPTURE_CONNECTED"
     return None
 
 
@@ -143,6 +174,22 @@ class DeviceProxyMiddleware:
     def __init__(self, app: ASGIApp, state: dict[str, Any]) -> None:
         self.app = app
         self.state = state
+
+    @staticmethod
+    async def _acquire_guard(guard: threading.Lock) -> None:
+        """Acquire a thread lock without leaking it on request cancellation."""
+        future = asyncio.ensure_future(asyncio.to_thread(guard.acquire))
+        try:
+            await asyncio.shield(future)
+        except asyncio.CancelledError:
+            def release_if_acquired(done: asyncio.Future) -> None:
+                try:
+                    done.result()
+                except BaseException:  # noqa: BLE001 - acquisition failed
+                    return
+                guard.release()
+            future.add_done_callback(release_if_acquired)
+            raise
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in {"http", "websocket"}:
@@ -156,7 +203,7 @@ class DeviceProxyMiddleware:
                     # lease cannot land on the old device after the busy check
                     # but before the active device is committed. Resolve the
                     # active child only after taking the lock.
-                    await asyncio.to_thread(guard.acquire)
+                    await self._acquire_guard(guard)
                     try:
                         child = self.state["children"].get(self.state["active"])
                         if child is not None:
@@ -221,6 +268,7 @@ def create_router_app(
     switch_lock = threading.Lock()
     state: dict[str, Any] = {
         "active": active_device,
+        "generation": 0,
         "switch_lock": switch_lock,
         "consoles": {console.device_id: console for console in console_catalog.consoles},
         "children": children,
@@ -230,8 +278,12 @@ def create_router_app(
         # Read-only binding check for the child's WebSocket loops: a socket
         # opened on the old active device must stop streaming after a switch.
         child.state.console_is_active = (
-            lambda device_id=device_id: state["active"] == device_id
+            lambda device_id=device_id, generation=None: (
+                state["active"] == device_id
+                and (generation is None or state["generation"] == generation)
+            )
         )
+        child.state.console_generation = lambda: state["generation"]
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -306,7 +358,6 @@ def create_router_app(
 
     @app.post("/api/active-device")
     def activate_device(body: ActiveDeviceIn, request: Request) -> dict[str, Any]:
-        current_device = state["active"]
         target = state["consoles"].get(body.device_id.strip())
         if target is None:
             raise ServiceError(
@@ -315,16 +366,18 @@ def create_router_app(
                 status_code=404,
                 details={"known": list(state["consoles"])},
             )
-        if target.device_id == current_device:
-            return {
-                "active_device_id": current_device,
-                "previous_device_id": current_device,
-                "console": target.to_public_dict(active=True),
-            }
-        current = state["consoles"][current_device]
-        # One linearization point for the busy probe, confirmation check and
-        # active-device commit. Control lease admission takes the same lock.
+        # One linearization point for the current identity, same-device check,
+        # current child resolution, busy probe, confirmation and commit.
+        # Control lease admission takes the same lock.
         with state["switch_lock"]:
+            current_device = state["active"]
+            if target.device_id == current_device:
+                return {
+                    "active_device_id": current_device,
+                    "previous_device_id": current_device,
+                    "console": target.to_public_dict(active=True),
+                }
+            current = state["consoles"][current_device]
             busy = _busy_reason(current, state["children"][current_device])
             if busy in BUSY_REASONS:
                 raise ServiceError(
@@ -346,6 +399,7 @@ def create_router_app(
                     details={"reason": busy, "device_id": current_device},
                 )
             state["active"] = target.device_id
+            state["generation"] += 1
         return {
             "active_device_id": target.device_id,
             "previous_device_id": current_device,
