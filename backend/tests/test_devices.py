@@ -15,6 +15,7 @@ import yaml
 
 from app.adapters.mock import MockRobotAdapter
 from app.config import Settings
+from app.domain.enums import Mode
 from app.domain.device_catalog import DeviceCatalogError, load_device_catalog
 from app.persistence.store import EventStore
 from app.service import RobotService
@@ -178,6 +179,61 @@ def test_active_piper_with_unreachable_gateway_is_degraded(
         assert piper["binding"]["note"]
         functions = {item["id"]: item for item in piper["functions"]}
         assert functions["overview"]["status"] == "degraded"
+        assert functions["profile"]["status"] == "available"
+    finally:
+        service.close()
+
+
+def test_active_piper_with_a_latched_stop_is_read_only_not_degraded(
+    settings: Settings, mapping, clock, monkeypatch
+) -> None:
+    # A reachable, authenticated gateway with a matching contract is not a
+    # degraded binding just because a safety stop is latched. The console is
+    # read-only; execution is blocked by the safety gate, not by transport.
+    piper_settings = replace(
+        settings,
+        mode=Mode.HARDWARE,
+        device_id="agilex.piper-x",
+        gateway_v1_url="http://127.0.0.1:8768",
+        gateway_v1_token="test-token",
+        piper_replay_enabled=True,
+    )
+    adapter = MockRobotAdapter(mapping, clock=clock)
+    store = EventStore(piper_settings.db_path)
+    service = RobotService(piper_settings, mapping, adapter, store, clock=clock)
+    probe = {
+        "configured": True,
+        "reachable": True,
+        "authenticated": True,
+        "read_only": True,
+        "ready": False,
+        "health_status": "ok",
+        "contract_hash": "sha256:" + "a" * 64,
+        "contract_match": True,
+        "state_fresh": True,
+        "state_truth": "measured",
+        "state_seq": 1,
+        "joint_count": 6,
+        "battery_voltage": 24.0,
+        "safety_state": "STOP_LATCHED",
+        "stop_latched": True,
+        "violation_codes": ["SAFETY_STOP_LATCHED"],
+        "errors": [],
+    }
+    monkeypatch.setattr(service, "gateway_v1_status", lambda: probe)
+    try:
+        payload = service.devices()
+        piper = next(
+            device
+            for device in payload["devices"]
+            if device["id"] == "agilex.piper-x"
+        )
+        assert piper["binding"]["status"] == "read_only"
+        assert "STOP_LATCHED" in piper["binding"]["detail"]
+        assert piper["capability_status"]["status"] == "read_only"
+        functions = {item["id"]: item for item in piper["functions"]}
+        assert functions["overview"]["status"] == "read_only"
+        assert functions["joints"]["status"] == "read_only"
         assert functions["profile"]["status"] == "available"
     finally:
         service.close()
