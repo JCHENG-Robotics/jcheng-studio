@@ -1,6 +1,6 @@
 # jcheng-studio roadmap
 
-> Status: **v0.10.0** (on `jcheng-interfaces` v0.6.0) as of 2026-12-01. The
+> Status: **v0.10.0** (on `jcheng-interfaces` v0.7.0) as of 2026-12-01. The
 > frozen console is ported; the read-only `/v1` REST/WS clients, the M2a session
 > store, the M2b intent path, the M3 offline replay and the M5 teleop panel
 > (status + opt-in system stop) are verified against local/mock endpoints. The
@@ -26,7 +26,7 @@
 | Item | State | Evidence |
 |---|---|---|
 | Admission manifest (`capability.yaml`) | Complete (2026-11-26) | `capability.yaml`; `tests/test_contract.py` |
-| Contract adoption: interfaces v0.6.0 (`>=0.6,<0.7`, `sha256:60e9afd2…`) | Complete (2026-12-01); the deployed gateway used in the 2026-12-01 M4 session was still v0.5.0 | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; `tests/test_contract.py`; `docs/PIPER_REPLAY.md` |
+| Contract adoption: interfaces v0.7.0 (`>=0.7,<0.8`, `sha256:6919c437…`) | Complete (2026-12-01); the deployed gateway used in the 2026-12-01 M4 session was still v0.5.0 | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; `tests/test_contract.py`; `docs/PIPER_REPLAY.md` |
 | Repository scaffold, gate and CI | Complete (2026-11-26) | `scripts/check_repo_gate.sh`; CI `studio-gate` |
 | Console port (backend, UI, configs, tools) | Complete (2026-11-26) | `backend/tests/`; `frontend/`; [`docs/MIGRATION.md`](docs/MIGRATION.md) |
 | Mock HTTP API and offline validation | Complete (2026-11-26) | 220 passed; `evidence/20261126_replay/` |
@@ -126,9 +126,9 @@
 
 ## Dependencies
 
-- `jcheng-interfaces` `>=0.6,<0.7`; contract hash
-  `sha256:60e9afd29a19fcc67318350b92287a38aca8ec26da2e4d7a7f4e800eacef48cb`
-  (v0.6.0).
+- `jcheng-interfaces` `>=0.7,<0.8`; contract hash
+  `sha256:6919c4379548096dfa3b7e605d1ce1a79225f195e26a61b6cf1b9b14a7e2ebc0`
+  (v0.7.0).
 - `jcheng-system` API `>=0.1,<0.2`; the gateway is the only robot-facing path
   and the system layer remains the only origin of motion.
 - `jcheng-ops` owns the Studio watchdog and the restart policy on the laptop.
