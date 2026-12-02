@@ -3,8 +3,8 @@
 **English** | [简体中文](README.zh-CN.md)
 
 > Status: **Experimental** as of 2026-12-01. Version 0.10.0, on
-> `jcheng-interfaces` v0.7.0. The deployed PiPER gateway used in the
-> 2026-12-01 M4 evidence was still v0.5.0, so migrate it to v0.7.0 before using
+> `jcheng-interfaces` v0.8.0. The deployed PiPER gateway used in the
+> 2026-12-01 M4 evidence was still v0.5.0, so migrate it to v0.8.0 before using
 > the default handshake, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH` explicitly.
 > The frozen ArmPi Debug Studio console has been ported from the
 > `jcheng-manipulation` baseline. The read-only `/v1` REST client
@@ -245,7 +245,7 @@ domain.
 | Read-only `/v1/ws/state` subscription | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1_stream.py`](backend/tests/test_gateway_v1_stream.py); [evidence](evidence/20261126_gateway_ws/README.md) |
 | WS interop with the real `jcheng-system` read-only gateway | Verified (L2, loopback, 2026-11-26) | [`evidence/20261126_gateway_ws/integration.txt`](evidence/20261126_gateway_ws/integration.txt) |
 | M2a session lifecycle, authorization refusal, seal/export hash and redaction | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py); [evidence](evidence/20261126_sessions/README.md) |
-| Contract adoption: `jcheng-interfaces` v0.7.0 (`>=0.7,<0.8`, hash `sha256:6919c437…`) | Verified (L0, 2026-11-30) | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; [`tests/test_contract.py`](tests/test_contract.py) |
+| Contract adoption: `jcheng-interfaces` v0.8.0 (`>=0.8,<0.9`, hash `sha256:bbaf1edc…`) | Verified (L0, 2026-11-30) | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; [`tests/test_contract.py`](tests/test_contract.py) |
 | M2b joint intent validate + execute with a system lease (operator-supplied, or requested and released by the Studio per intent); one real PiPER joint step completed | Verified (L2 mock, 2026-11-26; auto-lease 2026-11-30; L5 real gateway, 2026-12-01) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py) (12 tests); [evidence](evidence/20261201_piper_m2b_step/README.md) |
 | M2b execute timeout sized by the command duration (`max(timeout_s, duration_s + 10 s)`) | Verified (L2, mock, 2026-11-30; a supervised 3.0 s step then completed, L5 real gateway, 2026-12-01) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [evidence](evidence/20261201_piper_m2b_step/README.md) |
 | M3 offline replay keeps commanded and measured separate, computes a joint delta only when the joint order is recorded, and exports a hashed analysis | Verified (L2, offline, 2026-11-26) | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py); [evidence](evidence/20261126_replay/README.md) |
