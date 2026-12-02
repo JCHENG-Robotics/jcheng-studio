@@ -160,7 +160,7 @@
 | Hardware | real-gateway auto-lease smoke, 2026-11-30 | L5 | Partially verified; validate/execute/release per call, 8 s `COMPLETED`, bus-verified target, ≤0.08 deg from the start; the deployed gateway was still contract v0.3.0 | `evidence/20261130_piper_auto_lease/` |
 | Hardware | M2b joint step on the real PiPER gateway, 2026-12-01 | L5 | Verified (one supervised run); j1 +0.05 rad / 3.0 s, `COMPLETED`, bus verified, final pose inside the envelope | `evidence/20261201_piper_m2b_step/` |
 | Hardware | M4 supervised hardware acceptance, 2026-12-01 | L5 | Verified (one supervised run); j1 +0.03 rad / 3.0 s via the Studio, auto lease `lease-52f8bce1e81b`, `COMPLETED`, bus verified, system evidence `ev-8a2ab07f38b6`, stop latch armed but not triggered | `evidence/20261201_piper_m4/` |
-| CI | `.github/workflows/ci.yml` jobs `studio-gate`, `console-tests`, `frontend-build` | L0/L1 | unverified until the first run | — |
+| CI | `.github/workflows/ci.yml` jobs `studio-gate`, `console-tests`, `frontend-build` | L0/L1 | Verified (`studio-ci`, 2026-12-02 run [46828699624](https://github.com/JCHENG-Robotics/jcheng-studio/actions/runs/46828699624)) | GitHub Actions |
 
 ## 2. Verified claims
 

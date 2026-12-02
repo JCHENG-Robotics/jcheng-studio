@@ -13,8 +13,8 @@ export function PiperProfile({ device }: { device: DeviceEntry }) {
           actions={
             <StatusChip
               tone="warning"
-              label="Unverified"
-              detail="无本地实机测量"
+              label="Partially verified"
+              detail="小范围零位/跟踪已实测；极限未实测"
             />
           }
         >
@@ -86,7 +86,7 @@ export function PiperProfile({ device }: { device: DeviceEntry }) {
                 <th>关节</th>
                 <th>范围</th>
                 <th>最大速度</th>
-                <th>状态</th>
+                <th>限位实测</th>
               </tr>
             </thead>
             <tbody>
@@ -104,7 +104,7 @@ export function PiperProfile({ device }: { device: DeviceEntry }) {
                   <td>
                     <StatusChip
                       tone={joint.verified ? "ok" : "warning"}
-                      label={joint.verified ? "已实测" : "未实测"}
+                      label={joint.verified ? "已测" : "未测"}
                     />
                   </td>
                 </tr>

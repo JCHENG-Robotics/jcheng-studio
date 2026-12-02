@@ -59,7 +59,7 @@ export function platformStatusTone(status: string): Tone {
 
 const DATA_STATUS: Record<string, string> = {
   measured: "已实测",
-  partial: "部分公开数据",
+  partial: "部分数据",
   unknown: "数据未知",
 };
 

@@ -51,8 +51,8 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
 
       <Card
         title="关节与登记限位"
-        subtitle="取官方手册与官方 URDF/pyAgxArm 预设的逐关节交集；全部未实测"
-        actions={<StatusChip tone="warning" label="Unverified" />}
+        subtitle="取官方手册与官方 URDF/pyAgxArm 预设的逐关节交集；限位未实测，小范围零位/跟踪已实测（2026-11-29）"
+        actions={<StatusChip tone="warning" label="Partially verified" detail="限位为登记数据；小范围零位/跟踪已实测" />}
       >
         <div className="table-wrap">
           <table className="data-table">
@@ -62,7 +62,7 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
                 <th>下限</th>
                 <th>上限</th>
                 <th>最大速度</th>
-                <th>已实测</th>
+                <th>限位实测</th>
                 <th>说明</th>
               </tr>
             </thead>
@@ -91,7 +91,9 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
         </div>
         <p className="footnote">
           这些值是登记数据：两份官方来源的关节范围并不一致，本表取交集。
-          固件里配置的限位可编辑，必须在交付单元上读取；J4/J5 的符号随固件版本变化。
+          2026-11-29 的 R38 小范围会话已实测零点与 j2/j3/j4 正反向跟踪；关节极限、
+          速度上限与夹爪完整行程仍未实测。固件里配置的限位可编辑，必须在交付单元上
+          读取；J4/J5 的符号随固件版本变化。
         </p>
       </Card>
 

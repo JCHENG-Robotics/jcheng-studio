@@ -186,7 +186,10 @@ devices:
     data_status: partial
     summary: >-
       6 自由度轻量臂，球形腕，CAN 2.0B 1 Mbps。生态的生产执行臂（P3），
-      leader 只读示教；当前没有本地实机，所有限位与符号均未实测。
+      leader 只读示教。Orin 实机单元（can_follower1）已完成 2026-11-29/30
+      小范围零位/跟踪/手眼标定、2026-12-01 M2b/M4 受监督运动和 2026-12-02
+      伺服最小会话；本表限位仍是官方数据交集，关节极限与夹爪完整行程/力度
+      未实测。
     profile_ref: jcheng-devices/registry/devices/agilex.piper-x.yaml
     profile_sha256: "1020db28f9a6cdd1af45f32126f06a053e64fee0eb7f66bb7f527aed9a976f72"
     profile_version: "0.2.0"
@@ -205,7 +208,9 @@ devices:
         display_name: AgileX AGX Gripper
         note: >-
           选配两指平行夹爪，行程 0–100 mm，经臂端 XT30 口 CAN 驱动。独立
-          档案；行程与力度均未实测，SDK 的 0–3 N 反馈与手册 40/50 N 不一致。
+          档案；完整行程与力度未实测，SDK 的 0–3 N 反馈与手册 40/50 N 不一致；
+          2026-12-01 系统层 close-travel 实测 57.8–58.1 mm 可夹、47.1 mm 不可夹
+          （86×128 mm 盒仅 86 mm 边）。
         profile_ref: jcheng-devices/registry/devices/agilex.agx-gripper.yaml
         profile_sha256: "b47b8d29e5250eacdc0bf32787e5a11d9890580c6a9a567c2ad915151f2e26f3"
     facts:
@@ -220,14 +225,15 @@ devices:
       - {label: 控制模式, value: "位置（MOVE P/J/L/C）/ 混合（MIT 逐关节）"}
       - {label: 反馈, value: "关节位置/速度/力矩、TCP 位姿、臂状态、电机状态"}
       - {label: 抱闸, value: "无；快速软件停止进入阻尼模式，臂可能缓降"}
-      - {label: 验证状态, value: "Unverified：无本地实机，无限位/符号/零位测量"}
+      - {label: 验证状态, value: "Partially verified：Orin 单元小范围零位/跟踪与符号已实测（2026-11-29/30）；M2b/M4 受监督运动与 2026-12-02 伺服最小会话通过；关节极限与夹爪完整行程/力度未实测。"}
+      - {label: 实机单元, value: "Orin can_follower1（follower），2026-11-29 起用于受监督会话"}
     joints:
-      - {name: joint1, min_deg: -150.0, max_deg: 150.0, max_velocity_deg_s: 180.0, verified: false, note: "取官方 URDF/预设 ±150° 与手册 ±154° 的交集。"}
-      - {name: joint2, min_deg: 0.0, max_deg: 180.0, max_velocity_deg_s: 195.0, verified: false, note: "取 0…180° 与手册 0…195° 的交集。"}
-      - {name: joint3, min_deg: -170.0, max_deg: 0.0, max_velocity_deg_s: 180.0, verified: false, note: "取 -170…0° 与手册 -175…0° 的交集。"}
-      - {name: joint4, min_deg: -89.0, max_deg: 89.0, max_velocity_deg_s: 225.0, verified: false, note: "±89°；符号随固件 S-V1.8-8/9 变化，未实测。"}
-      - {name: joint5, min_deg: -89.0, max_deg: 89.0, max_velocity_deg_s: 225.0, verified: false, note: "±89°；符号随固件 S-V1.8-8/9 变化，未实测。"}
-      - {name: joint6, min_deg: -165.0, max_deg: 165.0, max_velocity_deg_s: 225.0, verified: false, note: "取 ±170° 与手册 ±165° 的交集；v2 profile 暂用 ±2.880 rad。"}
+      - {name: joint1, min_deg: -150.0, max_deg: 150.0, max_velocity_deg_s: 180.0, verified: false, note: "取官方 URDF/预设 ±150° 与手册 ±154° 的交集；极限未在本单元实测。"}
+      - {name: joint2, min_deg: 0.0, max_deg: 180.0, max_velocity_deg_s: 195.0, verified: false, note: "取 0…180° 与手册 0…195° 的交集；本单元零点与小范围正反向跟踪已实测（2026-11-29），极限未实测。"}
+      - {name: joint3, min_deg: -170.0, max_deg: 0.0, max_velocity_deg_s: 180.0, verified: false, note: "取 -170…0° 与手册 -175…0° 的交集；本单元零点与小范围正反向跟踪已实测（2026-11-29），极限未实测。"}
+      - {name: joint4, min_deg: -89.0, max_deg: 89.0, max_velocity_deg_s: 225.0, verified: false, note: "±89°；本单元小范围正反向跟踪已实测（2026-11-29）；固件符号随 S-V1.8-8/9 变化，极限未实测。"}
+      - {name: joint5, min_deg: -89.0, max_deg: 89.0, max_velocity_deg_s: 225.0, verified: false, note: "±89°；极限未实测；符号随固件 S-V1.8-8/9 变化，控制前读取交付单元配置。"}
+      - {name: joint6, min_deg: -165.0, max_deg: 165.0, max_velocity_deg_s: 225.0, verified: false, note: "取 ±170° 与手册 ±165° 的交集；v2 profile 暂用 ±2.880 rad；极限未实测。"}
     # Named joint poses (operator registration, not a safety envelope).
     # `verified` means the joint values come from a hardware measurement or a
     # completed hardware execution; it is not a claim that the pose is safe for
@@ -268,6 +274,7 @@ devices:
     contexts:
       - {label: 来源冲突, value: "手册/产品页与官方 URDF/pyAgxArm 预设的关节范围不一致；本表记录交集。"}
       - {label: 固件, value: "J4/J5 符号在 S-V1.8-8 与 S-V1.8-9 之间变化；控制前必须读取交付单元固件与配置限位。"}
+      - {label: 实机证据, value: "Orin can_follower1：2026-11-29 R38 小范围零位/跟踪、2026-11-30 手眼/停止测量、2026-12-01 M2b/M4、2026-12-02 伺服最小会话；关节极限仍未实测。"}
       - {label: 许可, value: "URDF/ROS 2 仓库 MIT；pyAgxArm LGPL-3.0；piper_sdk MIT。未复制厂商代码。"}
       - {label: 运行时权威, value: "jcheng-system 的 per-robot robot-profile v2；本目录不是安全包络。"}
     sources:

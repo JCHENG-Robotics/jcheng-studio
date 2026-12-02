@@ -214,7 +214,7 @@ and `jcheng-system/e2e/reports/20261129_piper_replay/` (Partially verified).
 | Device | Platform | Binding | Workspace |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen (2026-11-28) | `local_armpi` | 11 existing surfaces, read-only / gated as before |
-| `agilex.piper-x` | Experimental, unverified | `gateway_v1` (system PiPER gateway, separate deployment) | overview, joints/limits + registered poses + replay panel (P3c), profile, diagnostics, teach (P3a), replay (P3b) |
+| `agilex.piper-x` | Experimental, partially verified (Orin unit; registered limits are vendor data) | `gateway_v1` (system PiPER gateway, separate deployment) | overview, joints/limits + registered poses + replay panel (P3c), profile, diagnostics, teach (P3a), replay (P3b) |
 | `rokae.ar5` | Planned, P4 identity gate | `none` | overview and profile only; all `planned` |
 
 The ArmPi entry keeps the existing console and its `Frozen` status. It is not
@@ -286,10 +286,12 @@ dependency changes only a status and its detail.
 
 - The PiPER X runtime lives in `jcheng-system`: the P2 read-only backend and
   the P3 replay gateway are separate deployments. The Studio relay is
-  mock-gateway verified; the first supervised replay (2026-11-29) is
-  **Partially verified** in `jcheng-system/e2e/reports/20261129_piper_replay/`.
-  The physical stop is unverified and the post-stop arm rested outside the
-  firmware envelope.
+  mock-gateway verified; the supervised sessions (2026-11-29/30 replay, teach,
+  pose and stop; 2026-12-01 M2b/M4; 2026-12-02 servo) are **Partially
+  verified** in `jcheng-system/e2e/reports/` and `evidence/`. The physical stop
+  is not a hold or an e-stop, and the post-stop arm rested outside the firmware
+  envelope. Registered limits remain vendor intersections; joint extremes are
+  not measured.
 - The replay page reads live state from the PiPER `/v1` gateway. The backend's
   local live-state pipeline is still the ArmPi adapter; the PiPER status is a
   gateway read, not the local adapter.

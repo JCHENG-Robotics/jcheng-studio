@@ -53,7 +53,7 @@
 | 设备 | 状态 | 绑定 | 工作区 |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen（2026-11-28） | 本地 ArmPi 适配器 | 原有 11 个页面，只读/门禁行为不变 |
-| `agilex.piper-x` | Experimental，未验证 | 系统 `/v1`（P2 只读 + P3 回放网关，需单独部署） | 总览、关节与限位、设备档案、诊断、示教（P3a）、回放（P3b）、执行（P3c 回放面） |
+| `agilex.piper-x` | Experimental，Partially verified（Orin 实机单元；登记限位为官方数据） | 系统 `/v1`（P2 只读 + P3 回放网关，需单独部署） | 总览、关节与限位、设备档案、诊断、示教（P3a）、回放（P3b）、执行（P3c 回放面） |
 | `rokae.ar5` | Planned，P4 身份门禁 | 无 | 仅总览与设备档案 |
 
 一个后端通过 `ARMPI_DEVICE` 绑定一台设备，切换后需重启；选择页只切换查看，不切换
@@ -64,9 +64,11 @@
 [`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md)。PiPER X 的运行面在
 `jcheng-system`（P2 只读反馈与 P3 回放网关），不在本仓库。未配置网关时实时入口
 显示 `not_configured`；只有在 `ARMPI_PIPER_REPLAY=1` 且网关就绪时 `execute`
-回放面才为 `available`。实机路径已完成首次授权会话（2026-11-29），状态为
-**Partially verified**：冒烟回放 COMPLETED，停止测试 ABORTED；物理停止未验证，
-停止后 j2/j3 在包络外，下一次运动前必须人工复位。
+回放面才为 `available`。实机路径状态为 **Partially verified**：2026-11-29/30
+的受监督会话（回放、示教 episode、注册位姿、停止）、2026-12-01 的 M2b/M4 会话和
+2026-12-02 的伺服最小会话已记录证据；物理停止不是保持、也不是急停，2026-11-30
+停止后 j2/j3 在包络外，下一次运动前必须人工复位。登记限位仍是官方数据交集，
+关节极限未在本单元实测。
 
 ## 范围与边界
 

@@ -51,8 +51,8 @@ export function PiperOverview({ device }: { device: DeviceEntry }) {
 
       <Card
         title="关键事实"
-        subtitle="厂商公开数据；无本地实测，不作为安全包络"
-        actions={<StatusChip tone="warning" label="Unverified" detail={device.profile_ref} />}
+        subtitle="厂商数据 + Orin 单元小范围实测；不是安全包络"
+        actions={<StatusChip tone="warning" label="Partially verified" detail="小范围零位/跟踪已实测；极限未实测" />}
       >
         <div className="device-fact-grid">
           {device.facts.map((fact) => (

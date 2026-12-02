@@ -70,6 +70,11 @@ uncommitted changes and evidence remain addressable.
 
 ## 5. Verification in this repository
 
+> This table records the 2026-11-26 port snapshot. Hardware motion has since
+> been exercised in supervised sessions (2026-11-29/30 and 2026-12-01); the
+> current verification state is in [`ACCEPTANCE.md`](../ACCEPTANCE.md).
+> Playwright browser E2E and the legacy gateway integration remain unverified.
+
 | Check | Result | Level |
 |---|---|---|
 | `python3 -m pytest -q tests` (manifest, document set, static no-hardware scan) | pass | L0 |
