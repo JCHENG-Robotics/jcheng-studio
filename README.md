@@ -50,7 +50,7 @@ device fact source, a contract or a runtime authority.
 | Device | State | Binding | Workspace |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen (2026-11-28) | local ArmPi adapter | the existing 11 surfaces, read-only/gated as before |
-| `agilex.piper-x` | Experimental, unverified | system `/v1` (P2 read-only + P3 replay gateway; deployed separately) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c replay surface) |
+| `agilex.piper-x` | Experimental, partially verified (Orin unit; registered limits are vendor data) | system `/v1` (P2 read-only + P3 replay gateway; deployed separately) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c replay surface) |
 | `rokae.ar5` | Planned, P4 identity gate | none | overview and profile only |
 
 The console router (`configs/consoles.yaml`) builds one logical backend per
@@ -68,9 +68,12 @@ schema, status rules, binding model and known gaps. The PiPER X runtime lives
 in `jcheng-system` (P2 read-only feedback and the P3 replay gateway), not in
 this repository. Without a configured gateway the live surfaces report
 `not_configured`; the `execute` replay surface is `available` only with
-`ARMPI_PIPER_REPLAY=1` and a ready gateway, and its hardware path is
-**Unverified** until an authorized session records evidence in
-`jcheng-system/e2e/reports/`.
+`ARMPI_PIPER_REPLAY=1` and a ready gateway. Its hardware path is **Partially
+verified**: the 2026-11-29/30 supervised sessions (replay, teach-episode,
+pose arrival, stop), the 2026-12-01 M2b/M4 sessions and the 2026-12-02
+servo-minimum session recorded evidence in `jcheng-system/e2e/reports/` and
+`evidence/`. The physical stop is not a hold or an e-stop, and the 2026-11-30
+post-stop pose left the firmware envelope (j2/j3).
 
 ## Scope and boundary
 
