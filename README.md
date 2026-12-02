@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-12-01. Version 0.10.0, on
+> Status: **Experimental** as of 2026-12-02. Version 0.10.0, on
 > `jcheng-interfaces` v0.8.0. The deployed PiPER gateway used in the
 > 2026-12-01 M4 evidence was still v0.5.0, so migrate it to v0.8.0 before using
 > the default handshake, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH` explicitly.
@@ -26,7 +26,13 @@
 > mid-motion, one supervised 3.0 s step completed on the real gateway on
 > 2026-12-01. The 2026-12-01 M4 supervised hardware acceptance then drove one
 > authorized Studio `JOINT_STEP` (joint1 +0.03 rad / 3.0 s) to a bus-verified
-> `COMPLETED` with the system stop latch armed but untriggered. The robot-side
+> `COMPLETED` with the system stop latch armed but untriggered. On 2026-12-02
+> the device layer was aligned with the measured PiPER X evidence (zero,
+> small-range tracking and close travel are shown as measured; joint extremes
+> and full gripper travel/force stay unmeasured), a latched stop on a healthy
+> authenticated gateway is presented as read-only with the stop reason instead
+> of degrading the whole console, and device switching fails closed on an
+> unknown device state and serializes concurrent switches. The robot-side
 > gateway remains outside this repository.
 > English canonical; the Chinese README is a translation.
 

@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-01 for v0.10.0 (console port + M1a REST +
+> Status: **pass** as of 2026-12-02 for v0.10.0 (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
@@ -125,6 +125,24 @@
   system-side ABORTED `measured_positions` and empty gateway-evidence
   (`record_motion`) defects remain open.
 
+## Device-layer addendum — 2026-12-02
+
+- **Verification alignment**: the PiPER X catalog, README and device pages
+  state the measured zero, small-range tracking and close travel with their
+  evidence dates, instead of "no local hardware / all limits unmeasured". Joint
+  extremes and full gripper travel/force remain unmeasured; `joint_limits`
+  stays `verified=false`, `platform_status` stays `experimental`, and
+  AR5/Playwright/legacy stay Unverified. The 2026-11-26 migration table is
+  marked as a port snapshot.
+- **Latched stop is read-only**: a healthy, authenticated, contract-matching
+  gateway with a latched stop is `read_only` with the stop reason rather than
+  degrading the binding/capability/function surfaces; a probe is safety-blocked
+  only when authenticated, contract-matched and fresh.
+- **Fail-closed switching**: an unknown device state fails closed, concurrent
+  switches are serialized, and the switch identity/status/WebSocket gaps are
+  closed.
+- **Limit**: all three are offline/mock; no hardware, CAN or DDS access.
+
 ## 1. Gates
 
 | Gate | Command | Level | Result | Evidence |
@@ -139,6 +157,9 @@
 | Real `jcheng-system` read-only gateway WS | loopback integration probe | L2 | pass (hello → state → safety) | `evidence/20261126_gateway_ws/integration.txt` |
 | M2a session lifecycle, authorization gate, seal/export | `backend/tests/test_sessions.py` | L2 | pass (7 tests) | `evidence/20261126_sessions/` |
 | M2b joint intent validate + execute; one real PiPER joint step (3.0 s, 0.05 rad, COMPLETED + bus verified) | `backend/tests/test_gateway_v1_intent.py`; real Orin gateway | L2 + L5 (2026-12-01) | pass (12 tests; per-intent short-lived lease and duration-sized timeout; one supervised step) | `evidence/20261201_piper_m2b_step/`; `backend/tests/test_gateway_v1_intent.py` |
+| Device verification presentation | `backend/tests/test_devices.py`; `frontend` build | L2 | pass (2026-12-02) — measured zero/tracking/close travel shown, limits and platform status stay unverified/experimental | `configs/devices/catalog.yaml`; `docs/DEVICE_WORKSPACES.md` |
+| Latched-stop read-only presentation | `backend/tests/test_devices.py`; `test_gateway_v1_intent.py` | L2 | pass (2026-12-02) — healthy authenticated gateway with a latched stop stays `read_only`, intent blocked with the reason | `backend/tests/` |
+| Device-switch fail-closed and serialization | `backend/tests/test_console_router.py`; `test_devices.py` | L2 | pass (2026-12-02) — unknown state fails closed, concurrent switches serialized | `backend/tests/` |
 | M3 offline replay and hashed analysis export | `backend/tests/test_session_replay.py` | L2 | pass (4 tests) | `evidence/20261126_replay/` |
 | M5 teleop panel status + system stop proxy | `backend/tests/test_teleop_panel.py` | L2 | pass (10 tests; mock gateway run) | `evidence/20261126_teleop_panel/` |
 | Capability registry (19 fixed rows) | `backend/tests/test_capabilities.py` | L2 | pass (6 tests; hardware read-only + demo probes) | `evidence/20261127_capabilities/` |

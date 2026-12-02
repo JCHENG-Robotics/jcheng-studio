@@ -1,6 +1,6 @@
 # jcheng-studio roadmap
 
-> Status: **v0.10.0** (on `jcheng-interfaces` v0.8.0) as of 2026-12-01. The
+> Status: **v0.10.0** (on `jcheng-interfaces` v0.8.0) as of 2026-12-02. The
 > frozen console is ported; the read-only `/v1` REST/WS clients, the M2a session
 > store, the M2b intent path, the M3 offline replay and the M5 teleop panel
 > (status + opt-in system stop) are verified against local/mock endpoints. The
@@ -20,13 +20,18 @@
 > acceptance: one authorized Studio `JOINT_STEP` with a Studio-requested lease,
 > the system limits and stop latch active, a bus-verified `COMPLETED`, and the
 > system's own motion evidence. The stop latch was armed but not triggered.
+> 2026-12-02 aligns the PiPER X device presentation with the measured evidence,
+> keeps a latched stop on a healthy gateway read-only instead of degrading the
+> console, and makes device switching fail closed on an unknown state and
+> serialized. The deployed gateway used in the 2026-12-01 M4 evidence was still
+> v0.5.0; the Studio targets v0.8.0, so migrate or set an explicit hash.
 
 ## Current state
 
 | Item | State | Evidence |
 |---|---|---|
 | Admission manifest (`capability.yaml`) | Complete (2026-11-26) | `capability.yaml`; `tests/test_contract.py` |
-| Contract adoption: interfaces v0.8.0 (`>=0.8,<0.9`, `sha256:bbaf1edc…`) | Complete (2026-12-01); the deployed gateway used in the 2026-12-01 M4 session was still v0.5.0 | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; `tests/test_contract.py`; `docs/PIPER_REPLAY.md` |
+| Contract adoption: interfaces v0.8.0 (`>=0.8,<0.9`, `sha256:bbaf1edc…`) | Complete (2026-12-02, via v0.6.0/0.7.0 on 2026-12-01/02); the deployed gateway used in the 2026-12-01 M4 session was still v0.5.0 | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; `tests/test_contract.py`; `docs/PIPER_REPLAY.md` |
 | Repository scaffold, gate and CI | Complete (2026-11-26) | `scripts/check_repo_gate.sh`; CI `studio-gate` |
 | Console port (backend, UI, configs, tools) | Complete (2026-11-26) | `backend/tests/`; `frontend/`; [`docs/MIGRATION.md`](docs/MIGRATION.md) |
 | Mock HTTP API and offline validation | Complete (2026-11-26) | 220 passed; `evidence/20261126_replay/` |
@@ -47,8 +52,11 @@
 | Real teach-episode export and replay | Partially verified (one episode, 2026-11-29) | [`tools/piper/export_episode.py`](tools/piper/export_episode.py); `evidence/20261129_piper_teach_replay/` |
 | PiPER X physical stop measurement | Partially verified (one run, 2026-11-30; not a hold or e-stop) | `evidence/20261130_piper_stop_measurement/` |
 | Device console router and PiPER capture/replay writer guard | Complete, mock (2026-11-29) | [`configs/consoles.yaml`](configs/consoles.yaml); `backend/tests/test_console_router.py`; `evidence/20261129_console_router/` |
+| PiPER X device verification alignment | Complete, offline (2026-12-02): catalog and UI state the measured zero, small-range tracking and close travel; joint extremes and full gripper travel/force stay unmeasured; `joint_limits.verified=false` and `platform_status=experimental` retained | `configs/devices/catalog.yaml`; `backend/tests/test_devices.py`; `docs/DEVICE_WORKSPACES.md` |
+| Latched-stop presentation | Complete, offline (2026-12-02): a healthy, authenticated, contract-matching gateway with a latched stop is `read_only` with the stop reason, not `degraded`; intent functions are blocked with that reason | `backend/tests/test_devices.py`; `backend/tests/test_gateway_v1_intent.py` |
+| Device-switch fail-closed and serialization | Complete, offline (2026-12-02): an unknown device state fails closed, concurrent switches are serialized, and identity/status/WebSocket gaps are closed | `backend/tests/test_console_router.py`; `backend/tests/test_devices.py` |
 | Playwright browser E2E in CI | Planned | Ported specs; not run here |
-| Hardware acceptance | Not started | — |
+| Hardware acceptance | Complete (one supervised session, 2026-12-01) | `evidence/20261201_piper_m4/` |
 
 ## Milestones
 
@@ -75,6 +83,8 @@
    system's own `motion` evidence record; the arm stayed inside the envelope
    and was disarmed. The run is in `evidence/20261201_piper_m4/`. It did not
    trigger the stop latch and did not repeat a step; both remain unproven.
+   Next: migrate the deployed gateway from v0.5.0 to v0.8.0, repeat the step and
+   trigger the stop latch in a separately authorized session.
 2. **PiPER X physical e-stop, stop repeat and real capture data.** The first
    supervised session is recorded in
    `jcheng-system/e2e/reports/20261129_piper_replay/`; the real teach-episode
