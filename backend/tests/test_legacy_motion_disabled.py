@@ -90,7 +90,7 @@ def test_legacy_endpoints_answer_410_by_default(client: TestClient) -> None:
         assert response.status_code == 410, (operation, response.text)
         body = response.json()["error"]
         assert body["code"] == "LEGACY_MOTION_DISABLED"
-        assert body["details"]["enable"].startswith("ARMPI_MODE=legacy")
+        assert "retired" in body["details"]
         migration = body["details"]["migration"]
         assert "/api/session/intent/joint" in migration
         assert "/api/teleop/stop" in migration
@@ -156,15 +156,15 @@ def test_legacy_empty_lease_is_rejected_and_never_dispatched(
                     ],
                 },
             )
-            assert response.status_code == 400, response.text
-            assert response.json()["error"]["code"] == "BAD_REQUEST"
+            assert response.status_code == 410, response.text
+            assert response.json()["error"]["code"] == "LEGACY_MOTION_DISABLED"
 
         chassis = client.post(
             "/api/chassis/pulse",
             json={**CHASSIS_BODY, "lease_id": ""},
         )
-        assert chassis.status_code == 400, chassis.text
-        assert chassis.json()["error"]["code"] == "BAD_REQUEST"
+        assert chassis.status_code == 410, chassis.text
+        assert chassis.json()["error"]["code"] == "LEGACY_MOTION_DISABLED"
 
         stages = [
             event["stage"] for event in client.get("/api/events").json()["items"]
@@ -350,7 +350,7 @@ def test_default_modules_do_not_reference_the_legacy_dispatch_path() -> None:
         for path in APP_ROOT.rglob("*.py")
         if "/motion/dispatch" in path.read_text(encoding="utf-8")
     )
-    assert offenders == ["legacy_motion.py"]
+    assert offenders == []
 
 
 def test_motion_ops_do_not_use_the_local_lease_as_a_motion_gate() -> None:
@@ -373,8 +373,12 @@ def test_legacy_mode_without_the_switch_is_refused(
 ) -> None:
     _clean_env(monkeypatch)
     monkeypatch.setenv("ARMPI_MODE", "legacy")
-    with pytest.raises(ValueError, match="ARMPI_ENABLE_LEGACY_MOTION=1"):
-        Settings.from_env(db_path=str(tmp_path / "no-switch.db"))
+    monkeypatch.setenv("ARMPI_SESSION_DB", str(tmp_path / "sessions.db"))
+    monkeypatch.setenv("ARMPI_SESSION_EXPORTS", str(tmp_path / "exports"))
+    legacy = Settings.from_env(db_path=str(tmp_path / "legacy.db"))
+    assert legacy.mode is Mode.LEGACY
+    assert legacy.legacy_motion_enabled is False
+
 
 
 def test_the_switch_alone_does_not_enable_legacy(
@@ -401,8 +405,9 @@ def test_both_switches_enable_the_isolated_legacy_runner(
 
     legacy = Settings.from_env(db_path=str(tmp_path / "legacy.db"))
     assert legacy.mode is Mode.LEGACY
-    assert legacy.legacy_motion_enabled is True
-    assert legacy.hardware_motion_enabled is True
+    assert legacy.legacy_motion_enabled is False
+    assert legacy.hardware_motion_enabled is False
+    assert any("retired" in item for item in legacy.startup_warnings)
 
     # The legacy settings select the hardware adapter in create_app; replace it
     # with the mock adapter so this test touches no gateway or robot.
@@ -446,11 +451,9 @@ def test_both_switches_enable_the_isolated_legacy_runner(
                 ],
             },
         )
-        assert executed.status_code == 200, executed.text
-        assert executed.json()["status"] == "Dispatched"
-
+        assert executed.status_code == 410, executed.text
         stopped = client.post("/api/motion/stop", json=STOP_BODY)
-        assert stopped.status_code == 200, stopped.text
+        assert stopped.status_code == 410, stopped.text
 
 
 # ------------------------------------------------------- mock cannot reach v1

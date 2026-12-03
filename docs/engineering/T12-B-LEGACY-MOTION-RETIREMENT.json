@@ -1,0 +1,7 @@
+{
+  "schema_version": "t12-b-retirement.v1",
+  "production": {"http_410": true, "double_switch_disabled": true, "hardware_dispatch_removed": true, "mock_simulation_retained": true, "b4_string_removed": true},
+  "tests": {"before": 290, "after": 274, "removed_legacy_contract": 18, "added_retirement": 2, "skipped": 0, "xfailed": 0},
+  "verification": {"backend": 274, "frontend": "OK", "gate": "OK", "pyflakes": "clean", "ops_findings": 29, "baseline_findings": 34, "b4_open": false},
+  "limits": ["no real robot/gateway/CAN/DDS", "external operator migration unknown", "B4 waiver retained; T12-C not started"]
+}

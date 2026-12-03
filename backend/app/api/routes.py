@@ -28,7 +28,7 @@ from ..adapters.capture_web import CaptureWebClient, CaptureWebError
 from ..domain.models import MotionTarget
 from ..domain.profile import ProfileParams
 from ..errors import ServiceError
-from ..legacy_motion import legacy_motion_error
+from ..legacy_error import legacy_motion_error
 from ..service import RobotService
 from ..system_intent import require_system_intent
 
@@ -156,8 +156,7 @@ def _require_legacy_motion(service: RobotService, operation: str) -> None:
     ``settings.legacy_motion_enabled`` at startup. Everything else returns
     HTTP 410 Gone with the migration hint.
     """
-    if not service.settings.legacy_motion_enabled:
-        raise legacy_motion_error(operation)
+    raise legacy_motion_error(operation)
 
 
 _LEGACY_MOTION_ROUTES = {
