@@ -1,6 +1,7 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-02 for v0.10.0 (console port + M1a REST +
+> Status: **pass** as of 2026-12-02 for the v0.10.0 evidence set; v0.11.0
+> reuses it (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,

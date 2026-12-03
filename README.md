@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-12-02. Version 0.10.0, on
+> Status: **Experimental** as of 2026-12-03. Version 0.11.0 release candidate, on
 > `jcheng-interfaces` v0.8.0. The deployed PiPER gateway used in the
 > 2026-12-01 M4 evidence was still v0.5.0, so migrate it to v0.8.0 before using
 > the default handshake, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH` explicitly.
