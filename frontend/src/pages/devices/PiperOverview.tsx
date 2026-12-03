@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
-import type { CaptureStatus, DeviceEntry } from "../../api/types";
+import type { DeviceEntry, PreviewStatus } from "../../api/types";
 import { Card, KeyValue, StatusChip } from "../../components/ui";
 import { useDeviceCatalog } from "../../devices/DeviceCatalog";
 import { DeviceStatusChip } from "../../devices/ui";
@@ -13,34 +13,38 @@ const CAMERAS = [
 
 export function PiperOverview({ device }: { device: DeviceEntry }) {
   const { catalog } = useDeviceCatalog();
-  const [capture, setCapture] = useState<CaptureStatus | null>(null);
-  const [captureError, setCaptureError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewStatus | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
-  const loadCapture = useCallback(async () => {
+  const loadPreview = useCallback(async () => {
     try {
-      const next = await api.captureStatus();
-      setCapture(next);
-      setCaptureError(null);
+      const next = await api.previewStatus();
+      setPreview(next);
+      setPreviewError(null);
     } catch (caught) {
-      setCapture(null);
-      setCaptureError(caught instanceof ApiError ? caught.code : "ERROR");
+      setPreview(null);
+      setPreviewError(caught instanceof ApiError ? caught.code : "ERROR");
     }
   }, []);
 
   useEffect(() => {
-    void loadCapture();
-    const timer = window.setInterval(() => void loadCapture(), 5000);
+    void loadPreview();
+    const timer = window.setInterval(() => void loadPreview(), 5000);
     return () => window.clearInterval(timer);
-  }, [loadCapture]);
+  }, [loadPreview]);
 
-  const connected = Boolean(capture?.connected);
-  const serviceDown = captureError !== null;
-  const captureTone = connected ? "ok" : serviceDown ? "neutral" : "warning";
-  const captureLabel = connected
-    ? "采集设备已连接"
-    : serviceDown
-      ? "采集服务不可用"
-      : "采集服务已连接 · 设备未连接";
+  const serviceDown = previewError !== null;
+  const availableCount = CAMERAS.filter(
+    (camera) => preview?.cameras?.[camera.id]?.available,
+  ).length;
+  const previewTone =
+    availableCount > 0 ? "ok" : serviceDown ? "neutral" : "warning";
+  const previewLabel =
+    availableCount > 0
+      ? `实时画面 ${availableCount}/${CAMERAS.length} 路`
+      : serviceDown
+        ? "预览服务不可用"
+        : "没有可用画面";
 
   return (
     <div className="page">
@@ -62,13 +66,13 @@ export function PiperOverview({ device }: { device: DeviceEntry }) {
 
       <Card
         title="相机实时画面"
-        subtitle="顶部相机与腕部相机是采集与回放的同一路画面；Studio 只做 HTTP 转发。"
+        subtitle="独立预览服务直接出图，不依赖示教采集；Studio 只做 HTTP 转发。"
         actions={
           <>
             <StatusChip
-              tone={captureTone}
-              label={captureLabel}
-              detail={captureError ?? undefined}
+              tone={previewTone}
+              label={previewLabel}
+              detail={previewError ?? undefined}
             />
             <Link className="link-button" to={`/devices/${device.id}/teach`}>
               进入示教采集 →
@@ -77,28 +81,36 @@ export function PiperOverview({ device }: { device: DeviceEntry }) {
         }
       >
         <div className="capture-grid">
-          {CAMERAS.map((camera) => (
-            <figure className="capture-figure" key={camera.id}>
-              {connected ? (
-                <img
-                  className="capture-camera"
-                  src={api.captureStreamUrl(camera.id)}
-                  alt={camera.label}
-                />
-              ) : (
-                <div className="capture-camera capture-camera-empty">
-                  {serviceDown ? "采集服务未运行或不可达" : "采集设备未连接"}
-                </div>
-              )}
-              <figcaption>{camera.label}</figcaption>
-            </figure>
-          ))}
+          {CAMERAS.map((camera) => {
+            const status = preview?.cameras?.[camera.id];
+            const available = Boolean(status?.available);
+            return (
+              <figure className="capture-figure" key={camera.id}>
+                {available ? (
+                  <img
+                    className="capture-camera"
+                    src={api.previewStreamUrl(camera.id)}
+                    alt={camera.label}
+                  />
+                ) : (
+                  <div className="capture-camera capture-camera-empty">
+                    {serviceDown
+                      ? "预览服务未运行或不可达"
+                      : status?.error
+                        ? status.error
+                        : "该相机未接入"}
+                  </div>
+                )}
+                <figcaption>{camera.label}</figcaption>
+              </figure>
+            );
+          })}
         </div>
-        {!connected && (
+        {availableCount === 0 && (
           <p className="hint">
             {serviceDown
-              ? "启动 Orin 上的采集服务并把 8081 端口转发到本机（或设置 JCHENG_CAPTURE_URL）后，这里会显示实时画面。"
-              : "在示教采集页连接采集设备后，这里会显示实时画面。"}
+              ? "启动 Orin 上的独立预览服务并把 8082 端口转发到本机（或设置 JCHENG_CAMERA_PREVIEW_URL）后，这里会显示实时画面。"
+              : "预览服务已连接，但相机节点未打开；相机被采集/感知进程独占时会这样。"}
           </p>
         )}
       </Card>
