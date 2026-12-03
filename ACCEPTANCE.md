@@ -1,14 +1,15 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-02 for the v0.10.0 evidence set; v0.11.0
-> reuses it (console port + M1a REST +
+> Status: **pass** as of 2026-12-03 for the v0.11.0 evidence set (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
 > one-click replay, per-intent/per-replay short-lived lease, M2b timeout sizing,
 > teach-episode replay and physical stop measurement records, the
-> 2026-12-01 M2b real joint-step record and the 2026-12-01 M4 supervised
-> hardware-acceptance record.
+> 2026-12-01 M2b real joint-step record, the 2026-12-01 M4 supervised
+> hardware-acceptance record, and the 2026-12-03 T12-A simulation-only path,
+> T12-B legacy-motion retirement, PiPER overview consolidation and
+> camera-preview removal (all offline/mock).
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: the ported backend and UI, the read-only `/v1` REST and WebSocket
 > clients, the M2a session store, the M2b intent path (per-intent short-lived
@@ -144,13 +145,37 @@
   closed.
 - **Limit**: all three are offline/mock; no hardware, CAN or DDS access.
 
+## Legacy-motion retirement and overview addendum — 2026-12-03
+
+- **T12-A simulation-only path**: Mock execute/profile/stop/chassis run with
+  `simulated: true` and never reach `HardwareAdapter`/`GatewayClient`. A mock
+  task and pose run without the legacy switch. Evidence:
+  `backend/tests/test_simulation_decoupling.py`; `backend/tests/test_task.py`.
+- **T12-B legacy retirement**: `POST /api/motion/execute`, `/stop` and
+  `/api/chassis/pulse` always return 410 `LEGACY_MOTION_DISABLED`; the
+  `ARMPI_MODE=legacy` + `ARMPI_ENABLE_LEGACY_MOTION=1` double switch is ignored;
+  `HardwareAdapter` legacy dispatch/profile/chassis are removed and
+  `legacy_motion.py` is replaced by `legacy_error.py`. Internal Mock remains
+  simulation-only. 18 legacy tests are replaced by retirement/invariant
+  coverage; backend 279 passed, frontend build and repository gate OK. No
+  hardware, CAN or DDS validation; external operator migration state is
+  unknown. Evidence: `docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md` /
+  `.json`; `backend/tests/test_legacy_motion_disabled.py`.
+- **PiPER overview and camera preview**: the overview page carries the two
+  camera feeds and the full profile moves after diagnostics. An independent
+  camera-preview relay was added and removed again the same day; the Studio does
+  not open or preview the PiPER cameras. Frontend only, no device access.
+- **Limit**: all 2026-12-03 changes are offline/mock; Playwright, AR5 and the
+  legacy gateway integration remain Unverified.
+
 ## 1. Gates
 
 | Gate | Command | Level | Result | Evidence |
 |---|---|---|---|---|
 | Repository gate | `bash scripts/check_repo_gate.sh` | L0 | pass | `evidence/20261127_capabilities/gate.txt` |
 | Unit tests (manifest, document set, no-hardware scan) | `python3 -m pytest -q tests` | L1 | pass (13 tests) | `tests/` |
-| Backend suite | `backend/.venv/bin/python -m pytest backend/tests` | L1 | pass (262 tests, local run 2026-11-30) | `backend/tests/` |
+| Backend suite | `backend/.venv/bin/python -m pytest backend/tests` | L1 | pass (279 tests after T12-B, local run 2026-12-03) | `backend/tests/` |
+| T12-A/T12-B retirement | `pytest backend/tests/test_simulation_decoupling.py backend/tests/test_legacy_motion_disabled.py` | L1–L2 | pass, mock — 410 `LEGACY_MOTION_DISABLED`, no hardware transport, Mock invariants | `docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json` |
 | Frontend production build | `npm run build` in `frontend/` | L0 | pass | `evidence/20261127_capabilities/frontend-build.txt` |
 | Mock HTTP API | covered by the backend suite | L2 | pass (mock only) | `backend/tests/` |
 | Mock `/v1` REST gateway | `backend/tests/test_gateway_v1.py` | L2 | pass (10 tests) | `evidence/20261126_gateway_v1/` |

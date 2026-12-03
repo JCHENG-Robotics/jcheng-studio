@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-12-02。版本 0.10.0，契约采用 `jcheng-interfaces`
+> 状态：**实验性**，2026-12-03。版本 0.11.0 候选，契约采用 `jcheng-interfaces`
 > v0.8.0。2026-12-01 M4 证据中的已部署 PiPER 网关仍为 v0.5.0；使用默认握手前需先
 > 迁移网关，或显式设置 `ARMPI_GATEWAY_V1_CONTRACT_HASH`。
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
@@ -38,6 +38,12 @@
 > 对齐（零点、小范围跟踪与夹爪闭合行程显示为已实测；关节极限与夹爪全行程/力仍
 > 未测），健康且已认证网关上的停止锁存改为只读展示并给出停止原因，不再把整个
 > 控制台降级；设备切换在未知设备状态下故障关闭（fail closed）并串行化并发切换。
+> 2026-12-03 退役旧运动传输（T12-B）：`/api/motion/execute`、`/stop` 与
+> `/api/chassis/pulse` 始终返回 410 `LEGACY_MOTION_DISABLED`，旧双重开关被忽略，
+> 硬件旧派发已移除；内部 Mock execute/profile/stop/chassis 仍保留并标记
+> `simulated: true`（T12-A）。同日 PiPER 总览页整合为两路相机画面，完整档案移至
+> 诊断页之后；独立的相机预览 relay 同日加入后又被移除，因此 Studio 不直接打开
+> 或预览 PiPER 相机。
 > 机器人侧网关仍不在本仓库。
 > 英文为正式版本，见 [README.md](README.md)；本文为中文对照。
 
@@ -226,7 +232,7 @@ tools/studio/start_studio.sh --demo
 | 声明 | 状态 | 证据 |
 |---|---|---|
 | 仓库门禁、准入清单与文档集通过 | 已验证（L0，2026-11-26） | [`evidence/20261126_replay/`](evidence/20261126_replay/README.md) |
-| 后端套件 | 已验证（L1，2026-11-30：262 passed） | `backend/tests/`；本地 backend venv |
+| 后端套件 | 已验证（L1，2026-12-03：T12-B 退役后 279 passed） | `backend/tests/`；本地 backend venv |
 | 能力总览在实机只读和演示模式下都保留全部 19 行 | 已验证（L2，实机只读 + 演示，2026-11-27） | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py)；[证据](evidence/20261127_capabilities/README.md) |
 | 离线演示模式要求 mock、标记 DEMO 且不下发运动 | 已验证（L1，2026-11-27） | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py)；[演示响应](evidence/20261127_capabilities/demo-capabilities.json) |
 | 只读 `/v1` REST 客户端（health、contract、state、safety） | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_gateway_v1.py`](backend/tests/test_gateway_v1.py)；[证据](evidence/20261126_gateway_v1/README.md) |
@@ -250,6 +256,10 @@ tools/studio/start_studio.sh --demo
 | 前端生产构建通过 | 已验证（L0，2026-11-26） | [`evidence/20261126_replay/frontend-build.txt`](evidence/20261126_replay/frontend-build.txt) |
 | 扫描范围内无设备路径、DDS/ROS 接口、厂商话题或运动调用 | 已验证（L0，2026-11-26） | `tests/test_no_hardware.py`；[门禁记录](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API 路径（预览、执行、外设、任务规划） | 已验证（L2，仅 mock，2026-11-26） | `backend/tests/` |
+| T12-A 仅仿真执行路径 | 已验证（L1，mock，2026-12-03） | [`backend/tests/test_simulation_decoupling.py`](backend/tests/test_simulation_decoupling.py)；[`backend/tests/test_task.py`](backend/tests/test_task.py) |
+| T12-B 旧运动传输退役 | 已验证（L1/L2，mock，2026-12-03）：`/api/motion/execute`、`/stop`、`/api/chassis/pulse` 返回 410 `LEGACY_MOTION_DISABLED`；硬件旧派发移除；内部 Mock 仿真保留 | [`backend/tests/test_legacy_motion_disabled.py`](backend/tests/test_legacy_motion_disabled.py)；[`docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md`](docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md)；[`docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json`](docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json) |
+| PiPER 总览相机画面与合并档案 | 已验证（L1/L2，mock，2026-12-03）：总览页承载两路相机画面；完整档案移到诊断页之后 | `frontend/src/pages/devices/PiperOverview.tsx`、`PiperProfile.tsx`、`PiperTeach.tsx`；`configs/devices/catalog.yaml` |
+| 独立相机预览 relay | 已移除（2026-12-03）：同日加入的 relay 已退役；Studio 不直接打开或预览 PiPER 相机 | `CHANGELOG.md`；`frontend/src/pages/devices/PiperOverview.tsx` |
 | Playwright 浏览器 E2E | 未验证 | 本次迁移未运行 |
 | Legacy 网关集成（只读或运动） | 未验证 | 本仓库未实际调用 legacy 适配器 |
 | 硬件验收（M4） | 已验证（L5，一次受监督会话，2026-12-01）；停止锁存已启用但未触发 | [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md) |
