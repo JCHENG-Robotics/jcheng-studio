@@ -290,7 +290,7 @@ devices:
         capability: arm.joint_feedback
         access: read
         implementation: available
-        description: 接入状态、能力矩阵、关键事实与只读/回放前置条件。
+        description: 接入状态、两路相机实时画面与安全提示。
       - id: joints
         title: 关节与回放
         route: "joints"
@@ -300,13 +300,6 @@ devices:
         description: >-
           6 关节登记限位与速度、登记位姿、轨迹库与受监督回放；回放仍由系统层
           判定租约、限位与停止。
-      - id: profile
-        title: 设备档案
-        route: "profile"
-        capability: arm.position_control
-        access: static
-        implementation: available
-        description: 完整档案、关节表、来源、固件差异与配件。
       - id: teach
         title: 示教捕获
         route: "teach"
@@ -332,6 +325,13 @@ devices:
         implementation: available
         description: 传输、网关探测、固件与标定前置条件。
         requires_gateway: true
+      - id: profile
+        title: 设备档案
+        route: "profile"
+        capability: arm.position_control
+        access: static
+        implementation: available
+        description: 完整档案、关节表、来源、固件差异、配件、能力、阶段前置与功能状态。
 
   - id: rokae.ar5
     display_name: Rokae AR5
