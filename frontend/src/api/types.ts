@@ -1371,6 +1371,20 @@ export interface CaptureStatus {
   conversion?: CaptureConversion | null;
 }
 
+export interface PreviewCameraStatus {
+  available: boolean;
+  node?: string | null;
+  width?: number | null;
+  height?: number | null;
+  fps?: number | null;
+  error?: string | null;
+}
+
+export interface PreviewStatus {
+  ok: boolean;
+  cameras: Record<string, PreviewCameraStatus>;
+}
+
 export interface CaptureEpisode {
   index: number;
   task: string;
