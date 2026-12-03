@@ -57,10 +57,10 @@ def test_catalog_covers_the_pivot_devices() -> None:
     assert [function.id for function in piper.functions] == [
         "overview",
         "joints",
-        "profile",
         "teach",
         "replay",
         "diagnostics",
+        "profile",
     ]
     # The catalog is a projection: every reference resolves to a definition.
     for device in catalog.devices:

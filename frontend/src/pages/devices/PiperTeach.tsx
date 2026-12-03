@@ -19,6 +19,15 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? `${error.code}: ${error.message}` : String(error);
 }
 
+// A missing or unreachable capture service is an expected state, not a fault:
+// the operator side owns that process and the Studio only relays to it.
+function isCaptureServiceError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.code === "CAPTURE_NOT_CONFIGURED" || error.code === "CAPTURE_WEB_ERROR")
+  );
+}
+
 function conversionLabel(status: CaptureStatus | null): string {
   const conversion = status?.conversion;
   if (!conversion) return "未开始";
@@ -39,6 +48,7 @@ export function PiperTeach() {
   const [task, setTask] = useState("矿石分拣");
   const [drafts, setDrafts] = useState<Record<number, { task: string; note: string }>>({});
   const [error, setError] = useState<string | null>(null);
+  const [serviceError, setServiceError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -46,8 +56,13 @@ export function PiperTeach() {
     try {
       const next = await api.captureStatus();
       setStatus(next);
+      setServiceError(null);
     } catch (caught) {
       setStatus(null);
+      if (isCaptureServiceError(caught)) {
+        setServiceError(errorText(caught));
+        return;
+      }
       setError(errorText(caught));
     }
   }, []);
@@ -69,7 +84,12 @@ export function PiperTeach() {
         ),
       );
       setError(null);
+      setServiceError(null);
     } catch (caught) {
+      if (isCaptureServiceError(caught)) {
+        setServiceError(errorText(caught));
+        return;
+      }
       setError(errorText(caught));
     }
   }, []);
@@ -163,14 +183,21 @@ export function PiperTeach() {
 
   const connected = Boolean(status?.connected);
   const recording = Boolean(status?.recording);
+  const serviceDown = serviceError !== null;
 
   return (
     <div className="page">
       <div className="banner banner-info">
         <StatusChip
-          tone={connected ? "ok" : "fault"}
-          label={connected ? "采集服务已连接" : "采集服务未连接"}
-          detail={status?.mode ?? undefined}
+          tone={connected ? "ok" : serviceDown ? "neutral" : "warning"}
+          label={
+            connected
+              ? "采集服务已连接"
+              : serviceDown
+                ? "采集服务不可用"
+                : "采集服务已连接 · 设备未连接"
+          }
+          detail={serviceError ?? status?.mode ?? undefined}
         />
         <StatusChip
           tone={recording ? "info" : "neutral"}
@@ -187,6 +214,16 @@ export function PiperTeach() {
           label={`转换：${conversionLabel(status)}`}
         />
       </div>
+
+      {serviceDown && (
+        <div className="banner banner-info">
+          <strong>采集服务不可用。</strong>
+          <span>
+            启动 Orin 上的采集服务并把 8081 端口转发到本机（或设置
+            JCHENG_CAPTURE_URL），然后刷新本页。{serviceError}
+          </span>
+        </div>
+      )}
 
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
       {notice && <div className="banner banner-info">{notice}</div>}
@@ -210,7 +247,9 @@ export function PiperTeach() {
                   alt={camera.label}
                 />
               ) : (
-                <div className="capture-camera capture-camera-empty">未连接采集服务</div>
+                <div className="capture-camera capture-camera-empty">
+                  {serviceDown ? "采集服务未运行或不可达" : "采集设备未连接"}
+                </div>
               )}
               <figcaption>{camera.label}</figcaption>
             </figure>
