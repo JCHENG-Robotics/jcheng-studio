@@ -32,7 +32,15 @@
 > and full gripper travel/force stay unmeasured), a latched stop on a healthy
 > authenticated gateway is presented as read-only with the stop reason instead
 > of degrading the whole console, and device switching fails closed on an
-> unknown device state and serializes concurrent switches. The robot-side
+> unknown device state and serializes concurrent switches. On 2026-12-03 the
+> legacy motion transport was retired (T12-B): `/api/motion/execute`, `/stop`
+> and `/api/chassis/pulse` always return 410 `LEGACY_MOTION_DISABLED`, the
+> legacy double-switch is ignored and the hardware legacy dispatch is removed,
+> while internal Mock execute/profile/stop/chassis remains as `simulated: true`
+> (T12-A). The same day the PiPER overview was consolidated to the two camera
+> feeds with the full profile moved after diagnostics, and an independent
+> camera-preview relay was added and then removed again the same day, so the
+> Studio does not open or preview the PiPER cameras directly. The robot-side
 > gateway remains outside this repository.
 > English canonical; the Chinese README is a translation.
 
@@ -247,7 +255,7 @@ domain.
 | Claim | Status | Evidence |
 |---|---|---|
 | Repository gate, manifest and document set pass | Verified (L0, 2026-11-26) | [`evidence/20261126_replay/`](evidence/20261126_replay/README.md) |
-| Backend suite | Verified (L1, 2026-11-30: 262 passed) | `backend/tests/`; local run with the backend venv |
+| Backend suite | Verified (L1, 2026-12-03: 279 passed after the T12-B retirement) | `backend/tests/`; local run with the backend venv |
 | Capability registry keeps all 19 rows visible in hardware read-only and demo | Verified (L2, hardware read-only + demo, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [evidence](evidence/20261127_capabilities/README.md) |
 | Offline demo mode requires mock, is labelled DEMO and never executes motion | Verified (L1, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [demo payload](evidence/20261127_capabilities/demo-capabilities.json) |
 | Read-only `/v1` REST client (health, contract, state, safety) | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1.py`](backend/tests/test_gateway_v1.py); [evidence](evidence/20261126_gateway_v1/README.md) |
@@ -272,6 +280,10 @@ domain.
 | Frontend production build passes | Verified (L0, 2026-11-29) | `npm run build`; [console-router evidence](evidence/20261129_console_router/README.md) |
 | No device path, DDS/ROS interface, vendor topic or motion call appears in scanned code, config or scripts | Verified (L0, 2026-11-26) | `tests/test_no_hardware.py`; [gate record](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API paths (preview, execute, peripherals, task plan) | Verified (L2, mock only, 2026-11-26) | `backend/tests/` |
+| T12-A simulation-only execution path | Verified (L1, mock, 2026-12-03) | [`backend/tests/test_simulation_decoupling.py`](backend/tests/test_simulation_decoupling.py); [`backend/tests/test_task.py`](backend/tests/test_task.py) |
+| T12-B legacy motion retirement | Verified (L1/L2, mock, 2026-12-03): `/api/motion/execute`, `/stop` and `/api/chassis/pulse` return 410 `LEGACY_MOTION_DISABLED`; hardware legacy dispatch removed; Mock simulation retained | [`backend/tests/test_legacy_motion_disabled.py`](backend/tests/test_legacy_motion_disabled.py); [`docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md`](docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md); [`docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json`](docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json) |
+| PiPER overview camera feeds and consolidated profile | Verified (L1/L2, mock, 2026-12-03): the overview carries the two camera feeds; the full profile moved after diagnostics | `frontend/src/pages/devices/PiperOverview.tsx`, `PiperProfile.tsx`, `PiperTeach.tsx`; `configs/devices/catalog.yaml` |
+| Independent camera preview relay | Removed (2026-12-03): the relay added the same day was retired; the Studio does not open or preview the PiPER cameras directly | `CHANGELOG.md`; `frontend/src/pages/devices/PiperOverview.tsx` |
 | Playwright browser E2E | Unverified | Not run in this port |
 | Legacy gateway integration (read-only or motion) | Unverified | The legacy adapter is not exercised here |
 | Hardware acceptance (M4) | Verified (L5, one supervised session, 2026-12-01); the stop latch was armed but not triggered | [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md) |

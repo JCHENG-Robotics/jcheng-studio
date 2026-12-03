@@ -23,7 +23,13 @@
 > 2026-12-02 aligns the PiPER X device presentation with the measured evidence,
 > keeps a latched stop on a healthy gateway read-only instead of degrading the
 > console, and makes device switching fail closed on an unknown state and
-> serialized. The deployed gateway used in the 2026-12-01 M4 evidence was still
+> serialized. On 2026-12-03 the legacy motion transport is retired (T12-B): the
+> legacy HTTP routes always return 410 `LEGACY_MOTION_DISABLED`, the double
+> switch is ignored and the hardware legacy dispatch is removed, while the
+> internal Mock path stays simulation-only (T12-A). The PiPER overview now shows
+> the two camera feeds with the full profile moved after diagnostics; an
+> independent camera-preview relay was added and removed again the same day.
+> The deployed gateway used in the 2026-12-01 M4 evidence was still
 > v0.5.0; the Studio targets v0.8.0, so migrate or set an explicit hash.
 
 ## Current state
@@ -43,7 +49,7 @@
 | PiPER X replay per-call short-lived lease | Verified (mock + one real-gateway smoke, 2026-11-30) | `backend/tests/test_piper_replay.py` (13); `evidence/20261130_piper_auto_lease/` |
 | M3 offline session replay and commanded/measured analysis | Complete (2026-11-26) | [`backend/app/analysis/session_replay.py`](backend/app/analysis/session_replay.py); `evidence/20261126_replay/` |
 | M5 teleop panel: read-only status + opt-in system stop | Complete (mock/loopback, 2026-11-26) | [`docs/TELEOP_PANEL.md`](docs/TELEOP_PANEL.md); `backend/tests/test_teleop_panel.py`; `frontend/src/pages/Teleop.tsx` |
-| Authority hardening: legacy motion default-disabled; System-only intent and stop; local lease reduced to a UI lock | Complete (2026-11-27) | `backend/tests/test_legacy_motion_disabled.py`; [`backend/app/legacy_error.py`](backend/app/legacy_error.py); [`docs/INTEGRATION.md`](docs/INTEGRATION.md#legacy-motion-retirement-t12-b) |
+| Authority hardening: legacy motion default-disabled; System-only intent and stop; local lease reduced to a UI lock | Superseded by T12-B retirement (2026-12-03) | `backend/tests/test_legacy_motion_disabled.py`; [`backend/app/legacy_error.py`](backend/app/legacy_error.py); [`docs/INTEGRATION.md`](docs/INTEGRATION.md#legacy-motion-retirement-t12-b) |
 | Device-first console: device catalog, picker, per-device workspaces, PiPER X/AR5 admission scaffolds | Complete (admission/scaffold, 2026-11-28) | [`configs/devices/catalog.yaml`](configs/devices/catalog.yaml); `backend/tests/test_devices.py`; [`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md) |
 | PiPER X capture (teach) surface | Partially verified (first real session, 2026-11-30) | [`backend/app/adapters/capture_web.py`](backend/app/adapters/capture_web.py); `backend/tests/test_capture_web.py`; [`docs/CAPTURE.md`](docs/CAPTURE.md); `evidence/20261130_piper_capture_session/` |
 | One-command capture stack (`start_capture.sh`) | Partially verified (first real stack run, 2026-11-30; host-port fix) | [`tools/studio/start_capture.sh`](tools/studio/start_capture.sh); [`docs/CAPTURE.md`](docs/CAPTURE.md); `evidence/20261130_piper_capture_session/` |
@@ -55,6 +61,10 @@
 | PiPER X device verification alignment | Complete, offline (2026-12-02): catalog and UI state the measured zero, small-range tracking and close travel; joint extremes and full gripper travel/force stay unmeasured; `joint_limits.verified=false` and `platform_status=experimental` retained | `configs/devices/catalog.yaml`; `backend/tests/test_devices.py`; `docs/DEVICE_WORKSPACES.md` |
 | Latched-stop presentation | Complete, offline (2026-12-02): a healthy, authenticated, contract-matching gateway with a latched stop is `read_only` with the stop reason, not `degraded`; intent functions are blocked with that reason | `backend/tests/test_devices.py`; `backend/tests/test_gateway_v1_intent.py` |
 | Device-switch fail-closed and serialization | Complete, offline (2026-12-02): an unknown device state fails closed, concurrent switches are serialized, and identity/status/WebSocket gaps are closed | `backend/tests/test_console_router.py`; `backend/tests/test_devices.py` |
+| T12-A simulation-only execution path | Complete, mock (2026-12-03): Mock execute/profile/stop/chassis run with `simulated: true` and never call the hardware adapter; legacy switch removed | `backend/tests/test_simulation_decoupling.py`; `backend/tests/test_task.py` |
+| T12-B legacy motion retirement | Complete, mock (2026-12-03): legacy HTTP execute/stop/chassis return 410 `LEGACY_MOTION_DISABLED`; double switch ignored; hardware legacy dispatch/profile/chassis removed; 18 legacy tests replaced, 279 backend tests pass | `backend/tests/test_legacy_motion_disabled.py`; `docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md`; `docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json` |
+| PiPER overview camera feeds and consolidated profile | Complete, mock (2026-12-03): overview shows the two camera feeds; full profile moved after diagnostics | `frontend/src/pages/devices/PiperOverview.tsx`; `configs/devices/catalog.yaml` |
+| Independent camera preview relay | Removed (2026-12-03): added then retired the same day; the Studio does not open or preview the PiPER cameras | `CHANGELOG.md`; `frontend/src/pages/devices/PiperOverview.tsx` |
 | Playwright browser E2E in CI | Planned | Ported specs; not run here |
 | Hardware acceptance | Complete (one supervised session, 2026-12-01) | `evidence/20261201_piper_m4/` |
 
@@ -105,19 +115,15 @@
    wrote `ev-8a2ab07f38b6`). P3b offline decision replay
    remains a system-side tool. This repository gains no device access; only the
    HTTP client is used.
-3. **Gateway disposition — decided 2026-11-26, hardened 2026-11-27.** The
-   frozen DDS `ros2_gateway` is not ported into this repository;
-   `jcheng-system`'s `/v1` gateway is the target. The legacy HTTP adapter and
-   the legacy G7/G8 runners remain a transitional operator path only, are
-   default-disabled and are not admitted by `capability.yaml`. The legacy
-   motion endpoints now answer `410 Gone` unless
-   `ARMPI_MODE=legacy` + `ARMPI_ENABLE_LEGACY_MOTION=1`, and their dispatch is
-   hard-blocked in the service and adapter. That double-switch mode is
-   operator-only and not system-authorized (the frozen gateway cannot validate
-   a System lease); an empty lease is rejected with `400`, and it is not a
-   safe or normal-operation path. The residual `legacy_motion.py` boundary is
-   scheduled for removal and tracked by the formal boundary waiver
-   `B4 studio legacy_motion.py` (expiry + removal owner). Task/takeover
+3. **Gateway disposition — decided 2026-11-26, hardened 2026-11-27, legacy motion
+   retired 2026-12-03.** The frozen DDS `ros2_gateway` is not ported into this
+   repository; `jcheng-system`'s `/v1` gateway is the target. T12-B removes the
+   legacy HTTP motion adapter entirely: `/api/motion/execute`, `/stop` and
+   `/api/chassis/pulse` always return `410 LEGACY_MOTION_DISABLED`, the
+   `ARMPI_MODE=legacy` + `ARMPI_ENABLE_LEGACY_MOTION=1` double switch is ignored,
+   and the B4 `legacy_motion.py` module is gone (replaced by `legacy_error.py`).
+   The internal Mock execute/profile/stop/chassis path stays as simulation-only
+   (`simulated: true`) under T12-A. Task/takeover
    endpoints still needed by the console must be added to `jcheng-interfaces`
    and `jcheng-system` first.
 

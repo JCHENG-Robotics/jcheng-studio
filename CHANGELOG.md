@@ -6,6 +6,38 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### Changed
+
+- Legacy motion transport retired (T12-B, 2026-12-03): `POST /api/motion/execute`,
+  `/stop` and `/api/chassis/pulse` always return 410
+  `LEGACY_MOTION_DISABLED`; the `ARMPI_MODE=legacy` +
+  `ARMPI_ENABLE_LEGACY_MOTION=1` double switch is ignored and settings always
+  report `legacy_motion_enabled=False`; the `HardwareAdapter` legacy
+  dispatch/profile/chassis implementations and path constants are removed, and
+  `legacy_motion.py` is replaced by `legacy_error.py`. The internal Mock
+  execute/profile/stop/chassis path remains simulation-only (`simulated: true`,
+  T12-A) and never calls the hardware adapter. Read-only gateway,
+  System-authorized intent, System stop and device switching are unchanged.
+  Tests: 18 retired legacy tests replaced by retirement/invariant coverage;
+  backend 279 passed, frontend build and repository gate OK. No hardware, CAN or
+  DDS validation. `docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md` /
+  `.json`.
+- Simulation-only execution path (T12-A, 2026-12-03): the Mock execution path is
+  decoupled from the legacy switch; a mock task and pose run without
+  `ARMPI_MODE=legacy`, and the tests prove simulation does not call the hardware
+  adapter. Tests: `backend/tests/test_simulation_decoupling.py`.
+- PiPER overview camera feeds and consolidated profile (2026-12-03): the
+  overview page carries the two camera feeds; the full device profile moves
+  after diagnostics in the catalog/workspace order, and the profile/teach pages
+  are updated to match.
+
+### Removed
+
+- Independent camera preview relay (2026-12-03): the relay added the same day
+  (`backend/app/adapters/camera_preview.py`, its routes/config/tests and
+  `docs/CAMERA_PREVIEW.md`) is removed again. The Studio does not open or
+  preview the PiPER cameras directly; the perception producer owns the cameras.
+
 ## [0.11.0] — 2026-12-03
 
 ### Fixed
