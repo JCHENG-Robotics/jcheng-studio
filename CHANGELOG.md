@@ -6,6 +6,8 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-03
+
 ### Fixed
 
 - Fail closed on an unknown device state and serialize switching (2026-12-02):
