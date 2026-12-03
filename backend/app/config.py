@@ -99,12 +99,6 @@ class Settings:
     capture_url: str | None = None
     capture_token: str | None = None
     capture_timeout_s: float = 2.0
-    # Independent camera preview service (HTTP, loopback + token). It owns the
-    # cameras and serves MJPEG only; it is separate from the teach/capture
-    # service so the overview can show live images without a capture session.
-    camera_preview_url: str | None = None
-    camera_preview_token: str | None = None
-    camera_preview_timeout_s: float = 2.0
     # Deprecated legacy motion (frozen pre-ecosystem gateway). The double
     # switch ARMPI_MODE=legacy + ARMPI_ENABLE_LEGACY_MOTION=1 is the only way
     # to set this; the default runtime never dispatches or stops motion
@@ -221,22 +215,6 @@ class Settings:
             raise ValueError("JCHENG_CAPTURE_TIMEOUT_S must be a number") from exc
         if capture_timeout_s <= 0:
             raise ValueError("JCHENG_CAPTURE_TIMEOUT_S must be positive")
-        camera_preview_url = (
-            os.getenv("JCHENG_CAMERA_PREVIEW_URL") or ""
-        ).strip() or None
-        camera_preview_token = (
-            os.getenv("JCHENG_CAMERA_PREVIEW_TOKEN") or ""
-        ).strip() or None
-        try:
-            camera_preview_timeout_s = float(
-                os.getenv("JCHENG_CAMERA_PREVIEW_TIMEOUT_S", "2.0")
-            )
-        except ValueError as exc:
-            raise ValueError(
-                "JCHENG_CAMERA_PREVIEW_TIMEOUT_S must be a number"
-            ) from exc
-        if camera_preview_timeout_s <= 0:
-            raise ValueError("JCHENG_CAMERA_PREVIEW_TIMEOUT_S must be positive")
 
         # A mock process must never reach a real system gateway. Clear the /v1
         # coordinates (and therefore the system stop and intent transport) and
@@ -431,9 +409,6 @@ class Settings:
             capture_url=capture_url,
             capture_token=capture_token,
             capture_timeout_s=capture_timeout_s,
-            camera_preview_url=camera_preview_url,
-            camera_preview_token=camera_preview_token,
-            camera_preview_timeout_s=camera_preview_timeout_s,
             legacy_motion_enabled=legacy_motion_enabled,
             system_intent_enabled=system_intent_enabled,
             system_intent_lease_holder=system_intent_lease_holder,
