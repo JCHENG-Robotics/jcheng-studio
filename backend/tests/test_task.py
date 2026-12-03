@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -205,9 +206,9 @@ def _pose_settings(tmp_path: Path) -> Settings:
         frontend_dist=tmp_path / "dist",
         log_level="info",
         hardware_motion_enabled=False,
-        # These tests exercise the deprecated dispatch runner directly; the
-        # default-disabled policy is covered by test_legacy_motion_disabled.py.
-        legacy_motion_enabled=True,
+        # T12-A: internal mock task execution uses simulation admission and
+        # must not require the legacy switch. HTTP legacy tests override below.
+        legacy_motion_enabled=False,
         motion_scope="pose",
         takeover_acknowledged=True,
         takeover_config_path=TAKEOVER_PATH,
@@ -317,7 +318,7 @@ def test_task_plan_and_verify_in_mock(mapping, clock, takeover, tmp_path) -> Non
 
 
 def test_task_api_plan_and_verify(tmp_path, mapping, clock, takeover) -> None:
-    settings = _pose_settings(tmp_path)
+    settings = replace(_pose_settings(tmp_path), legacy_motion_enabled=True)
     app = create_app(settings=settings, clock=clock)
     with TestClient(app) as client:
         lease = client.post(
@@ -467,7 +468,7 @@ def test_task_plan_keeps_fit_rejected_when_aligned(
 
 
 def test_chassis_pulse_api_in_mock(tmp_path, mapping, clock, takeover) -> None:
-    settings = _pose_settings(tmp_path)
+    settings = replace(_pose_settings(tmp_path), legacy_motion_enabled=True)
     app = create_app(settings=settings, clock=clock)
     with TestClient(app) as client:
         ok = client.post(
@@ -728,7 +729,7 @@ def test_task_plan_refuses_unusable_forms(
 def test_task_api_selects_a_form_and_rejects_an_unknown_one(
     tmp_path, mapping, clock, takeover
 ) -> None:
-    settings = _pose_settings(tmp_path)
+    settings = replace(_pose_settings(tmp_path), legacy_motion_enabled=True)
     app = create_app(settings=settings, clock=clock)
     with TestClient(app) as client:
         lease = client.post(

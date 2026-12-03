@@ -51,8 +51,8 @@ def pose_settings(tmp_path: Path) -> Settings:
         frontend_dist=tmp_path / "dist",
         log_level="info",
         hardware_motion_enabled=False,
-        # This module exercises the deprecated dispatch runner directly.
-        legacy_motion_enabled=True,
+        # T12-A: pose simulation must not require the legacy switch.
+        legacy_motion_enabled=False,
         motion_scope="pose",
         takeover_acknowledged=True,
         takeover_config_path=TAKEOVER_PATH,
