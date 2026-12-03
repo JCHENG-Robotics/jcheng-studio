@@ -17,20 +17,34 @@
 - Read-only gateway, System-authorized intent, System Stop and device switching
   are unchanged.
 
-## Test migration tracking (290 -> 274)
+## QA correction (T12B-QA-01..04)
+
+- Restored Task HTTP business coverage with internal Mock setup:
+  `test_task_api_plan_and_verify`,
+  `test_task_api_selects_a_form_and_rejects_an_unknown_one`.
+- Migrated chassis: `test_chassis_internal_mock_parameters_and_results` plus
+  permanent 410 coverage in `test_legacy_motion_disabled.py`.
+- Added simulation invariants:
+  `test_mock_idempotency_preview_and_stop_invariants`,
+  `test_all_mock_operations_avoid_hardware_transport`.
+- Restored `@_locked` on `HardwareAdapter.stop` and `drain_events`.
+- Updated `docs/INTEGRATION.md` to retirement semantics; historical records
+  retained.
+
+## Test migration tracking (290 -> 279)
 
 | Original | New | Reason |
 |---|---|---|
 | 10 `test_hardware_motion.py` legacy dispatch/stop/chassis success or network tests | 2 retirement tests (`dispatch`, `profile`, `stop`, `chassis`) | Old transport success paths are retired; no transport request/no physical-stop claim |
-| 5 `test_api.py` legacy execute/preview/idempotency/stop success tests | Legacy 410 coverage in `test_legacy_motion_disabled.py` | Retired HTTP contract; internal simulation covered elsewhere |
-| 3 `test_task.py` HTTP execute/chassis setup tests | Internal simulation coverage in `test_simulation_decoupling.py`; task plan/verify still covered by internal task tests | No new Mock HTTP API; HTTP motion retired |
+| 5 `test_api.py` legacy execute/preview/idempotency/stop success tests | 410 contract in `test_legacy_motion_disabled.py`; invariants in `test_mock_idempotency_preview_and_stop_invariants` | Retired HTTP contract; internal lifecycle retained |
+| 3 `test_task.py` HTTP execute/chassis setup tests | Restored Task HTTP tests with internal Mock setup; chassis migrated to `test_chassis_internal_mock_parameters_and_results` | No new Mock HTTP API; HTTP motion retired |
 | 2 Hardware legacy gate tests | Rewritten to 410/no-adapter assertions | Same safety intent, retired contract |
 
 No test was skipped or xfailed; no assertion was weakened to gain green.
 
 ## Verification
 
-- Backend: **274 passed**
+- Backend: **279 passed**
 - Frontend build: OK
 - Repository gate: OK
 - Pyflakes: clean

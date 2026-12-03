@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
 from app.adapters.mock import MockRobotAdapter
 from app.config import Settings
@@ -27,6 +28,7 @@ from app.domain.models import MotionTarget
 from app.domain.profile import ProfileParams
 from app.domain.takeover import load_takeover_config
 from app.domain.visual import compute_frames, load_urdf
+from app.main import create_app
 from app.persistence.store import EventStore
 from app.service import RobotService, _locate_rejection_text
 
@@ -621,3 +623,118 @@ def test_task_plan_refuses_unusable_forms(
         service.close()
 
 
+
+
+def _service_execute(client, session: str, lease_id: str, preview: dict, targets: list[dict], key: str):
+    return client.app.state.service.execute(
+        session_id=session,
+        lease_id=lease_id,
+        preview_token=preview["preview_token"],
+        command_id=preview["command_id"],
+        targets=[MotionTarget(t["joint"], t["target_rad"], t["duration_s"]) for t in targets],
+        idempotency_key=key,
+    )
+
+
+def test_task_api_plan_and_verify(tmp_path, mapping, clock, takeover) -> None:
+    settings = _pose_settings(tmp_path)
+    app = create_app(settings=settings, clock=clock)
+    with TestClient(app) as client:
+        lease = client.post(
+            "/api/control/acquire", json={"session_id": "api-task", "ttl_s": 600}
+        ).json()
+        view = takeover.preset("view_table").joints
+        targets = [
+            {"joint": name, "target_rad": view[name], "duration_s": 3.2}
+            for name in ARM_JOINTS
+        ]
+        preview = client.post(
+            "/api/motion/preview",
+            json={"session_id": "api-task", "targets": targets},
+        ).json()
+        assert preview["valid"], preview
+        execute = _service_execute(
+            client, "api-task", lease["lease_id"], preview, targets, "api-view"
+        )
+        assert execute["status"] == "Dispatched"
+        clock.advance(3.5)
+        assert client.get("/api/state").status_code == 200
+
+        plan = client.post("/api/task/plan").json()
+        assert plan["valid"] is True, plan
+        assert plan["plan_id"].startswith("task_")
+        verify = client.post("/api/task/verify", json={"plan_id": plan["plan_id"]}).json()
+        assert verify["held"] is True
+        stale = client.post("/api/task/verify", json={"plan_id": "task_other"})
+        assert stale.status_code == 409
+        assert stale.json()["error"]["code"] == "TASK_PLAN_STALE"
+
+        client.app.state.service.stop(session_id="api-task")
+        after_stop = client.post("/api/task/verify", json={"plan_id": plan["plan_id"]})
+        assert after_stop.status_code == 409
+        assert after_stop.json()["error"]["code"] == "TASK_NOT_PLANNED"
+
+
+def test_task_api_selects_a_form_and_rejects_an_unknown_one(
+    tmp_path, mapping, clock, takeover
+) -> None:
+    settings = _pose_settings(tmp_path)
+    app = create_app(settings=settings, clock=clock)
+    with TestClient(app) as client:
+        lease = client.post(
+            "/api/control/acquire", json={"session_id": "api-form", "ttl_s": 600}
+        ).json()
+        view = takeover.preset("view_table").joints
+        targets = [
+            {"joint": name, "target_rad": view[name], "duration_s": 3.2}
+            for name in ARM_JOINTS
+        ]
+        preview = client.post(
+            "/api/motion/preview",
+            json={"session_id": "api-form", "targets": targets},
+        ).json()
+        _service_execute(
+            client, "api-form", lease["lease_id"], preview, targets, "api-form-view"
+        )
+        clock.advance(3.5)
+        assert client.get("/api/state").status_code == 200
+        plan = client.post("/api/task/plan", json={"form": "block_upright"}).json()
+        assert plan["valid"] is True, plan
+        assert plan["form_id"] == "block_upright"
+        assert plan["grasp_joints"]["joint4"] == pytest.approx(-0.39, abs=1e-6)
+        unknown = client.post("/api/task/plan", json={"form": "not_a_form"})
+        assert unknown.status_code == 422
+        assert unknown.json()["error"]["code"] == "UNKNOWN_TASK_FORM"
+
+
+def test_chassis_internal_mock_parameters_and_results(tmp_path, mapping, clock, takeover) -> None:
+    import pytest as _pytest
+    from app.errors import ServiceError
+
+    service = _service(tmp_path, mapping, clock, takeover)
+    try:
+        ok = service.chassis_pulse(
+            session_id="api-approach",
+            lease_id="mock-lease",
+            vx=1.0,
+            vy=0.0,
+            duty=10.0,
+            duration_s=0.5,
+        )
+        assert ok["status"] == "Completed"
+        assert ok["verification"] == "simulated"
+        for kwargs in (
+            {"duty": 11.0, "duration_s": 0.5},
+            {"duty": 10.0, "duration_s": 0.1},
+        ):
+            with _pytest.raises(ServiceError) as caught:
+                service.chassis_pulse(
+                    session_id="api-approach",
+                    lease_id="mock-lease",
+                    vx=1.0,
+                    vy=0.0,
+                    **kwargs,
+                )
+            assert caught.value.status_code == 400
+    finally:
+        service.close()

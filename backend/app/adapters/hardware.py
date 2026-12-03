@@ -1115,9 +1115,11 @@ class HardwareAdapter(RobotAdapter):
     def dispatch_profile(self, targets: list[dict[str, Any]], points: list[dict[str, Any]], command_id: str) -> DispatchResult:
         raise HardwareMotionDisabled("legacy motion dispatch is retired")
 
+    @_locked
     def stop(self, command_id: str) -> StopResult:
         return StopResult(state=StopState.STOP_UNKNOWN, command_id=command_id, detail="legacy hardware stop is retired", evidence="no transport request was sent", requested_at=utc_now_iso())
 
+    @_locked
     def drain_events(self) -> list[dict[str, Any]]:
         events, self._events = self._events, []
         return events
