@@ -1,50 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, ApiError } from "../../api/client";
-import type { DeviceEntry, PreviewStatus } from "../../api/types";
-import { Card, KeyValue, StatusChip } from "../../components/ui";
+import type { DeviceEntry } from "../../api/types";
+import { Card, KeyValue } from "../../components/ui";
 import { useDeviceCatalog } from "../../devices/DeviceCatalog";
 import { DeviceStatusChip } from "../../devices/ui";
 
-const CAMERAS = [
-  { id: "top", label: "顶部相机（固定基座）" },
-  { id: "left_wrist", label: "腕部相机" },
-];
-
 export function PiperOverview({ device }: { device: DeviceEntry }) {
   const { catalog } = useDeviceCatalog();
-  const [preview, setPreview] = useState<PreviewStatus | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-
-  const loadPreview = useCallback(async () => {
-    try {
-      const next = await api.previewStatus();
-      setPreview(next);
-      setPreviewError(null);
-    } catch (caught) {
-      setPreview(null);
-      setPreviewError(caught instanceof ApiError ? caught.code : "ERROR");
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadPreview();
-    const timer = window.setInterval(() => void loadPreview(), 5000);
-    return () => window.clearInterval(timer);
-  }, [loadPreview]);
-
-  const serviceDown = previewError !== null;
-  const availableCount = CAMERAS.filter(
-    (camera) => preview?.cameras?.[camera.id]?.available,
-  ).length;
-  const previewTone =
-    availableCount > 0 ? "ok" : serviceDown ? "neutral" : "warning";
-  const previewLabel =
-    availableCount > 0
-      ? `实时画面 ${availableCount}/${CAMERAS.length} 路`
-      : serviceDown
-        ? "预览服务不可用"
-        : "没有可用画面";
 
   return (
     <div className="page">
@@ -65,54 +26,18 @@ export function PiperOverview({ device }: { device: DeviceEntry }) {
       </Card>
 
       <Card
-        title="相机实时画面"
-        subtitle="独立预览服务直接出图，不依赖示教采集；Studio 只做 HTTP 转发。"
+        title="相机画面"
+        subtitle="Studio 不打开相机；图像由 Orin 上唯一的相机进程产出，示教采集页按需显示。"
         actions={
-          <>
-            <StatusChip
-              tone={previewTone}
-              label={previewLabel}
-              detail={previewError ?? undefined}
-            />
-            <Link className="link-button" to={`/devices/${device.id}/teach`}>
-              进入示教采集 →
-            </Link>
-          </>
+          <Link className="link-button" to={`/devices/${device.id}/teach`}>
+            进入示教采集 →
+          </Link>
         }
       >
-        <div className="capture-grid">
-          {CAMERAS.map((camera) => {
-            const status = preview?.cameras?.[camera.id];
-            const available = Boolean(status?.available);
-            return (
-              <figure className="capture-figure" key={camera.id}>
-                {available ? (
-                  <img
-                    className="capture-camera"
-                    src={api.previewStreamUrl(camera.id)}
-                    alt={camera.label}
-                  />
-                ) : (
-                  <div className="capture-camera capture-camera-empty">
-                    {serviceDown
-                      ? "预览服务未运行或不可达"
-                      : status?.error
-                        ? status.error
-                        : "该相机未接入"}
-                  </div>
-                )}
-                <figcaption>{camera.label}</figcaption>
-              </figure>
-            );
-          })}
-        </div>
-        {availableCount === 0 && (
-          <p className="hint">
-            {serviceDown
-              ? "启动 Orin 上的独立预览服务并把 8082 端口转发到本机（或设置 JCHENG_CAMERA_PREVIEW_URL）后，这里会显示实时画面。"
-              : "预览服务已连接，但相机节点未打开；相机被采集/感知进程独占时会这样。"}
-          </p>
-        )}
+        <p className="hint">
+          两路相机现在只由 Orin 上的唯一相机进程打开；Studio 既不取流也不打开设备。
+          需要看画面时进入示教采集页，由采集服务转发。
+        </p>
       </Card>
 
       <div className="banner banner-fault">
