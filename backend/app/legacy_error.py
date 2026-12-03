@@ -11,6 +11,6 @@ def legacy_motion_error(operation: str) -> ServiceError:
             "operation": operation,
             "migration": "Use POST /api/session/intent/joint or /api/session/intent/gripper with a System-issued lease_id, and POST /api/teleop/stop for stop.",
             "retired": "legacy motion is retired and cannot be re-enabled",
-            "policy": "docs/INTEGRATION.md#legacy-motion-deprecation",
+            "policy": "docs/INTEGRATION.md#legacy-motion-retirement-t12-b",
         },
     )

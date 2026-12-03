@@ -60,3 +60,17 @@ No test was skipped or xfailed; no assertion was weakened to gain green.
 
 - No real robot, gateway, CAN/DDS or physical stop validation.
 - B4 waiver retained; removal is T12-C scope.
+
+## QA-02 final node IDs
+
+- `tests/test_simulation_decoupling.py::test_mock_idempotency_preview_and_stop_invariants`:
+  dispatch count 1 on replay; `PREVIEW_REUSED` with original token/command;
+  Requested/Validated/Dispatched/Observed/Completed; joint state list;
+  `StopObserved` + `simulated=True` + non-hardware evidence.
+- `tests/test_simulation_decoupling.py::test_all_mock_operations_avoid_hardware_transport`:
+  actual Mock execute/profile/stop/chassis, profile call count > 0, HardwareAdapter
+  and GatewayClient patched to fail.
+- `tests/test_hardware_motion.py::test_legacy_hardware_dispatch_is_retired` and
+  `::test_legacy_hardware_stop_and_chassis_are_retired`: fake gateway post count
+  unchanged; `StopState.STOP_UNKNOWN`; evidence exactly
+  `no transport request was sent`.

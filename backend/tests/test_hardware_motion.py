@@ -7,7 +7,7 @@ import pytest
 from app.adapters.base import HardwareMotionDisabled
 from app.adapters.gateway import GatewayError
 from app.adapters.hardware import HardwareAdapter
-from app.domain.enums import Truth
+from app.domain.enums import StopState, Truth
 from app.domain.mapping import MappingConfig
 from app.domain.models import MotionTarget
 from app.safety.validation import validate_targets
@@ -211,18 +211,23 @@ def test_motion_disabled_adapter_stays_read_only(mapping, clock) -> None:
 def test_legacy_hardware_dispatch_is_retired(mapping, clock, settings) -> None:
     from app.adapters.base import HardwareMotionDisabled
 
-    adapter, _ = _adapter(mapping, clock)
+    adapter, gateway = _adapter(mapping, clock)
+    before = len(gateway.posts)
     with pytest.raises(HardwareMotionDisabled):
         adapter.dispatch([{"joint": "joint1", "target_rad": 0.1, "duration_s": 1.0}], "cmd")
     with pytest.raises(HardwareMotionDisabled):
         adapter.dispatch_profile([], [], "cmd")
+    assert len(gateway.posts) == before
 
 
 def test_legacy_hardware_stop_and_chassis_are_retired(mapping, clock, settings) -> None:
     from app.adapters.base import HardwareMotionDisabled
 
-    adapter, _ = _adapter(mapping, clock)
+    adapter, gateway = _adapter(mapping, clock)
+    before = len(gateway.posts)
     with pytest.raises(HardwareMotionDisabled):
         adapter.chassis_pulse({})
     result = adapter.stop("cmd")
-    assert result.state.value in {"StopUnknown", "STOP_UNKNOWN", "UNKNOWN"}
+    assert result.state is StopState.STOP_UNKNOWN
+    assert result.evidence == "no transport request was sent"
+    assert len(gateway.posts) == before
