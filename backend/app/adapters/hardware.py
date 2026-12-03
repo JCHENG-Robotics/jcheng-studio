@@ -40,11 +40,6 @@ from ..domain.enums import (
 from ..domain.mapping import MappingConfig
 from ..domain.motion import EffectiveMotionLimits, effective_motion_limits
 from ..domain.takeover import TakeoverConfig
-from ..legacy_motion import (
-    LEGACY_CHASSIS_PULSE_PATH,
-    LEGACY_DISPATCH_PATH,
-    LEGACY_STOP_PATH,
-)
 from ..domain.models import (
     BatteryState,
     CameraStatus,
@@ -58,7 +53,7 @@ from ..domain.models import (
     StopResult,
     utc_now_iso,
 )
-from .base import AdapterError, DispatchResult, HardwareMotionDisabled, RobotAdapter
+from .base import DispatchResult, HardwareMotionDisabled, RobotAdapter
 from .gateway import GatewayClient, GatewayError
 
 # Gateway evidence notes are kept in the payload but shown with a Chinese
@@ -415,28 +410,7 @@ class HardwareAdapter(RobotAdapter):
             return {"meta": {**meta, "available": False, "error": str(exc)}, "points": None}
 
     def chassis_pulse(self, body: dict[str, Any]) -> dict[str, Any]:
-        """Forward one bounded chassis pulse to the gateway (no retry).
-
-        Deprecated legacy path: default-disabled and guarded even for a direct
-        adapter call.
-        """
-        self._legacy_motion_guard()
-        if not self.motion_enabled:
-            raise HardwareMotionDisabled(
-                "hardware motion is disabled on this adapter"
-            )
-        if self._gateway is None:
-            raise HardwareMotionDisabled("no gateway client configured")
-        try:
-            return self._gateway.post_json(
-                LEGACY_CHASSIS_PULSE_PATH, body, timeout_s=20.0
-            )
-        except GatewayError as exc:
-            raise AdapterError(
-                exc.code or ErrorCode.GATEWAY_UNAVAILABLE.value,
-                f"chassis pulse was rejected: {exc}",
-                {"gateway_status": exc.status, "gateway_code": exc.code},
-            ) from exc
+        raise HardwareMotionDisabled("legacy chassis pulse is retired")
 
     def last_actual(self) -> dict[str, Any] | None:
         """Return the gateway's last bus-servo read, regardless of age."""
@@ -1133,263 +1107,17 @@ class HardwareAdapter(RobotAdapter):
             )
         return joints, None
 
-    def _legacy_motion_guard(self) -> None:
-        """Refuse the deprecated local motion transport unless enabled.
 
-        ``Settings.legacy_motion_enabled`` is derived from the double switch
-        ``ARMPI_MODE=legacy`` + ``ARMPI_ENABLE_LEGACY_MOTION=1``. The Studio is
-        not a motion authority, so the default adapter has no dispatch path.
-        """
-        if not self.legacy_motion:
-            raise HardwareMotionDisabled(
-                "legacy motion dispatch is disabled by default; forward a "
-                "System-issued intent through /v1 instead"
-            )
 
-    def _dispatch_checks(self, targets: list[dict[str, Any]]) -> DispatchResult | None:
-        self._legacy_motion_guard()
-        if not self.motion_enabled:
-            raise HardwareMotionDisabled(
-                "Hardware motion is disabled; complete mapping verification and obtain Board approval"
-            )
-        if not self._motion_ready():
-            raise HardwareMotionDisabled(
-                "gateway does not advertise motion; start the supervised gateway instance"
-            )
-        if self._motion_latched is not None:
-            return DispatchResult(
-                CommandStage.FAILED,
-                ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
-                "a previous motion outcome is unconfirmed; restart the backend after inspection",
-            )
-        if self._active is not None:
-            return DispatchResult(
-                CommandStage.FAILED,
-                ErrorCode.ALREADY_EXECUTING.value,
-                "a hardware motion is already executing",
-            )
-        if not targets:
-            return DispatchResult(
-                CommandStage.FAILED,
-                ErrorCode.NO_TARGETS.value,
-                "no targets to dispatch",
-            )
-        if self.motion_limits.single_joint_only and len(targets) != 1:
-            return DispatchResult(
-                CommandStage.FAILED,
-                ErrorCode.SUPERVISED_SINGLE_JOINT.value,
-                "supervised hardware motion accepts exactly one joint",
-            )
-        return None
+    def dispatch(self, targets: list[dict[str, Any]], command_id: str, *, fast: bool = False) -> DispatchResult:
+        raise HardwareMotionDisabled("legacy motion dispatch is retired")
 
-    @_locked
-    def dispatch(
-        self,
-        targets: list[dict[str, Any]],
-        command_id: str,
-        *,
-        fast: bool = False,
-    ) -> DispatchResult:
-        blocked = self._dispatch_checks(targets)
-        if blocked is not None:
-            return blocked
-
-        durations = {round(float(item["duration_s"]), 6) for item in targets}
-        if len(durations) != 1:
-            return DispatchResult(
-                CommandStage.FAILED,
-                ErrorCode.BAD_REQUEST.value,
-                "hardware dispatch uses a single duration for every joint",
-                {"durations_s": sorted(durations)},
-            )
-        duration = durations.pop()
-        gripper_only = (
-            len(targets) == 1
-            and self.takeover is not None
-            and str(targets[0]["joint"]) == self.takeover.gripper.joint
-        )
-        if (
-            duration < self.motion_limits.min_duration_s - 1e-9
-            and not gripper_only
-        ):
-            return DispatchResult(
-                CommandStage.FAILED,
-                ErrorCode.DURATION_RANGE.value,
-                f"duration {duration} s is below the motion floor "
-                f"{self.motion_limits.min_duration_s} s",
-            )
-
-        joints, error = self._gateway_joints(targets)
-        if error is not None:
-            return error
-        assert joints is not None
-
-        payload = {
-            "command_id": command_id,
-            "client": "armpi-debug-studio-backend",
-            "supervised": self.supervised,
-            "mode": self.motion_scope,
-            "duration_s": duration,
-            "joints": joints,
-        }
-        if fast:
-            payload["fast"] = True
-        return self._post_dispatch(
-            payload, command_id, joints, duration
-        )
-
-    @_locked
-    def dispatch_profile(
-        self,
-        targets: list[dict[str, Any]],
-        points: list[dict[str, Any]],
-        command_id: str,
-    ) -> DispatchResult:
-        """Send one dense S-curve; the gateway re-validates every segment."""
-        blocked = self._dispatch_checks(targets)
-        if blocked is not None:
-            return blocked
-        if not points:
-            return DispatchResult(
-                CommandStage.FAILED,
-                ErrorCode.NO_TARGETS.value,
-                "no profile points to dispatch",
-            )
-        joints, error = self._gateway_joints(targets)
-        if error is not None:
-            return error
-        assert joints is not None
-        point_payload: list[dict[str, Any]] = []
-        duration = 0.0
-        for point in points:
-            segment = float(point.get("duration_s") or 0.0)
-            if segment <= 0.0:
-                return DispatchResult(
-                    CommandStage.FAILED,
-                    ErrorCode.BAD_REQUEST.value,
-                    "profile segment duration must be positive",
-                )
-            point_joints, point_error = self._gateway_joints(
-                point.get("targets") or []
-            )
-            if point_error is not None:
-                return point_error
-            assert point_joints is not None
-            duration += segment
-            point_payload.append(
-                {"duration_s": segment, "joints": point_joints}
-            )
-        payload = {
-            "command_id": command_id,
-            "client": "armpi-debug-studio-backend",
-            "supervised": self.supervised,
-            "mode": self.motion_scope,
-            "duration_s": round(duration, 6),
-            "joints": joints,
-            "fast": True,
-            "profile": {"points": point_payload},
-        }
-        return self._post_dispatch(payload, command_id, joints, duration)
-
-    def _post_dispatch(
-        self,
-        payload: dict[str, Any],
-        command_id: str,
-        joints: list[dict[str, Any]],
-        duration: float,
-    ) -> DispatchResult:
-        self._legacy_motion_guard()
-        if self._gateway is None:  # pressed by the motion_enabled guard above
-            raise HardwareMotionDisabled("no gateway client configured")
-        try:
-            response = self._gateway.post_json(LEGACY_DISPATCH_PATH, payload)
-        except GatewayError as exc:
-            if exc.status is not None and 400 <= exc.status < 500:
-                return DispatchResult(
-                    CommandStage.FAILED,
-                    exc.code or ErrorCode.BAD_REQUEST.value,
-                    str(exc),
-                    {"gateway_status": exc.status, "gateway_code": exc.code},
-                )
-            # The POST may have reached the gateway before the connection
-            # failed; never report Failed and never retry.
-            return DispatchResult(
-                CommandStage.UNKNOWN,
-                exc.code or ErrorCode.GATEWAY_UNAVAILABLE.value,
-                f"motion dispatch outcome is unknown: {exc}",
-                {"gateway_status": exc.status, "gateway_code": exc.code},
-            )
-
-        now = self._clock()
-        deadline_margin_s = (
-            self.takeover.timeout_margin_s + 1.0
-            if self.takeover is not None
-            else 2.0
-        )
-        self._active = {
-            "command_id": command_id,
-            "targets": joints,
-            "duration_s": duration,
-            "started_at": now,
-            "deadline": now + duration + deadline_margin_s,
-            "deadline_margin_s": deadline_margin_s,
-            "stop_requested": False,
-        }
-        self._last_command_id = command_id
-        return DispatchResult(
-            CommandStage.DISPATCHED,
-            None,
-            f"gateway published {len(joints)} joint target(s) for {duration} s",
-            {"gateway": response},
-        )
+    def dispatch_profile(self, targets: list[dict[str, Any]], points: list[dict[str, Any]], command_id: str) -> DispatchResult:
+        raise HardwareMotionDisabled("legacy motion dispatch is retired")
 
     @_locked
     def stop(self, command_id: str) -> StopResult:
-        self._legacy_motion_guard()
-        if not self.motion_enabled:
-            return StopResult(
-                state=StopState.STOP_UNKNOWN,
-                command_id=command_id,
-                detail="hardware gateway is read-only; stop is not implemented",
-                evidence="no controller acknowledgement is available",
-                requested_at=utc_now_iso(),
-            )
-        if self._gateway is None:
-            return StopResult(
-                state=StopState.STOP_UNKNOWN,
-                command_id=command_id,
-                detail="no gateway client configured",
-                evidence="no request was sent",
-                requested_at=utc_now_iso(),
-            )
-        try:
-            response = self._gateway.post_json(
-                LEGACY_STOP_PATH,
-                {
-                    "command_id": command_id,
-                    "client": "armpi-debug-studio-backend",
-                },
-            )
-        except GatewayError as exc:
-            return StopResult(
-                state=StopState.STOP_UNKNOWN,
-                command_id=command_id,
-                detail=f"hold command could not be confirmed: {exc}",
-                evidence="no gateway acknowledgement",
-                requested_at=utc_now_iso(),
-            )
-        if self._active is not None:
-            self._active["stop_requested"] = True
-        return StopResult(
-            state=StopState.STOP_DISPATCHED,
-            command_id=command_id,
-            detail=(
-                "hold command published at the last measured pulses; "
-                "physical stop is not confirmed"
-            ),
-            evidence=str(response),
-            requested_at=utc_now_iso(),
-        )
+        return StopResult(state=StopState.STOP_UNKNOWN, command_id=command_id, detail="legacy hardware stop is retired", evidence="no transport request was sent", requested_at=utc_now_iso())
 
     @_locked
     def drain_events(self) -> list[dict[str, Any]]:

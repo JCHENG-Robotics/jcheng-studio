@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.console_config import ConsoleCatalogError, load_console_catalog
 from app.domain.device_catalog import load_device_catalog
-from app.main import create_app
 from app.router import create_router_app
 
 

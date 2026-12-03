@@ -35,7 +35,7 @@
 # double-switch mode is operator-only, not system-authorized (the frozen
 # gateway cannot validate a System lease), rejects an empty lease with HTTP
 # 400, is not a safe or normal-operation path, and is scheduled for removal
-# under a boundary waiver for `B4 studio legacy_motion.py` (expiry + removal
+# under a boundary waiver for `B4 studio legacy motion` (expiry + removal
 # owner). This is default-disable and isolation, not deletion: legacy motion is
 # not available in the default or hardware mode and no console surface may
 # advertise it. The empty runtime surface is deliberate: the console must not

@@ -83,50 +83,25 @@ against an already-deployed frozen gateway. During migration:
 - The legacy **motion** transport (dispatch/chassis/stop) is removed from the
   default runtime; see the deprecation rules below.
 
-### Legacy motion deprecation
+### Legacy motion retirement (T12-B)
 
-Legacy motion is **default-disabled and isolated**, not deleted. The classes and
-endpoints remain for the operator's migration window, but the default and
-hardware modes cannot dispatch, pulse or locally stop motion.
+Legacy HTTP motion is retired. `POST /api/motion/execute`,
+`POST /api/chassis/pulse` and `POST /api/motion/stop` always return
+`410 Gone` / `LEGACY_MOTION_DISABLED`. The old double switch
+(`ARMPI_MODE=legacy` + `ARMPI_ENABLE_LEGACY_MOTION=1`) no longer enables motion;
+the variables are ignored with a retirement warning. The hardware legacy
+dispatch/profile/chassis transport and `/motion/dispatch` constants are
+removed.
 
-| Surface | Default behavior | Deprecated exception |
-|---|---|---|
-| `POST /api/motion/execute` | `410 Gone`, `LEGACY_MOTION_DISABLED`, with a migration hint | `ARMPI_MODE=legacy` **and** `ARMPI_ENABLE_LEGACY_MOTION=1` |
-| `POST /api/chassis/pulse` | `410 Gone` (same code) | same double switch |
-| `POST /api/motion/stop` | `410 Gone` (same code) | same double switch |
+Internal Mock execute/profile/stop/chassis remain available only for
+`Mode.MOCK` with a real simulation adapter. Their results carry
+`simulated: true`; chassis results use `verification: simulated`. No Mock-only
+HTTP motion API was added.
 
-- The double switch requires `ARMPI_MODE=legacy`; setting
-  `ARMPI_ENABLE_LEGACY_MOTION=1` in any other mode is ignored with a startup
-  warning, and `ARMPI_MODE=legacy` without the switch fails startup.
-- Legacy mode also requires `ARMPI_GATEWAY_URL` and `ARMPI_GATEWAY_TOKEN` and
-  keeps the joint-mapping verification / supervised-ack rules. The frozen
-  gateway is deprecated; no new feature may depend on it.
-- The hard block is enforced twice: at the HTTP route and inside
-  `MotionOperations` / `HardwareAdapter`, so a direct service or adapter call
-  is refused as well. The default code paths never mention
-  `/motion/dispatch`; that path lives only in `backend/app/legacy_motion.py`.
-- A `mock` process must never reach a real system gateway. At startup,
-  `ARMPI_MODE=mock` with `ARMPI_GATEWAY_V1_URL` / `ARMPI_GATEWAY_V1_TOKEN`
-  clears both values, disables the system stop, and records a startup warning.
-
-#### Legacy mode is operator-only, not system-authorized
-
-The double-switch mode is a deprecated **operator maintenance path**, not an
-authorized or safety-checked motion path.
-
-- The frozen gateway has **no lease validator**. The Studio therefore cannot
-  check a System lease in legacy mode: any non-empty `lease_id` is accepted as
-  an opaque operator reference and only recorded for audit.
-- An empty or whitespace-only `lease_id` is rejected locally with HTTP `400`
-  (`BAD_REQUEST`) before any adapter call; nothing is dispatched and no
-  `Dispatched` event is written.
-- Do not claim this mode is safe, authorized, or suitable for normal robot
-  operation. It is only for the migration window and carries no deadman,
-  lease, system limit or stop-latch guarantee from the Studio.
-- **Scheduled for removal.** The residual `backend/app/legacy_motion.py`
-  boundary is tracked by a formal boundary waiver (`B4 studio legacy_motion.py`)
-  with an expiry date and a named removal owner; this round keeps it
-  default-disabled and does not move it. No new feature may depend on it.
+System-authorized intent and System Stop remain the real motion paths. Legacy
+operator migration status is unknown; the permanent 410 is the accepted
+compatibility change. Historical CHANGELOG/release records are retained, and
+the B4 waiver is not removed by T12-B.
 
 **Migration.** Use the single intent path and the single stop path:
 

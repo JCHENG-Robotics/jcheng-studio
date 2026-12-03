@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -116,83 +115,10 @@ def test_preview_valid_and_invalid(client: TestClient) -> None:
     assert invalid["errors"][0]["code"] == "OUT_OF_LIMIT"
 
 
-def test_legacy_execute_accepts_an_operator_lease_without_system_validation(
-    client: TestClient,
-) -> None:
-    """The legacy gateway has no lease validator, so this is operator-only.
-
-    This test is a behavior update, not a relaxed assertion: it asserts the new
-    contract that the local UI lock is not motion authority and that the
-    operator-supplied string is recorded for audit. The empty/whitespace lease
-    is rejected with 400 in ``test_legacy_motion_disabled.py``.
-    """
-    preview = _preview(client)
-    response = _execute(client, lease_id="system-issued-lease", preview=preview)
-    assert response.status_code == 200, response.text
-    dispatched = [
-        event
-        for event in client.get("/api/events").json()["items"]
-        if event["stage"] == "Dispatched"
-    ]
-    assert dispatched[-1]["details"]["system_lease_id"] == "system-issued-lease"
-
-
 def test_control_acquire_is_a_ui_concurrency_lock(client: TestClient) -> None:
     lease = _acquire(client)
     assert lease["authority"] == "ui_concurrency_lock"
     assert lease["motion_authorization"] is False
-
-
-def test_preview_execute_and_complete(client: TestClient, clock) -> None:
-    lease = _acquire(client)
-    preview = _preview(client)
-    response = _execute(client, lease_id=lease["lease_id"], preview=preview)
-    assert response.status_code == 200, response.text
-    command = response.json()
-    assert command["status"] == "Dispatched"
-    assert command["command_id"] == preview["command_id"]
-
-    events = client.get("/api/events").json()["items"]
-    stages = [event["stage"] for event in events]
-    assert "Requested" in stages
-    assert "Validated" in stages
-    assert "Dispatched" in stages
-
-    clock.advance(2.0)
-    state = client.get("/api/state").json()
-    assert state["joints"][0]["position_rad"] == 0.1
-    events_after = client.get("/api/events").json()["items"]
-    stages_after = [event["stage"] for event in events_after]
-    assert "Observed" in stages_after
-    assert "Completed" in stages_after
-
-
-def test_idempotency_replays_same_command(client: TestClient) -> None:
-    lease = _acquire(client)
-    preview = _preview(client)
-    first = _execute(client, lease_id=lease["lease_id"], preview=preview, key="same-key")
-    assert first.status_code == 200
-    second = _execute(client, lease_id=lease["lease_id"], preview=preview, key="same-key")
-    assert second.status_code == 200
-    assert second.json()["command_id"] == first.json()["command_id"]
-
-
-def test_preview_token_single_use(client: TestClient) -> None:
-    lease = _acquire(client)
-    preview = _preview(client)
-    first = _execute(client, lease_id=lease["lease_id"], preview=preview, key="first")
-    assert first.status_code == 200
-    second = _execute(client, lease_id=lease["lease_id"], preview=preview, key="second")
-    assert second.status_code == 403
-    assert second.json()["error"]["code"] == "PREVIEW_REUSED"
-
-
-def test_stop_is_not_emergency_stop(client: TestClient) -> None:
-    response = client.post("/api/motion/stop", json={"session_id": "s1"})
-    assert response.status_code == 200
-    body = response.json()
-    assert body["state"] == "StopObserved"
-    assert "emergency" in body["evidence"] or "not" in body["evidence"]
 
 
 def test_mock_fault_injection_and_reset(client: TestClient) -> None:
@@ -249,12 +175,6 @@ def test_hardware_mode_rejects_motion(settings: Settings, clock) -> None:
 def test_hardware_mode_gate_still_rejects_with_legacy_enabled(
     settings: Settings, clock
 ) -> None:
-    """The original GATE_REJECTED assertion is preserved, not weakened.
-
-    Enabling the deprecated runner (a test seam; ``from_env`` requires
-    ``ARMPI_MODE=legacy``) still goes through the safety gate: with hardware
-    motion off, execution is refused with the same blocker as before.
-    """
     hardware = replace(
         settings,
         mode=Mode.HARDWARE,
@@ -266,7 +186,6 @@ def test_hardware_mode_gate_still_rejects_with_legacy_enabled(
         lease = _acquire(client)
         preview = _preview(client)
         response = _execute(client, lease_id=lease["lease_id"], preview=preview)
-        assert response.status_code == 403
-        body = response.json()
-        assert body["error"]["code"] == "GATE_REJECTED"
-        assert "hardware_motion_enabled" in body["error"]["details"]["blockers"]
+        assert response.status_code == 410
+        assert response.json()["error"]["code"] == "LEGACY_MOTION_DISABLED"
+

@@ -24,7 +24,7 @@ from ..domain.state_machine import transition
 from ..domain.takeover import ARM_JOINTS
 from ..domain.visual import VisualModelError
 from ..errors import ServiceError
-from ..legacy_motion import legacy_motion_error
+from ..legacy_error import legacy_motion_error
 from ..safety.pose_gate import PoseGate, mapping_targets_valid
 
 
@@ -38,7 +38,7 @@ class MotionOperations:
         motion authority: the only supported path is a System-issued intent
         forwarded through /v1.
         """
-        if self._simulation_allowed() or self.settings.legacy_motion_enabled:
+        if self._simulation_allowed():
             return
         raise legacy_motion_error(operation)
 

@@ -160,22 +160,16 @@ class Settings:
         # ARMPI_MODE=legacy AND ARMPI_ENABLE_LEGACY_MOTION=1.
         motion_flag = _env_bool("ARMPI_HARDWARE_MOTION", False)
         legacy_flag = _env_bool("ARMPI_ENABLE_LEGACY_MOTION", False)
-        legacy_motion_enabled = legacy_flag and resolved_mode is Mode.LEGACY
-        if resolved_mode is Mode.LEGACY and not legacy_flag:
-            raise ValueError(
-                "ARMPI_MODE=legacy requires ARMPI_ENABLE_LEGACY_MOTION=1; "
-                "the legacy gateway is deprecated and never starts implicitly"
-            )
-        if legacy_flag and resolved_mode is not Mode.LEGACY:
+        legacy_motion_enabled = False
+        if resolved_mode is Mode.LEGACY or legacy_flag:
             message = (
-                "ARMPI_ENABLE_LEGACY_MOTION=1 is ignored unless "
-                "ARMPI_MODE=legacy; the legacy motion endpoints stay disabled"
+                "legacy motion is retired; ARMPI_MODE=legacy and "
+                "ARMPI_ENABLE_LEGACY_MOTION are ignored and the legacy "
+                "endpoints remain permanently disabled"
             )
             warnings.append(message)
             LOGGER.warning(message)
-        hardware_motion_enabled = (
-            resolved_mode is Mode.HARDWARE and motion_flag
-        ) or (resolved_mode is Mode.LEGACY and legacy_motion_enabled)
+        hardware_motion_enabled = resolved_mode is Mode.HARDWARE and motion_flag
         mapping_path = Path(os.getenv("ARMPI_JOINT_MAPPING", str(DEFAULT_MAPPING)))
         gateway_url = os.getenv("ARMPI_GATEWAY_URL") or None
         gateway_token = os.getenv("ARMPI_GATEWAY_TOKEN") or None

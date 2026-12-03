@@ -1,0 +1,45 @@
+{
+  "schema_version": "t12-b-retirement.v1",
+  "production": {
+    "http_410": true,
+    "double_switch_disabled": true,
+    "hardware_dispatch_removed": true,
+    "mock_simulation_retained": true,
+    "b4_string_removed": true
+  },
+  "tests": {
+    "before": 290,
+    "after": 279,
+    "removed_legacy_contract": 18,
+    "added_retirement": 2,
+    "skipped": 0,
+    "xfailed": 0,
+    "restored": [
+      "task plan/verify",
+      "task form",
+      "chassis internal",
+      "idempotency/preview/stop invariants",
+      "all-operation hardware spy"
+    ]
+  },
+  "verification": {
+    "backend": 279,
+    "frontend": "OK",
+    "gate": "OK",
+    "pyflakes": "clean",
+    "ops_findings": 29,
+    "baseline_findings": 34,
+    "b4_open": false,
+    "qa_02_nodes": [
+      "test_mock_idempotency_preview_and_stop_invariants",
+      "test_all_mock_operations_avoid_hardware_transport",
+      "test_legacy_hardware_dispatch_is_retired",
+      "test_legacy_hardware_stop_and_chassis_are_retired"
+    ]
+  },
+  "limits": [
+    "no real robot/gateway/CAN/DDS",
+    "external operator migration unknown",
+    "B4 waiver retained; T12-C not started"
+  ]
+}

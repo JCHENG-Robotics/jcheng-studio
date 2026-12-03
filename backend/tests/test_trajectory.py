@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 
 from app.domain.trajectory import (
     TrajectoryDataError,
-    analyze,
     build_demo_dataset,
     normalize_dataset,
     prepare_dataset,

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -8,12 +7,10 @@ import pytest
 from app.adapters.base import HardwareMotionDisabled
 from app.adapters.gateway import GatewayError
 from app.adapters.hardware import HardwareAdapter
-from app.domain.enums import CommandStage, ErrorCode, Mode, StopState, Truth
+from app.domain.enums import StopState, Truth
 from app.domain.mapping import MappingConfig
 from app.domain.models import MotionTarget
-from app.persistence.store import EventStore
 from app.safety.validation import validate_targets
-from app.service import RobotService
 
 
 def _rad(mapping: MappingConfig, joint: str, pulse: int) -> float:
@@ -178,130 +175,6 @@ def test_snapshot_labels_the_vendor_cache_as_commanded(mapping, clock) -> None:
     assert joint1.raw_position == 502
 
 
-def test_fast_flag_is_forwarded_to_the_gateway(mapping, clock) -> None:
-    """The fast gripper timings need the gateway's profile block; the flag
-    must travel with the dispatch, not be inferred from the duration."""
-    adapter, gateway = _adapter(mapping, clock)
-    targets = _one(mapping)
-    result = adapter.dispatch(targets, "cmd_fast", fast=True)
-    assert result.status is CommandStage.DISPATCHED
-    _path, body = gateway.posts[-1]
-    assert body["fast"] is True
-
-
-def test_dispatch_then_completed_events(mapping, clock) -> None:
-    adapter, gateway = _adapter(mapping, clock)
-    targets = _one(mapping)
-    result = adapter.dispatch(targets, "cmd_1")
-    assert result.status is CommandStage.DISPATCHED
-    path, body = gateway.posts[-1]
-    assert path == "/motion/dispatch"
-    assert body["command_id"] == "cmd_1"
-    assert body["supervised"] is True
-    assert body["joints"][0]["target_pulse"] == targets[0]["target_raw"]
-    assert "fast" not in body
-
-    assert adapter.snapshot().connection_state.value == "Executing"
-    gateway.motion_status = {
-        "state": "completed",
-        "command_id": "cmd_1",
-        "tolerance_pulses": 3,
-        "verification": "bus",
-        "verification_tolerance_pulses": 12,
-        "actual": {
-            "joint1": {
-                "raw_position": targets[0]["target_raw"] + 2,
-                "sample_age_ms": 5,
-            }
-        },
-        # servo_states is the command cache; the actual field is the bus read.
-        "measured": {"joint1": {"raw_position": targets[0]["target_raw"]}},
-    }
-    clock.advance(0.2)
-    adapter.snapshot()
-    events = adapter.drain_events()
-    stages = [event["stage"] for event in events]
-    assert "Observed" in stages
-    assert "Completed" in stages
-    completed = next(event for event in events if event["stage"] == "Completed")
-    assert completed["details"]["actual"]["joint1"]["raw_position"] == (
-        targets[0]["target_raw"] + 2
-    )
-    assert completed["details"]["deviations_pulses"]["joint1"] == 2
-    assert adapter.snapshot().connection_state.value == "ReadOnly"
-
-
-def test_cache_only_completion_is_unknown(mapping, clock) -> None:
-    """A completion without a bus read must never be accepted as Completed."""
-    adapter, gateway = _adapter(mapping, clock)
-    adapter.dispatch(_one(mapping), "cmd_cache")
-    gateway.motion_status = {
-        "state": "completed",
-        "command_id": "cmd_cache",
-        "verification": "pending",
-        "measured": {"joint1": {"raw_position": 510}},
-    }
-    clock.advance(0.2)
-    state = adapter.snapshot()
-    events = adapter.drain_events()
-    stages = [event["stage"] for event in events]
-    assert "Unknown" in stages
-    assert "Completed" not in stages
-    assert any(
-        fault.code == "MOTION_OUTCOME_UNKNOWN" for fault in state.faults
-    )
-
-
-def test_dispatch_rejection_is_failed(mapping, clock) -> None:
-    adapter, gateway = _adapter(mapping, clock)
-    gateway.fail = GatewayError(
-        "step too large", status=409, code="MOTION_STEP_EXCEEDED"
-    )
-    result = adapter.dispatch(_one(mapping), "cmd_2")
-    assert result.status is CommandStage.FAILED
-    assert result.error_code == "MOTION_STEP_EXCEEDED"
-
-
-def test_dispatch_network_failure_is_unknown(mapping, clock) -> None:
-    adapter, gateway = _adapter(mapping, clock)
-    gateway.fail = GatewayError("connection reset")
-    result = adapter.dispatch(_one(mapping), "cmd_3")
-    assert result.status is CommandStage.UNKNOWN
-    assert result.error_code == ErrorCode.GATEWAY_UNAVAILABLE.value
-    assert adapter._active is None
-
-
-def test_supervised_multi_joint_is_rejected_by_adapter(mapping, clock) -> None:
-    adapter, _ = _adapter(mapping, clock)
-    targets = _one(mapping, "joint1") + _one(mapping, "joint2")
-    result = adapter.dispatch(targets, "cmd_4")
-    assert result.status is CommandStage.FAILED
-    assert result.error_code == ErrorCode.SUPERVISED_SINGLE_JOINT.value
-
-
-def test_unknown_outcome_latches_motion(mapping, clock) -> None:
-    adapter, gateway = _adapter(mapping, clock)
-    adapter.dispatch(_one(mapping), "cmd_5")
-    gateway.motion_status = {"state": "unknown", "command_id": "cmd_5"}
-    clock.advance(0.2)
-    state = adapter.snapshot()
-    assert any(
-        fault.code == "MOTION_OUTCOME_UNKNOWN" for fault in state.faults
-    )
-    result = adapter.dispatch(_one(mapping), "cmd_6")
-    assert result.status is CommandStage.FAILED
-    assert result.error_code == ErrorCode.MOTION_OUTCOME_UNKNOWN.value
-
-
-def test_stop_publishes_a_hold_request(mapping, clock) -> None:
-    adapter, gateway = _adapter(mapping, clock)
-    adapter.dispatch(_one(mapping), "cmd_7")
-    result = adapter.stop("cmd_7")
-    assert result.state is StopState.STOP_DISPATCHED
-    assert "physical stop is not confirmed" in result.detail
-    assert gateway.posts[-1][0] == "/motion/stop"
-
-
 def test_gateway_motion_disabled_blocks_dispatch(mapping, clock) -> None:
     adapter, gateway = _adapter(mapping, clock)
     gateway.health["motion_enabled"] = False
@@ -312,77 +185,6 @@ def test_gateway_motion_disabled_blocks_dispatch(mapping, clock) -> None:
     )
     with pytest.raises(HardwareMotionDisabled):
         adapter.dispatch(_one(mapping), "cmd_8")
-
-
-def test_supervised_service_executes_through_the_gate(mapping, clock, settings) -> None:
-    """The full preview→execute chain passes with the acknowledgement present."""
-    hardware = replace(
-        settings,
-        mode=Mode.HARDWARE,
-        hardware_motion_enabled=True,
-        supervised_motion=True,
-        gateway_url="http://fake-gateway",
-        gateway_token="token",
-        legacy_motion_enabled=True,
-        db_path=settings.db_path.with_name("supervised-motion.db"),
-    )
-    adapter, gateway = _adapter(mapping, clock)
-    store = EventStore(hardware.db_path)
-    service = RobotService(hardware, mapping, adapter, store, clock=clock)
-    try:
-        lease = service.acquire_lease("session-1", 60)
-        targets = [MotionTarget("joint1", 0.05, 1.0)]
-        preview = service.preview("session-1", targets)
-        assert preview["valid"], preview
-        response = service.execute(
-            session_id="session-1",
-            lease_id=lease["lease_id"],
-            preview_token=preview["preview_token"],
-            command_id=preview["command_id"],
-            targets=targets,
-            idempotency_key="idem-1",
-        )
-        assert response["status"] == CommandStage.DISPATCHED.value
-        assert gateway.posts[-1][0] == "/motion/dispatch"
-        assert gateway.posts[-1][1]["supervised"] is True
-    finally:
-        service.close()
-
-
-def test_service_gate_rejects_without_acknowledgement(mapping, clock, settings) -> None:
-    """Without the acknowledgement the unverified mapping stays blocking."""
-    hardware = replace(
-        settings,
-        mode=Mode.HARDWARE,
-        hardware_motion_enabled=False,
-        supervised_motion=False,
-        gateway_url="http://fake-gateway",
-        gateway_token="token",
-        legacy_motion_enabled=True,
-        db_path=settings.db_path.with_name("unacked-motion.db"),
-    )
-    adapter, _ = _adapter(mapping, clock)
-    adapter.motion_enabled = False
-    adapter.capabilities = replace(adapter.capabilities, hardware_motion=False)
-    store = EventStore(hardware.db_path)
-    service = RobotService(hardware, mapping, adapter, store, clock=clock)
-    try:
-        lease = service.acquire_lease("session-2", 60)
-        targets = [MotionTarget("joint1", 0.05, 1.0)]
-        preview = service.preview("session-2", targets)
-        assert preview["valid"], preview
-        with pytest.raises(Exception) as caught:
-            service.execute(
-                session_id="session-2",
-                lease_id=lease["lease_id"],
-                preview_token=preview["preview_token"],
-                command_id=preview["command_id"],
-                targets=targets,
-                idempotency_key="idem-2",
-            )
-        assert getattr(caught.value, "code", None) == "GATE_REJECTED"
-    finally:
-        service.close()
 
 
 def test_motion_disabled_adapter_stays_read_only(mapping, clock) -> None:
@@ -404,3 +206,28 @@ def test_motion_disabled_adapter_stays_read_only(mapping, clock) -> None:
     )
     with pytest.raises(HardwareMotionDisabled):
         adapter.dispatch(_one(mapping), "cmd_9")
+
+
+def test_legacy_hardware_dispatch_is_retired(mapping, clock, settings) -> None:
+    from app.adapters.base import HardwareMotionDisabled
+
+    adapter, gateway = _adapter(mapping, clock)
+    before = len(gateway.posts)
+    with pytest.raises(HardwareMotionDisabled):
+        adapter.dispatch([{"joint": "joint1", "target_rad": 0.1, "duration_s": 1.0}], "cmd")
+    with pytest.raises(HardwareMotionDisabled):
+        adapter.dispatch_profile([], [], "cmd")
+    assert len(gateway.posts) == before
+
+
+def test_legacy_hardware_stop_and_chassis_are_retired(mapping, clock, settings) -> None:
+    from app.adapters.base import HardwareMotionDisabled
+
+    adapter, gateway = _adapter(mapping, clock)
+    before = len(gateway.posts)
+    with pytest.raises(HardwareMotionDisabled):
+        adapter.chassis_pulse({})
+    result = adapter.stop("cmd")
+    assert result.state is StopState.STOP_UNKNOWN
+    assert result.evidence == "no transport request was sent"
+    assert len(gateway.posts) == before
