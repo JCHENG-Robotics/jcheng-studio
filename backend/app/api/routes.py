@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..adapters.capture_web import CaptureWebClient, CaptureWebError
+from ..adapters.camera_preview import CameraPreviewClient, CameraPreviewError
 from ..domain.models import MotionTarget
 from ..domain.profile import ProfileParams
 from ..errors import ServiceError
@@ -898,6 +899,63 @@ def capture_stream(camera: str, request: Request) -> StreamingResponse:
     except CaptureWebError as exc:
         raise ServiceError(
             "CAPTURE_WEB_ERROR",
+            str(exc),
+            status_code=502,
+            details={"upstream_status": exc.status},
+        ) from exc
+
+    def relay():
+        try:
+            while True:
+                chunk = stream.read(65536)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            stream.close()
+
+    return StreamingResponse(relay(), media_type=stream.content_type)
+
+
+# ---------------------------------------------------------------------------
+# Independent camera preview (separate from the teach/capture service)
+# ---------------------------------------------------------------------------
+
+def _preview_client(request: Request) -> CameraPreviewClient:
+    client = getattr(request.app.state, "preview", None)
+    if client is None:
+        raise ServiceError(
+            "CAMERA_PREVIEW_NOT_CONFIGURED",
+            "camera preview service is not configured (set JCHENG_CAMERA_PREVIEW_URL)",
+            status_code=503,
+        )
+    return client
+
+
+@router.get("/preview/status")
+def preview_status(request: Request) -> dict[str, Any]:
+    """Per-camera availability from the independent preview service."""
+    try:
+        return _preview_client(request).status()
+    except CameraPreviewError as exc:
+        status = exc.status or 502
+        raise ServiceError(
+            "CAMERA_PREVIEW_ERROR",
+            str(exc),
+            status_code=400 if 400 <= status < 500 else 502,
+            details={"upstream_status": exc.status},
+        ) from exc
+
+
+@router.get("/preview/stream/{camera}")
+def preview_stream(camera: str, request: Request) -> StreamingResponse:
+    """Relay one upstream MJPEG preview to the browser."""
+    client = _preview_client(request)
+    try:
+        stream = client.stream(camera)
+    except CameraPreviewError as exc:
+        raise ServiceError(
+            "CAMERA_PREVIEW_ERROR",
             str(exc),
             status_code=502,
             details={"upstream_status": exc.status},
