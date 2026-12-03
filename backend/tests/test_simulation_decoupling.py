@@ -70,3 +70,25 @@ def test_non_simulation_adapter_is_rejected(mapping, clock, takeover, tmp_path) 
         assert caught.value.code == "LEGACY_MOTION_DISABLED"
     finally:
         service.close()
+
+
+def test_simulation_does_not_call_hardware_adapter(mapping, clock, takeover, tmp_path) -> None:
+    from unittest.mock import patch
+
+    service = _service(tmp_path, mapping, clock, takeover)
+    service.settings = replace(service.settings, legacy_motion_enabled=False)
+    try:
+        with patch(
+            "app.adapters.hardware.HardwareAdapter.dispatch",
+            side_effect=AssertionError("hardware dispatch called"),
+        ), patch(
+            "app.adapters.hardware.HardwareAdapter.chassis_pulse",
+            side_effect=AssertionError("hardware chassis called"),
+        ), patch(
+            "app.adapters.hardware.HardwareAdapter.stop",
+            side_effect=AssertionError("hardware stop called"),
+        ):
+            _prepare_view(service, takeover, clock)
+            assert service.task_plan()["valid"] is True
+    finally:
+        service.close()
