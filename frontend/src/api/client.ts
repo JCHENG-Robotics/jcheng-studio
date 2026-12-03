@@ -10,7 +10,6 @@ import type {
   CaptureTasks,
   CommandRecord,
   ConsoleCatalogPayload,
-  PreviewStatus,
   PiperReplayExecuteResult,
   PiperReplayStatus,
   PiperReplayTrajectories,
@@ -544,10 +543,6 @@ export const api = {
   async captureStatus(): Promise<CaptureStatus> {
     return request<CaptureStatus>("/api/capture/status");
   },
-  // Independent camera preview service (separate from capture).
-  async previewStatus(): Promise<PreviewStatus> {
-    return request<PreviewStatus>("/api/preview/status");
-  },
   async captureTasks(): Promise<CaptureTasks> {
     return request<CaptureTasks>("/api/capture/tasks");
   },
@@ -653,9 +648,6 @@ export const api = {
   },
   captureStreamUrl(camera: string): string {
     return withToken(`${API_BASE}/api/capture/stream/${encodeURIComponent(camera)}`);
-  },
-  previewStreamUrl(camera: string): string {
-    return withToken(`${API_BASE}/api/preview/stream/${encodeURIComponent(camera)}`);
   },
   wsUrl(path: string): string {
     const base = API_BASE || window.location.origin;

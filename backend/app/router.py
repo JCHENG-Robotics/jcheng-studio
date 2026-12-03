@@ -82,8 +82,6 @@ def child_settings(base: Settings, console: ConsoleConfig) -> Settings:
     v1_hash = _raw_env("ARMPI_GATEWAY_V1_CONTRACT_HASH")
     capture_url = _raw_env("JCHENG_CAPTURE_URL")
     capture_token = _raw_env("JCHENG_CAPTURE_TOKEN")
-    preview_url = _raw_env("JCHENG_CAMERA_PREVIEW_URL")
-    preview_token = _raw_env("JCHENG_CAMERA_PREVIEW_TOKEN")
     legacy_url = _raw_env("ARMPI_GATEWAY_URL")
     legacy_token = _raw_env("ARMPI_GATEWAY_TOKEN")
     camera_url = _raw_env("ARMPI_CAMERA_GATEWAY_URL")
@@ -111,8 +109,6 @@ def child_settings(base: Settings, console: ConsoleConfig) -> Settings:
         gateway_v1_contract_hash=v1_hash if console.gateway_v1 else None,
         capture_url=capture_url if console.capture else None,
         capture_token=capture_token if console.capture else None,
-        camera_preview_url=preview_url if console.capture else None,
-        camera_preview_token=preview_token if console.capture else None,
         piper_replay_enabled=console.piper_replay,
         system_stop_enabled=console.piper_replay,
         startup_warnings=(),

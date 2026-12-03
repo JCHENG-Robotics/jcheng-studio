@@ -20,7 +20,6 @@ from starlette.types import Scope
 
 from . import __version__
 from .adapters.capture_web import CaptureWebClient
-from .adapters.camera_preview import CameraPreviewClient
 from .adapters.hardware import HardwareAdapter
 from .adapters.mock import MockRobotAdapter
 from .api.routes import router
@@ -151,18 +150,6 @@ def create_app(
             timeout_s=resolved.capture_timeout_s,
         )
         if resolved.capture_url
-        else None
-    )
-    # Independent camera preview service: read-only MJPEG relay, separate from
-    # the teach/capture service so the overview can show live images without a
-    # capture session. Loopback + token are validated at construction.
-    app.state.preview = (
-        CameraPreviewClient(
-            resolved.camera_preview_url,
-            token=resolved.camera_preview_token,
-            timeout_s=resolved.camera_preview_timeout_s,
-        )
-        if resolved.camera_preview_url
         else None
     )
 
