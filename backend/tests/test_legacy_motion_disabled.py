@@ -196,7 +196,7 @@ def test_non_legacy_service_calls_never_touch_the_adapter(
 
     adapter = SpyAdapter(mapping, clock=clock)
     service = RobotService(
-        replace(settings, legacy_motion_enabled=False),
+        replace(settings, mode=Mode.HARDWARE, legacy_motion_enabled=False),
         mapping,
         adapter,
         EventStore(settings.db_path),

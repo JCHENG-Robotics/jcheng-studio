@@ -38,8 +38,16 @@ class MotionOperations:
         motion authority: the only supported path is a System-issued intent
         forwarded through /v1.
         """
-        if not self.settings.legacy_motion_enabled:
-            raise legacy_motion_error(operation)
+        if self._simulation_allowed() or self.settings.legacy_motion_enabled:
+            return
+        raise legacy_motion_error(operation)
+
+    def _simulation_allowed(self) -> bool:
+        """True only for a MOCK backend whose adapter is a simulation adapter."""
+        return (
+            self.settings.mode is Mode.MOCK
+            and getattr(self.adapter, "is_simulation", False) is True
+        )
 
     @staticmethod
     def _operator_system_lease(lease_id: str | None) -> str:
@@ -474,6 +482,7 @@ class MotionOperations:
                 )
 
             response = self._record_dict(record)
+            response["simulated"] = self._simulation_allowed()
             self._idempotency_put(idempotency_key, request_hash, response)
             return response
 
@@ -514,6 +523,7 @@ class MotionOperations:
             return {
                 **jsonable(result),
                 "storage_error": storage_error,
+                "simulated": self._simulation_allowed(),
             }
 
     # ------------------------------------------------------------ chassis

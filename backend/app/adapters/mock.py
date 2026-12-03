@@ -56,6 +56,7 @@ FAULT_KINDS = {
 
 
 class MockRobotAdapter(RobotAdapter):
+    is_simulation = True
     mode = Mode.MOCK
     source_label = SourceLabel.SIMULATION
 
