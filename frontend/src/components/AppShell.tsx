@@ -97,6 +97,14 @@ export function AppShell() {
           </div>
         </Link>
 
+        <Link to="/data-collection" className="device-switcher" title="查看已采集的数采数据集">
+          <span className="topbar-label">数采数据</span>
+          <span className="device-switcher-value">
+            <strong>数据集清单</strong>
+          </span>
+          <span className="device-switcher-hint">查看</span>
+        </Link>
+
         <Link to="/" className="device-switcher" title="返回设备选择">
           <span className="topbar-label">当前设备</span>
           <span className="device-switcher-value">
