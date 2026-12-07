@@ -1475,3 +1475,57 @@ export interface PiperReplayExecuteResult {
   lease?: { auto: boolean; holder: string };
   result: IntentMotionResult;
 }
+
+export interface DataCollectionDataset {
+  id: string;
+  platform_id: string;
+  scene_id: string;
+  format: string;
+  source?: string;
+  episodes: number;
+  frames: number;
+  fps?: number;
+  tasks: string[];
+  location: string;
+  quality: string;
+  note?: string;
+  available?: boolean;
+}
+
+export interface DataCollectionScene {
+  scene_id: string;
+  platform_id: string;
+  title: string;
+  description: string;
+  cameras?: string[];
+}
+
+export interface DataCollectionDevice {
+  platform_id: string;
+  display_name: string;
+  kind: string;
+  components?: Array<Record<string, unknown>>;
+  hosts?: string[];
+  data_status?: string;
+  note?: string;
+}
+
+export interface DataCollectionPayload {
+  schema: string;
+  generated_at: string;
+  authority: Record<string, string>;
+  summary: {
+    devices: number;
+    datasets: number;
+    episodes: number;
+    frames: number;
+    formats: string[];
+    episodes_unique_estimate?: number;
+    frames_unique_estimate?: number;
+    datasets_available?: number;
+  };
+  devices: DataCollectionDevice[];
+  scenes: DataCollectionScene[];
+  datasets: DataCollectionDataset[];
+  notes?: string[];
+}

@@ -1,0 +1,689 @@
+{
+  "schema": "jcheng.data_collection_inventory.v1",
+  "generated_at": "2026-12-07",
+  "authority": {
+    "dataset_contract": "jcheng-learning/docs/m1/04-DATA-CONTRACT.md",
+    "device_identity": "jcheng-devices/registry/identity.yaml",
+    "naming_standard": "jcheng-devices/docs/JCR_NAMING_STANDARD.md",
+    "note": "Read-only inventory. It does not grant motion authority or replace the runtime robot-profile."
+  },
+  "summary": {
+    "devices": 3,
+    "datasets": 32,
+    "episodes": 2406,
+    "frames": 1384495,
+    "formats": [
+      "jcheng.dataset.v1",
+      "LeRobot v3.0"
+    ],
+    "episodes_unique_estimate": 2389,
+    "frames_unique_estimate": 1373180,
+    "datasets_available": 16
+  },
+  "devices": [
+    {
+      "platform_id": "JCR-MMR-002",
+      "display_name": "JCR-MMR-002 dual AR5",
+      "kind": "platform",
+      "components": [
+        {
+          "device_ref": "rokae.ar5l",
+          "role": "left"
+        },
+        {
+          "device_ref": "rokae.ar5r",
+          "role": "right"
+        }
+      ],
+      "hosts": [
+        "ti5robot workstation",
+        "Orin (legacy corpus)"
+      ],
+      "data_status": "measured"
+    },
+    {
+      "platform_id": "JCR-MMR-003",
+      "display_name": "PiPER X dual-arm",
+      "kind": "platform",
+      "components": [
+        {
+          "device_ref": "agilex.piper-x",
+          "role": "left"
+        },
+        {
+          "device_ref": "agilex.piper-x",
+          "role": "right"
+        },
+        {
+          "device_ref": "agilex.agx-gripper",
+          "role": "gripper",
+          "count": 2
+        }
+      ],
+      "hosts": [
+        "JCR-EDGE-001 (Jetson Thor)",
+        "JCR-EDGE-002 (ums-piper)"
+      ],
+      "data_status": "measured"
+    },
+    {
+      "platform_id": "JCR-MMR-001",
+      "display_name": "ArmPi Ultra",
+      "kind": "platform",
+      "components": [
+        {
+          "device_ref": "hiwonder.armpi-ultra",
+          "role": "arm"
+        },
+        {
+          "device_ref": "hiwonder.armpi-ultra-gripper",
+          "role": "gripper"
+        },
+        {
+          "device_ref": "hiwonder.armpi-ultra-chassis",
+          "role": "chassis"
+        }
+      ],
+      "hosts": [
+        "Raspberry Pi 5"
+      ],
+      "data_status": "measured",
+      "note": "No teleoperation demonstration corpus in this inventory."
+    }
+  ],
+  "scenes": [
+    {
+      "scene_id": "k27.shelf_pick",
+      "platform_id": "JCR-MMR-002",
+      "title": "货架取饮料瓶",
+      "description": "从零售货架取 500ml 可乐 / 雪碧 / BE WTR / Fanta 或 250ml Vita 柠檬茶",
+      "cameras": [
+        "front",
+        "wrist_left",
+        "wrist_right"
+      ]
+    },
+    {
+      "scene_id": "k27.cookie_handover",
+      "platform_id": "JCR-MMR-002",
+      "title": "桌面饼干盒双臂交接",
+      "description": "左臂从桌面取饼干盒，交接给右臂，右臂放入蓝色收纳盒",
+      "cameras": [
+        "front",
+        "wrist_left",
+        "wrist_right"
+      ]
+    },
+    {
+      "scene_id": "k27.generic_dual_arm",
+      "platform_id": "JCR-MMR-002",
+      "title": "早期双臂操作（未细分）",
+      "description": "早期语料只标注 dual arm manipulation，未细分商品与子动作",
+      "cameras": [
+        "front",
+        "wrist_left",
+        "wrist_right"
+      ]
+    },
+    {
+      "scene_id": "piper.table_tidy",
+      "platform_id": "JCR-MMR-003",
+      "title": "桌面商品整理 / 双臂交接",
+      "description": "双臂或单臂在桌面上整理商品；双臂语料用于交接与整理",
+      "cameras": [
+        "top",
+        "left_wrist",
+        "right_wrist",
+        "wrist"
+      ]
+    }
+  ],
+  "datasets": [
+    {
+      "id": "jcr-mmr-002-20260812-dualarm-123",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.generic_dual_arm",
+      "format": "jcheng.dataset.v1",
+      "source": "A17 D45",
+      "episodes": 123,
+      "frames": 85337,
+      "fps": 25,
+      "tasks": [
+        "dual arm manipulation"
+      ],
+      "location": "phase1-jcr-mmr-002-legacy/native",
+      "quality": "pass",
+      "available": false
+    },
+    {
+      "id": "jcr-mmr-002-20260814-coke-17",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A17 D46",
+      "episodes": 17,
+      "frames": 12170,
+      "fps": 25,
+      "tasks": [
+        "Take a 500ml bottle of Coca-Cola from the shelf"
+      ],
+      "location": "phase1-jcr-mmr-002-legacy/native",
+      "quality": "pass",
+      "available": false
+    },
+    {
+      "id": "jcr-mmr-002-20260815-dualarm-117",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.generic_dual_arm",
+      "format": "jcheng.dataset.v1",
+      "source": "A17 D47",
+      "episodes": 117,
+      "frames": 79176,
+      "fps": 25,
+      "tasks": [
+        "dual arm manipulation"
+      ],
+      "location": "phase1-jcr-mmr-002-legacy/native",
+      "quality": "pass",
+      "available": false
+    },
+    {
+      "id": "jcr-mmr-002-20260817-coke-29",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A17 D48",
+      "episodes": 29,
+      "frames": 17885,
+      "fps": 25,
+      "tasks": [
+        "Take a 500ml bottle of Coca-Cola from the shelf"
+      ],
+      "location": "phase1-jcr-mmr-002-legacy/native",
+      "quality": "pass",
+      "available": false
+    },
+    {
+      "id": "jcr-mmr-002-20260818-coke-sprite-102",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A17 D49",
+      "episodes": 102,
+      "frames": 52076,
+      "fps": 25,
+      "tasks": [
+        "Take a 500ml bottle of Sprite from the shelf",
+        "Take a 500ml bottle of Coca-Cola from the shelf"
+      ],
+      "location": "phase1-jcr-mmr-002-legacy/native",
+      "quality": "pass",
+      "available": false
+    },
+    {
+      "id": "jcr-mmr-002-20260819-0826-cumulative-181",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A17 D50",
+      "episodes": 181,
+      "frames": 86972,
+      "fps": 25,
+      "tasks": [
+        "Sprite",
+        "Coca-Cola",
+        "BE WTR",
+        "Vita Lemon Tea"
+      ],
+      "location": "phase1-jcr-mmr-002-legacy/native",
+      "quality": "pass",
+      "available": false
+    },
+    {
+      "id": "jcr-mmr-002-20260827-0828-bewtr-200",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A17 D51",
+      "episodes": 200,
+      "frames": 121531,
+      "fps": 25,
+      "tasks": [
+        "BE WTR"
+      ],
+      "location": "phase1-jcr-mmr-002-legacy/native",
+      "quality": "pass",
+      "available": false
+    },
+    {
+      "id": "jcr-mmr-002-20260827-0831-cumulative-226",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A17 D52",
+      "episodes": 226,
+      "frames": 122399,
+      "fps": 25,
+      "tasks": [
+        "BE WTR",
+        "Coca-Cola",
+        "Sprite"
+      ],
+      "location": "phase1-jcr-mmr-002-legacy/native",
+      "quality": "pass",
+      "available": false
+    },
+    {
+      "id": "jcr-mmr-002-20261003-dualarm-278",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A18 D56",
+      "episodes": 278,
+      "frames": 183246,
+      "fps": 25,
+      "tasks": [
+        "BE WTR",
+        "Coca-Cola",
+        "Sprite",
+        "Fanta"
+      ],
+      "location": "phase1-jcr-mmr-002/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20261012-color-63",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A18 D57",
+      "episodes": 63,
+      "frames": 38067,
+      "fps": 25,
+      "tasks": [
+        "BE WTR",
+        "Coca-Cola",
+        "Fanta",
+        "Sprite"
+      ],
+      "location": "phase1-jcr-mmr-002/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20261014-dualarm-64",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A18 D59",
+      "episodes": 64,
+      "frames": 34510,
+      "fps": 25,
+      "tasks": [
+        "BE WTR",
+        "Coca-Cola",
+        "Sprite",
+        "Fanta"
+      ],
+      "location": "phase1-jcr-mmr-002/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20261015-dualarm-41",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A18 D60",
+      "episodes": 41,
+      "frames": 20652,
+      "fps": 25,
+      "tasks": [
+        "BE WTR",
+        "Sprite",
+        "Fanta",
+        "Coca-Cola"
+      ],
+      "location": "phase1-jcr-mmr-002/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20261109-cookie-22",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.cookie_handover",
+      "format": "jcheng.dataset.v1",
+      "source": "A18 D62",
+      "episodes": 22,
+      "frames": 19356,
+      "fps": 25,
+      "tasks": [
+        "left arm picks up the cookie package, hands it to the right arm, right arm places it in the blue box"
+      ],
+      "location": "phase1-jcr-mmr-002/native",
+      "quality": "pass",
+      "note": "16-dim state/action, 7 joints per arm; this is AR5 kinematics, not PiPER X.",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20260811-coke-80",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A19 D65",
+      "episodes": 80,
+      "frames": 45625,
+      "fps": 25,
+      "tasks": [
+        "Coca-Cola"
+      ],
+      "location": "phase1-shucai-new-20261206/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20260812-morning-coke-80",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A19 D66",
+      "episodes": 80,
+      "frames": 56281,
+      "fps": 25,
+      "tasks": [
+        "Coca-Cola"
+      ],
+      "location": "phase1-shucai-new-20261206/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20260806-coke-20",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A19 D70",
+      "episodes": 20,
+      "frames": 5326,
+      "fps": 25,
+      "tasks": [
+        "Coca-Cola"
+      ],
+      "location": "phase1-shucai-new-20261206/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20260806-sprite-39",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A19 D71",
+      "episodes": 39,
+      "frames": 7803,
+      "fps": 25,
+      "tasks": [
+        "Sprite"
+      ],
+      "location": "phase1-shucai-new-20261206/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20260810-coke-140",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A19 D68",
+      "episodes": 140,
+      "frames": 22379,
+      "fps": 25,
+      "tasks": [
+        "Coca-Cola"
+      ],
+      "location": "phase1-shucai-new-20261206/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "jcr-mmr-002-20260815-coke-1",
+      "platform_id": "JCR-MMR-002",
+      "scene_id": "k27.shelf_pick",
+      "format": "jcheng.dataset.v1",
+      "source": "A19 D69",
+      "episodes": 1,
+      "frames": 308,
+      "fps": 25,
+      "tasks": [
+        "Coca-Cola"
+      ],
+      "location": "phase1-shucai-new-20261206/native",
+      "quality": "pass",
+      "available": true
+    },
+    {
+      "id": "1119",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "A18 ums-piper",
+      "episodes": 100,
+      "frames": 90268,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/piper_datasets",
+      "quality": "not_validated",
+      "note": "bi_piper_follower, 14-dim; bimanual table tidy / handover corpus.",
+      "available": false
+    },
+    {
+      "id": "1123-50",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "A18 ums-piper",
+      "episodes": 50,
+      "frames": 45363,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/piper_datasets",
+      "quality": "not_validated",
+      "available": false
+    },
+    {
+      "id": "1124-100",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "A18 ums-piper",
+      "episodes": 101,
+      "frames": 63241,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/piper_datasets",
+      "quality": "not_validated",
+      "available": false
+    },
+    {
+      "id": "1127",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "A18 ums-piper",
+      "episodes": 86,
+      "frames": 44879,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/piper_datasets",
+      "quality": "not_validated",
+      "note": "single-arm piper_follower_fb, 7-dim.",
+      "available": false
+    },
+    {
+      "id": "1127-20",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "A18 ums-piper",
+      "episodes": 20,
+      "frames": 9600,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/piper_datasets",
+      "quality": "not_validated",
+      "available": false
+    },
+    {
+      "id": "1127-merged-local",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "A18 ums-piper",
+      "episodes": 106,
+      "frames": 54479,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/piper_datasets",
+      "quality": "not_validated",
+      "note": "Merge of 1127 + 1127-20; count separately from the source sets.",
+      "available": false
+    },
+    {
+      "id": "piper_20261127_194139",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "A18 ums-piper",
+      "episodes": 9,
+      "frames": 6088,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/piper_datasets",
+      "quality": "not_validated",
+      "available": false
+    },
+    {
+      "id": "piper_20261127_215127.bak-before-delete-8-17",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "A18 ums-piper",
+      "episodes": 22,
+      "frames": 9662,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/piper_datasets",
+      "quality": "not_validated",
+      "note": "Backup snapshot, overlaps the 1127 sets; not a training source.",
+      "available": false
+    },
+    {
+      "id": "own-real-piper_x-20261129-000004",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "jcheng.dataset.v1",
+      "source": "own-real",
+      "episodes": 51,
+      "frames": 26127,
+      "fps": 30,
+      "tasks": [
+        "商品整理"
+      ],
+      "location": "datasets/jcheng-native/own-real-piper_x-20261129-000004",
+      "quality": "pass",
+      "note": "Orin single-arm unit; 25,153 train frames + 388 holdout.",
+      "available": true
+    },
+    {
+      "id": "1205-20-DAgger",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "ums-piper DAgger",
+      "episodes": 19,
+      "frames": 12032,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/PycharmProjects/DAgger/runs/DATA",
+      "quality": "not_validated",
+      "available": true
+    },
+    {
+      "id": "rollout_task1_20261203_105046",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "ums-piper DAgger",
+      "episodes": 18,
+      "frames": 11065,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/PycharmProjects/DAgger/runs/DATA",
+      "quality": "not_validated",
+      "available": true
+    },
+    {
+      "id": "rollout_task1_20261205_131810",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "ums-piper DAgger",
+      "episodes": 0,
+      "frames": 0,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/PycharmProjects/DAgger/runs/DATA",
+      "quality": "empty",
+      "available": true
+    },
+    {
+      "id": "rollout_task1_round0_20261205_132202",
+      "platform_id": "JCR-MMR-003",
+      "scene_id": "piper.table_tidy",
+      "format": "LeRobot v3.0",
+      "source": "ums-piper DAgger",
+      "episodes": 1,
+      "frames": 592,
+      "fps": 30,
+      "tasks": [
+        "整理桌面"
+      ],
+      "location": "phase1-piperx-absorb/ums-piper/PycharmProjects/DAgger/runs/DATA",
+      "quality": "not_validated",
+      "available": true
+    }
+  ],
+  "notes": [
+    "Counts are the sum of the listed datasets; A17 contains 17 overlapping episodes and PiPER merged/backup sets are listed separately, so the unique corpus is about 2,389 episodes / 1,373,180 frames.",
+    "Merged/backup/empty datasets are counted in the 32 but should not be used as independent training corpora.",
+    "K27 corpora were renamed to JCR-MMR-002 in the 2026-12 naming migration; operator session ids use owner-teleop-*.",
+    "PiPER X table-tidy data carries a single coarse task label; item/sub-task granularity requires per-episode review."
+  ],
+  "root": {
+    "workspace": "/home/jerichocheng/01_Projects/3P1_renew",
+    "home": "/home/jerichocheng"
+  }
+}
