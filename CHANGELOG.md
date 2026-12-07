@@ -8,6 +8,7 @@ All notable changes to this project are documented here. Format based on
 
 ### Changed
 
+- Interface pin moved to `jcheng-interfaces` v0.9.0 (`>=0.9,<0.10`, `sha256:e2688e93…`) for the CMR-090 offline migration.
 - Legacy motion transport retired (T12-B, 2026-12-03): `POST /api/motion/execute`,
   `/stop` and `/api/chassis/pulse` always return 410
   `LEGACY_MOTION_DISABLED`; the `ARMPI_MODE=legacy` +
