@@ -2,9 +2,9 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-12-03. Version 0.11.0 release candidate, on
-> `jcheng-interfaces` v0.8.0. The deployed PiPER gateway used in the
-> 2026-12-01 M4 evidence was still v0.5.0, so migrate it to v0.8.0 before using
+> Status: **Experimental** as of 2026-12-07. Version 0.11.0 release candidate. Main pins
+> `jcheng-interfaces` v0.9.0. The deployed PiPER gateway used in the
+> 2026-12-01 M4 evidence was still v0.5.0, so bring the gateway pin into agreement before using
 > the default handshake, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH` explicitly.
 > The frozen ArmPi Debug Studio console has been ported from the
 > `jcheng-manipulation` baseline. The read-only `/v1` REST client
@@ -51,6 +51,10 @@ and experiment records. It reaches the robot only through a
 `jcheng-system` gateway over HTTP/WS: it joins no DDS domain, opens no device
 and never executes motion locally. Every action it proposes is validated and
 executed — or rejected — by the system layer.
+
+## Main branch (2026-12-07)
+
+Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.yaml](capability.yaml) ([#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48), 2026-12-07). The read-only `/data-collection` page and `GET /api/data-collection` expose the learning-side inventory ([#47](https://github.com/JCHENG-Robotics/jcheng-studio/pull/47)).
 
 ## Device-first console (2026-11-28)
 

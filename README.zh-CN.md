@@ -2,8 +2,8 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-12-03。版本 0.11.0 候选，契约采用 `jcheng-interfaces`
-> v0.8.0。2026-12-01 M4 证据中的已部署 PiPER 网关仍为 v0.5.0；使用默认握手前需先
+> 状态：**实验性**，2026-12-07。版本 0.11.0 候选，契约采用 `jcheng-interfaces`
+> v0.9.0（主线）。2026-12-01 M4 证据中的已部署 PiPER 网关仍为 v0.5.0；使用默认握手前需先
 > 迁移网关，或显式设置 `ARMPI_GATEWAY_V1_CONTRACT_HASH`。
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
 > `/v1` REST 客户端（health、contract、state、safety）与只读 `/v1/ws/state` 订阅；
@@ -51,6 +51,10 @@
 归属仓库。它是面向人的界面：连接与诊断、关节与夹爪调试、轨迹检查和实验记录。
 它只通过 HTTP/WS 访问 `jcheng-system` 网关：不加入任何 DDS 域、不打开设备、
 不在本地执行运动。它提出的每个动作都由系统层校验并执行（或拒绝）。
+
+## 主线进展（2026-12-07）
+
+主线已在 [capability.yaml](capability.yaml) 中固定 `jcheng-interfaces` v0.9.0（`sha256:e2688e93…`，2026-12-07，[#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48)）。 `/data-collection` 页面和 `GET /api/data-collection` 只读展示 learning 仓的数据采集清单。
 
 ## 设备优先控制台（2026-11-28）
 
