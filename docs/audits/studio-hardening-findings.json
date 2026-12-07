@@ -1,0 +1,493 @@
+{
+  "schema_version": 1,
+  "task": "STUDIO-HARDENING-20261207",
+  "base_sha": "0e78ff96a05b587a5fed7abc781eaf55f2740401",
+  "generated_at": "2026-12-08",
+  "findings": [
+    {
+      "id": "ST-01",
+      "severity": "P1",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py"
+      ],
+      "preconditions": "A capture URL is configured and the capture service times out, returns 5xx, non-JSON, or a payload without a boolean 'connected'.",
+      "reproduction": "Point JCHENG_CAPTURE_URL at a mock that fails; call GET /api/piper/replay/status and POST /api/piper/replay/execute. Before the fix the status reports connected=false and execute proceeds.",
+      "root_cause": "CaptureWebClient errors and malformed payloads were caught and collapsed into connected=False; NOT_CONFIGURED and UNKNOWN were not distinguished.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-02",
+      "severity": "P1",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py",
+        "backend/app/adapters/piper_replay.py"
+      ],
+      "preconditions": "A Studio-requested execute lease did not get released and the next execute reconciles it.",
+      "reproduction": "Make DELETE /v1/leases/{id} return {released:false}; the next execute removed the record and logged 'released'.",
+      "root_cause": "_release_abandoned_piper_leases ignored the boolean returned by release_lease and always removed/reported success.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-03",
+      "severity": "P1",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py",
+        "backend/app/persistence/store.py",
+        "frontend/src/pages/devices/PiperExecute.tsx"
+      ],
+      "preconditions": "A transport failure or gateway UNKNOWN occurs after the system may have accepted the command; the process restarts or the operator clicks execute again.",
+      "reproduction": "Drop the execute HTTP response; before the fix the Studio held the lease in memory only, and a new execute was allowed after restart.",
+      "root_cause": "No durable operation record; UNKNOWN lived only in an in-memory lease list; restart forgot the unresolved operation.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-04",
+      "severity": "P1",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/adapters/piper_replay.py",
+        "backend/app/application/piper_replay_ops.py"
+      ],
+      "preconditions": "The replay gateway reports a contract hash or profile different from the pinned/expected identity.",
+      "reproduction": "Mock gateway returns a different contract hash; before the fix validate/execute still ran, while the read-only client rejected the mismatch.",
+      "root_cause": "PiperReplayClient.contract() accepted any contract object; preview bound only trajectory hash and lease.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-05",
+      "severity": "P1",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py"
+      ],
+      "preconditions": "Gateway safety state is DISARMED, MOTION_ACTIVE, unknown, or malformed while stop_latched is false.",
+      "reproduction": "Mock gateway reports DISARMED; before the fix status.ready was true and execute was allowed.",
+      "root_cause": "ready was computed with negative conditions (fresh + not latched + state not in {STOP_LATCHED,FAULT}).",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-06",
+      "severity": "P1",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/router.py",
+        "frontend/src/api/client.ts",
+        "frontend/src/devices/DeviceCatalog.tsx"
+      ],
+      "preconditions": "Two tabs are open on different devices; the operator switches the active console in one tab and submits a write in the other.",
+      "reproduction": "Open /devices/agilex.piper-x and /devices/hiwonder.armpi-ultra, switch active to ArmPi, then submit capture start from the PiPER tab; before the fix the write was proxied to the new active child.",
+      "root_cause": "The router resolved the active child at request time from a mutable global; write bodies carried no device/context identity.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-07",
+      "severity": "P1",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/pages/devices/PiperExecute.tsx",
+        "frontend/src/components/AppShell.tsx",
+        "backend/app/application/teleop_ops.py"
+      ],
+      "preconditions": "An operator presses stop; telemetry is offline, or the response is HTTP 200.",
+      "reproduction": "Disconnect the gateway read endpoints and press stop; before the fix the button was disabled by status.reachable, and the copy promised a hold/damping.",
+      "root_cause": "Stop availability was tied to the ordinary readiness probe; UI copy asserted physical behaviour without evidence.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-08",
+      "severity": "P1",
+      "evidence_status": "config_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        ".github/workflows/ci.yml",
+        "scripts/check_repo_gate.sh"
+      ],
+      "preconditions": "A pull request changes backend or frontend code and a test fails.",
+      "reproduction": "Open a PR with a failing backend test; only studio-gate is required and it does not run the backend/frontend suites.",
+      "root_cause": "studio-gate ran only the repository gate; backend/frontend jobs existed but were not aggregated or required; E2E was absent.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-09",
+      "severity": "P1",
+      "evidence_status": "config_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/api/client.ts",
+        "backend/app/main.py",
+        "backend/app/config.py"
+      ],
+      "preconditions": "A remote deployment is configured with ARMPI_BACKEND_TOKEN.",
+      "reproduction": "Build the frontend with a VITE_API_TOKEN value; the token is embedded in dist and appended to WS/MJPEG URLs.",
+      "root_cause": "Vite VITE_* values are public build inputs; the client appended the token as a query parameter.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-10",
+      "severity": "P2",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/hooks/useRobotStream.ts",
+        "frontend/src/pages/devices/PiperExecute.tsx"
+      ],
+      "preconditions": "A read request takes longer than the polling interval or the device changes while it is in flight.",
+      "reproduction": "Throttle the mock backend; before the fix a new request started every interval and a late response could overwrite newer state.",
+      "root_cause": "No single-flight guard, no AbortController, no request generation check.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-11",
+      "severity": "P2",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/pages/devices/PiperExecute.tsx",
+        "backend/app/adapters/piper_replay.py"
+      ],
+      "preconditions": "A gateway state or trajectory field is missing, null, non-finite, or arrays differ in length.",
+      "reproduction": "Return positions shorter than joint_names; before the fix the UI rendered missing values as 0 and the adapter accepted partial arrays.",
+      "root_cause": "Display used `?? 0`; adapter validation checked only that arrays were lists.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-12",
+      "severity": "P2",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/pages/devices/PiperExecute.tsx"
+      ],
+      "preconditions": "An operator selects a newly imported or modified trajectory.",
+      "reproduction": "Press the single execute button; the first HTTP call is validate and the second immediately executes without showing the preview.",
+      "root_cause": "The UI combined validate and execute in one handler.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-13",
+      "severity": "P2",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "README.md",
+        "VERSION",
+        "backend/pyproject.toml",
+        "backend/app/__init__.py",
+        "frontend/package.json",
+        "frontend/src/components/AppShell.tsx"
+      ],
+      "preconditions": "Read the README status block, VERSION, package metadata and the UI footer.",
+      "reproduction": "README says interfaces 0.8.0 while capability.yaml and the client pin 0.9.0; three component versions disagree; the UI footer shows the backend API version as '后端'.",
+      "root_cause": "No single product-version authority and no build-info surface.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-14",
+      "severity": "P2",
+      "evidence_status": "audit_confirmed",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/config.py",
+        "backend/app/router.py",
+        "docs/"
+      ],
+      "preconditions": "Both an old and a new environment alias are set to different values.",
+      "reproduction": "Set ARMPI_DEVICE and a future JCHENG_STUDIO_DEVICE to different ids; before the fix one was silently chosen.",
+      "root_cause": "Aliases were read independently with `or`, with no conflict rule or deprecation map.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-15",
+      "severity": "P2",
+      "evidence_status": "audit_confirmed",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/pages/devices/PiperTeach.tsx",
+        "backend/app/adapters/capture_web.py",
+        "backend/app/api/routes.py"
+      ],
+      "preconditions": "The upstream capture service exposes episodes by list index only and has no quality report.",
+      "reproduction": "Refresh the episode list between selecting an episode and saving an edit; the index may refer to a different episode.",
+      "root_cause": "The Studio proxy uses the upstream list index as the episode identity; no quality/export manifest linkage exists yet.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-16",
+      "severity": "P2",
+      "evidence_status": "audit_confirmed",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py"
+      ],
+      "preconditions": "Maintain or test any single replay responsibility.",
+      "reproduction": "The file carries document validation, trajectory storage, admission, lease reconciliation, preview binding, transport orchestration and audit.",
+      "root_cause": "Responsibilities accumulated in one module as the replay surface grew.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-17",
+      "severity": "P1",
+      "evidence_status": "config_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/e2e/start-backend.sh",
+        "frontend/playwright.config.ts",
+        ".github/workflows/ci.yml"
+      ],
+      "preconditions": "Run the E2E suite on a clean machine or with hardware variables in the shell.",
+      "reproduction": "Move the checkout or remove backend/.venv; the launcher fails. Set ARMPI_E2E_HARDWARE=1; the suite selects hardware mode. A mock E2E reuses an existing server on the port.",
+      "root_cause": "The launcher hardcoded ROOT/backend/.venv, inherited process.env, used a fixed /tmp DB and the config enabled reuseExistingServer.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-18",
+      "severity": "P2",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/pages/JointControl.tsx",
+        "backend/app/api/routes.py"
+      ],
+      "preconditions": "Open Joint Control in the default runtime and press execute or stop.",
+      "reproduction": "Both requests return 410 LEGACY_MOTION_DISABLED while the UI presents them as working actions.",
+      "root_cause": "The legacy transport was retired but the surface was not updated with a migration/disabled state.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-19",
+      "severity": "P2",
+      "evidence_status": "audit_confirmed",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py",
+        "backend/app/service.py",
+        "backend/app/persistence/store.py"
+      ],
+      "preconditions": "The event store write fails before/after a replay command; two imports use the same id; previews accumulate.",
+      "reproduction": "Make DB_PATH read-only after startup; before the fix pre-submit audit errors were swallowed by _record_piper, and trajectory import used check-then-write.",
+      "root_cause": "Best-effort audit helper swallowed storage errors; import was not atomic; preview dict had no TTL cleanup.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-20",
+      "severity": "P2",
+      "evidence_status": "audit_confirmed",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/pyproject.toml",
+        "frontend/vitest.config.ts",
+        "frontend/package.json"
+      ],
+      "preconditions": "Install in a fresh environment and run the frontend unit command.",
+      "reproduction": "pip resolves different transitive versions; `npm test` exits 0 with zero tests.",
+      "root_cause": "Only top-level pins; vitest passWithNoTests=true; no backend lock/constraints.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-21",
+      "severity": "P2",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/main.py",
+        "backend/app/api/routes.py",
+        "backend/app/service.py"
+      ],
+      "preconditions": "The adapter raises an unexpected exception inside tick(), or the process shuts down.",
+      "reproduction": "Inject a non-ServiceError from snapshot(); before the fix the ticker task ended and live telemetry froze without a health signal.",
+      "root_cause": "_ticker caught nothing; service.tick caught only ServiceError.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-22",
+      "severity": "P2",
+      "evidence_status": "audit_confirmed",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/pages/devices/DeviceWorkspace.tsx",
+        "frontend/src/components/ui.tsx"
+      ],
+      "preconditions": "A device surface throws during render.",
+      "reproduction": "Throw from a surface component; the whole workspace, including device identity and stop, unmounts.",
+      "root_cause": "No error boundary around the outlet; no accessibility/keyboard regression test.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-23",
+      "severity": "P2",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "backend/app/adapters/piper_replay.py",
+        "jcheng-interfaces/schemas/messages.v1.schema.json"
+      ],
+      "preconditions": "The system gateway strictly validates MotionCommand against the published schema.",
+      "reproduction": "The Studio sends trajectory points with positions and time_from_start only; JointTrajectoryPoint requires velocities and accelerations.",
+      "root_cause": "The command builder targets the deployed gateway's looser accepted shape, not the published schema.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "Cross-repository contract review/hardware acceptance; the deployed gateway has accepted the current shape in prior supervised runs.",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-24",
+      "severity": "P2",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/api/client.ts",
+        "frontend/src/pages/devices/PiperExecute.tsx"
+      ],
+      "preconditions": "The browser is offline or a request is aborted while an execute is in flight.",
+      "reproduction": "Abort the fetch after submit; the UI would report a request error without distinguishing 'request not sent' from 'outcome unknown'.",
+      "root_cause": "Transport errors and action outcomes were conflated in the generic error state.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-25",
+      "severity": "P2",
+      "evidence_status": "source_visible",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/src/components/AppShell.tsx",
+        "frontend/src/pages/devices/PiperExecute.tsx"
+      ],
+      "preconditions": "The operator presses the global stop button while the active console is ArmPi or another non-gateway device.",
+      "reproduction": "The global stop calls the retired legacy stop and shows a 410, while a working system stop (when configured) is on another surface.",
+      "root_cause": "The global control is still wired to the legacy stop path.",
+      "fix_summary": "",
+      "tests": "",
+      "test_run": "",
+      "commit": "",
+      "external_dependency": "",
+      "remaining_risk": ""
+    }
+  ]
+}

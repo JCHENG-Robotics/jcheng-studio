@@ -1,0 +1,131 @@
+# Studio hardening audit — STUDIO-HARDENING-20261207
+
+> Task document: `JCHENG_STUDIO_ZCODE_REMEDIATION.md` v1.0 (2026-12-07).
+> This audit records only work actually performed in this task. It does not
+> claim that every latent defect in the repository has been found.
+
+## 1. Baseline
+
+| Item | Value |
+|---|---|
+| Repository | `JCHENG-Robotics/jcheng-studio` |
+| Remote | `git@github.com:JCHENG-Robotics/jcheng-studio.git` |
+| Review start SHA (task document) | `0e78ff96a05b587a5fed7abc781eaf55f2740401` |
+| `BASE_SHA` used for this work | `0e78ff96a05b587a5fed7abc781eaf55f2740401` (`origin/main`, fetched 2026-12-08) |
+| Work branch | `fix/studio-hardening-20261207` |
+| Worktree | `/home/jerichocheng/01_Projects/jcheng-robotics/.worktrees/studio-hardening-20261207` |
+| Open PRs at start | #49 `docs: sync progress through 2026-12-07` (docs only) |
+| Required check | `studio-gate` (branch protection, `enforce_admins=true`) |
+| Rulesets | `merge-queue` (SQUASH, ALLGREEN) |
+| Product `VERSION` | `0.11.0` |
+| Backend package version | `0.7.0` (`backend/pyproject.toml`, `app/__init__.py`) |
+| Frontend package version | `1.0.0` (`frontend/package.json`) |
+| Pinned interfaces | `0.9.0`, `sha256:e2688e93…` |
+
+### 1.1 Baseline test runs (before any change)
+
+Environment: Linux, Python 3.12.3, Node 24.22.3, npm 11.19.1, Playwright
+1.65.1 with the cached Chromium build. Backend dependencies were installed in
+an isolated venv outside the repository
+(`~/.cache/studio-hardening-20261207/venv`). All test processes were started
+with a sanitised environment (no gateway/capture/SSH/ROS variables).
+
+| Command | Result | Notes |
+|---|---|---|
+| `python -m pytest -q tests` (root) | **15 passed**, exit 0 | Contract/no-hardware checks |
+| `python -m pytest tests -o addopts='' -q` (`backend/`) | **279 passed**, exit 0, 37.67 s | Warnings: OpenTelemetry deprecation from FastAPI, `httpx` TestClient deprecation |
+| `bash scripts/check_repo_gate.sh` | exit 0 | Document set, no LICENSE, secrets, weights, links |
+| `npm test` (`frontend/`) | exit 0, **0 tests collected** | `vitest.config.ts` sets `passWithNoTests: true` |
+| `npm run build` (`frontend/`) | exit 0 | 85 modules, 453.46 kB JS |
+| `npx playwright test` (mock) | **7 passed, 3 failed**, exit 1 | Failures recorded below |
+
+Baseline E2E failures (pre-existing, not introduced by this task):
+
+1. `e2e/dashboard.spec.ts` › *navigates the eight console pages* — strict-mode
+   violation: `getByRole("link", { name: "总览" })` also matches “功能总览”.
+2. `e2e/motion-flow.spec.ts` › *lease → preview → confirm → execute completes*
+   — the test expects the retired legacy `/api/motion/execute` to complete;
+   the endpoint now returns `410 LEGACY_MOTION_DISABLED`.
+3. `e2e/visual.spec.ts` › *URDF model…* — `configs/urdf/armpi_ultra.xacro` is
+   not shipped (vendor-derived asset), so the page correctly renders “没有可
+   渲染的模型”. The suite did not provide the test fixture URDF.
+
+These failures are themselves evidence for ST-17/ST-18: the E2E suite was not
+part of any required check and had drifted from the product semantics.
+
+### 1.2 Environment isolation
+
+- Dedicated worktree at `~/01_Projects/jcheng-robotics/.worktrees/studio-hardening-20261207`.
+- Dedicated Python venv outside the repository.
+- Dedicated temporary root for databases, trajectories and browser artifacts
+  (`STUDIO_TEST_ROOT`, default under the system temp dir).
+- Offline entry point refuses to start when a hardware switch or a real
+  gateway/capture/teleop URL is present in the environment. No real robot,
+  CAN, serial, DDS or SSH path was used in this task.
+- No `production` lock, deployed contract, real calibration, dataset or user
+  database was modified.
+
+## 2. Scope of the review
+
+Reviewed server entry points, REST/WS routes, device routing, capture/replay/
+stop flows, authentication, sessions, persistence, error handling and
+shutdown; all front-end routes, shared state, network requests, source labels,
+status copy and dangerous-action entries; device catalog, profile projection,
+configuration loading, environment aliases, launchers, package metadata, CI,
+test scripts and current documentation.
+
+Search inventory (sources, not verdicts): `TODO`, `FIXME`, bare `pass`,
+broad `except`, default-success, missing-value-to-zero, unbounded retry,
+retried writes, token-in-URL, duplicated contract constants, hardware
+switches. All confirmed items are in the findings ledger.
+
+Four artifacts are maintained:
+
+| Artifact | Purpose |
+|---|---|
+| `docs/audits/STUDIO-HARDENING-20261207.md` | This audit: baseline, scope, evidence, decision |
+| `docs/audits/studio-hardening-findings.json` | Machine-readable findings ledger |
+| `docs/TERMINOLOGY.md` | Product identity, status, capability and safety wording |
+| `docs/operations/STUDIO_RECOVERY.md` | UNKNOWN, stop, disconnect, migration/rollback |
+
+## 3. Findings summary
+
+See `studio-hardening-findings.json` for the full ledger (preconditions,
+reproduction, root cause, fix, tests, commit, external dependency, residual
+risk). This section is updated after the verification stage.
+
+### 3.1 Confirmed source-visible defects (initial review)
+
+| ID | Severity | Initial observation |
+|---|---|---|
+| ST-01 | P1 | Capture status errors are folded into `connected=False`; replay can fail open |
+| ST-02 | P1 | Abandoned-lease reconciliation ignores `released=False` and records a fake release |
+| ST-03 | P1 | UNKNOWN is not persisted; new execute / restart can bypass recovery |
+| ST-04 | P1 | Replay client does not verify the deployed contract; preview lacks device/contract/profile binding |
+| ST-05 | P1 | `ready` uses exclusion, so `DISARMED`/`MOTION_ACTIVE` can look executable |
+| ST-06 | P1 | Router writes are not bound to a device context; stale tabs can write to a new active device |
+| ST-07 | P1 | Stop copy promises a hold; the stop button depends on telemetry readiness |
+| ST-08 | P1 | Only `studio-gate` is required; backend/frontend tests are not aggregated; E2E never runs in CI |
+| ST-09 | P1 | `VITE_API_TOKEN` is embedded in the client bundle; long-lived token in URLs/WS |
+| ST-10 | P2 | Polling can overlap and late responses can overwrite newer state |
+| ST-11 | P2 | Missing numeric values are rendered as `0`; response validation is partial |
+| ST-12 | P2 | One click validates and executes without a reviewable preflight |
+| ST-13 | P2 | Version and contract descriptions contradict each other |
+| ST-14 | P2 | `ARMPI_*`/`JCHENG_*` aliases have no conflict rule |
+| ST-15 | P2 | Episode quality/exclusion/export linkage is incomplete |
+| ST-16 | P2 | Replay module carries validation, transport, admission and state recovery |
+| ST-17 | P1/P2 | E2E launcher hardcodes a machine-local venv, inherits the host environment and reuses servers |
+| ST-18 | P2 | legacy 410 behaviour and UI entries were inconsistent (Joint Control still offered an execute button that always 410s) |
+| ST-19 | P2 | Audit failure, atomic import, preview cleanup and concurrent writes need hardening |
+| ST-20 | P2 | Backend transitive dependencies are not locked; frontend unit gate passes with zero tests |
+| ST-21 | P2 | Background ticker exceptions can kill telemetry silently; no shutdown/resource test |
+| ST-22 | P2 | No error boundary around a device surface; accessibility checks absent |
+
+New findings from the full-repository review are recorded from `ST-23`
+onwards in the ledger.
+
+## 4. Decision
+
+Pending completion of the fix and verification stages. This section will list
+the final disposition counts, the actual commands and results, and the
+remaining external/hardware blockers.
