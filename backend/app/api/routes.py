@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..adapters.capture_web import CaptureWebClient, CaptureWebError
+from ..domain.data_collection import DataCollectionError, load_inventory
 from ..domain.models import MotionTarget
 from ..domain.profile import ProfileParams
 from ..errors import ServiceError
@@ -261,6 +262,24 @@ def devices(request: Request) -> dict[str, Any]:
     ARMPI_DEVICE setting and a restart is required to change it.
     """
     return _service(request).devices()
+
+
+@router.get("/data-collection")
+def data_collection() -> dict[str, Any]:
+    """Read-only inventory of the teleoperation corpora this ecosystem holds.
+
+    Projection of ``configs/data-collection/inventory.v1.json``, itself a
+    snapshot of the learning-side record. It never opens a dataset and never
+    changes a device binding.
+    """
+    try:
+        return load_inventory()
+    except DataCollectionError as exc:
+        raise ServiceError(
+            code="DATA_COLLECTION_INVALID",
+            message=str(exc),
+            status_code=503,
+        ) from exc
 
 
 @router.get("/devices/{device_id}")

@@ -18,6 +18,7 @@ import type {
   ConnectionReport,
   DeviceCatalogPayload,
   DeviceDetailPayload,
+  DataCollectionPayload,
   Diagnostics,
   EventRecord,
   EventsPayload,
@@ -214,6 +215,9 @@ export const api = {
   },
   async devices(): Promise<DeviceCatalogPayload> {
     return request<DeviceCatalogPayload>("/api/devices");
+  },
+  async dataCollection(): Promise<DataCollectionPayload> {
+    return request<DataCollectionPayload>("/api/data-collection");
   },
   async device(deviceId: string): Promise<DeviceDetailPayload> {
     return request<DeviceDetailPayload>(`/api/devices/${encodeURIComponent(deviceId)}`);
