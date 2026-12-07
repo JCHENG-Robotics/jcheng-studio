@@ -23,10 +23,10 @@ from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-# Pinned with jcheng-interfaces v0.8.0. `tests/test_contract.py` checks that
+# Pinned with jcheng-interfaces v0.9.0. `tests/test_contract.py` checks that
 # this value still matches `capability.yaml`; a contract change updates both.
 EXPECTED_CONTRACT_HASH = (
-    "sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3"
+    "sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f"
 )
 
 HEALTH_STATUSES = {"ok", "degraded", "fault"}
