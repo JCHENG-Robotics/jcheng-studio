@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -206,3 +207,30 @@ def test_websocket_closes_after_a_switch(settings, clock, tmp_path) -> None:
             with pytest.raises(WebSocketDisconnect):
                 for _ in range(10):
                     socket.receive_json()
+
+def test_router_auth_session_is_not_proxied_to_a_child(settings, clock, tmp_path) -> None:
+    app = create_router_app(
+        settings=replace(settings, api_token="router-secret"),
+        consoles_path=_mock_consoles(tmp_path),
+        clock=clock,
+    )
+    with TestClient(app) as client:
+        assert client.get("/api/consoles").status_code == 401
+        # /api/auth/* belongs to the router boundary and must not be forwarded
+        # to a child that has no token.
+        login = client.post(
+            "/api/auth/session", json={"token": "router-secret"}
+        )
+        assert login.status_code == 200, login.text
+        consoles = client.get("/api/consoles")
+        assert consoles.status_code == 200
+        payload = consoles.json()
+        acquired = client.post(
+            "/api/control/acquire",
+            json={"session_id": "router-auth"},
+            headers={
+                DEVICE_HEADER: payload["active_device_id"],
+                CONTEXT_HEADER: payload["context"],
+            },
+        )
+        assert acquired.status_code == 200, acquired.text

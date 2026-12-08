@@ -259,11 +259,13 @@ class DeviceProxyMiddleware:
         if scope["type"] in {"http", "websocket"}:
             path = scope.get("path", "")
             is_stop = scope["type"] == "http" and self._is_device_stop(path)
+            is_auth = path.startswith("/api/auth/")
             if (
                 path.startswith("/api")
                 and path not in ROUTER_PATHS
                 and not path.startswith(ROUTER_PREFIX)
                 and not is_stop
+                and not is_auth
             ):
                 if scope["type"] == "http" and scope.get("method") in UNSAFE_METHODS:
                     # Serialize an unsafe write with device switching so the
