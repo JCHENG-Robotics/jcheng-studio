@@ -152,7 +152,7 @@
       "root_cause": "studio-gate ran only the repository gate; backend/frontend jobs existed but were not aggregated or required; E2E was absent.",
       "fix_summary": "CI now runs repo-hygiene, backend-tests, frontend-tests, frontend-build, mock-e2e and consistency, and the required studio-gate fails unless every result is exactly success. scripts/check_gate_logic.sh exercises success/failure/cancelled/skipped/missing.",
       "tests": "scripts/check_gate_logic.sh; .github/workflows/ci.yml",
-      "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed; gate-logic passed",
+      "test_run": "Local: gate-logic passed and the offline gate exited 0. Remote: PR #50 workflow run 47953748608 completed success with repo-hygiene, backend-tests, frontend-tests, frontend-build, mock-e2e, consistency and studio-gate all success.",
       "commit": "0bcd6a5",
       "external_dependency": "",
       "remaining_risk": "Remote GitHub CI is only verified when the draft PR runs; local aggregation logic is verified."
@@ -581,6 +581,24 @@
       "commit": "4713800",
       "external_dependency": "",
       "remaining_risk": "None known; the UI still compares the ISO expiry with the browser clock, which may differ slightly."
+    },
+    {
+      "id": "ST-31",
+      "severity": "P2",
+      "evidence_status": "audit_confirmed",
+      "status": "OPEN",
+      "affected_paths": [
+        "frontend/package-lock.json"
+      ],
+      "preconditions": "GitHub Dependabot scans the default branch lockfile.",
+      "reproduction": "The repository reports 20 open Dependabot alerts (3 critical, 3 high, 13 moderate, 1 low) on the default branch, queried 2026-12-08.",
+      "root_cause": "The pinned frontend toolchain (react-router 6, zod 3, vite 5, vitest 2, esbuild 0.21) is older than the first patched versions for several advisories; the patches are major-version upgrades.",
+      "fix_summary": "Not upgraded in this task: a major react-router/vite/vitest/zod jump is an unapproved product change and could break the UI/test runtime. The alerts and patched-version lines are recorded for a dedicated dependency-upgrade task with full regression.",
+      "tests": "No test claims a fix; the security posture is unchanged except the build-secret guard.",
+      "test_run": "Dependabot alert API queried 2026-12-08: 20 open alerts.",
+      "commit": "not changed",
+      "external_dependency": "Requires an approved dependency-upgrade plan and review of breaking changes.",
+      "remaining_risk": "Known advisories remain in the default-branch lockfile; none was introduced by this task."
     }
   ]
 }

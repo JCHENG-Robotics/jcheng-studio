@@ -127,13 +127,13 @@ onwards in the ledger.
 ### 3.2 Final disposition (2026-12-08)
 
 The authoritative machine-readable ledger is
-`docs/audits/studio-hardening-findings.json` (30 findings).
+`docs/audits/studio-hardening-findings.json` (31 findings).
 
 | Status | Count | Items |
 |---|---|---|
 | `FIXED_VERIFIED` | 26 | ST-01 … ST-14, ST-17 … ST-21, ST-24 … ST-30 |
 | `BLOCKED_EXTERNAL` | 2 | ST-15 (capture API stable id/quality/manifest), ST-23 (published trajectory point schema vs deployed gateway) |
-| `OPEN` | 2 | ST-16 (P2 module-size debt; persistence extracted), ST-22 (P2 full accessibility audit) |
+| `OPEN` | 3 | ST-16 (P2 module-size debt; persistence extracted), ST-22 (P2 full accessibility audit), ST-31 (P2 dependency advisories need an approved major upgrade) |
 | `NOT_APPLICABLE_WITH_EVIDENCE` | 0 | — |
 
 No item was closed by deleting a test, lowering an assertion or changing only
@@ -171,6 +171,12 @@ sanitised environment (no gateway/capture/teleop/SSH/ROS variables).
 | `npx playwright test` (default mock, 3 servers) | **15 passed** |
 | `E2E_POSE=1 npx playwright test` | **4 passed** |
 | `bash scripts/check_studio_offline.sh` | **8 steps, exit 0** |
+| GitHub PR #50 workflow run `47953748608` | **success**: repo-hygiene, backend-tests, frontend-tests, frontend-build, mock-e2e, consistency, studio-gate all success |
+
+The PR check `studio-gate` is green on the draft PR. `merge_group` was not
+exercised: enqueuing a PR requires merge authority, which this task does not
+have; the same six jobs are configured for `merge_group`.
+
 
 The offline gate logs are retained under
 `~/.cache/studio-hardening-20261207/offline-final2/logs/` on the audit host; they
