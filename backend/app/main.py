@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hmac
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any, Callable
@@ -23,6 +22,7 @@ from .adapters.capture_web import CaptureWebClient
 from .adapters.hardware import HardwareAdapter
 from .adapters.mock import MockRobotAdapter
 from .api.routes import router
+from .auth import AuthMiddleware, LoginThrottle, SessionStore, auth_routes
 from .config import Settings
 from .domain.enums import Mode
 from .errors import ServiceError
@@ -68,12 +68,21 @@ class SPAStaticFiles(StaticFiles):
 
 
 async def _ticker(service: RobotService) -> None:
+    failures = 0
     while True:
         # The adapter talks to the gateway over blocking urllib. Keep that
         # timeout off the event loop; sync HTTP handlers already run in the
         # AnyIO worker pool, so the ticker must not be the only blocking path.
-        await asyncio.to_thread(service.tick)
-        await asyncio.sleep(0.05)
+        try:
+            await asyncio.to_thread(service.tick)
+            failures = 0
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - one bad tick must not kill telemetry
+            failures += 1
+            service.record_tick_failure(exc)
+        delay = 0.05 if failures == 0 else min(1.0, 0.05 * (2 ** min(failures, 4)))
+        await asyncio.sleep(delay)
 
 
 def _make_service(settings: Settings, clock: Callable[[], float] | None) -> RobotService:
@@ -131,11 +140,11 @@ def create_app(
             service.close()
 
     app = FastAPI(
-        title="ArmPi Debug Studio",
+        title="JCHENG Studio",
         version=__version__,
         description=(
-            "ArmPi 安全调试工作台：控制台只转发 System 签发的意图与系统停止；"
-            "legacy 运动下发默认禁用，mock 模式不连接真实 system。"
+            "JCHENG Studio（L4 操作员控制台）：只转发经准入的系统意图与目标明确的"
+            "系统停止请求；legacy 运动下发已退役，mock 模式不连接真实 system。"
         ),
         lifespan=lifespan,
     )
@@ -165,35 +174,16 @@ def create_app(
             allow_headers=["Content-Type", "Idempotency-Key", "X-Armpi-Token"],
         )
 
-    @app.middleware("http")
-    async def backend_token_guard(request: Request, call_next):
-        """Optional shared-token auth for a non-loopback deployment.
-
-        The default localhost bind has no token and no behavior change. A
-        non-loopback bind is rejected at startup unless ARMPI_BACKEND_TOKEN is
-        set, so there is no unauthenticated remote mode.
-        """
-        token = resolved.api_token
-        if (
-            token
-            and request.method != "OPTIONS"
-            and request.url.path.startswith("/api")
-            and request.url.path != "/api/health"
-        ):
-            supplied = request.headers.get("X-Armpi-Token") or (
-                request.query_params.get("token") or ""
-            )
-            if not hmac.compare_digest(supplied, token):
-                return JSONResponse(
-                    status_code=401,
-                    content={
-                        "error": {
-                            "code": "UNAUTHORIZED",
-                            "message": "missing or invalid X-Armpi-Token",
-                        }
-                    },
-                )
-        return await call_next(request)
+    sessions = SessionStore()
+    throttle = LoginThrottle()
+    app.state.auth_sessions = sessions
+    app.state.login_throttle = throttle
+    auth_routes(app)
+    app.add_middleware(
+        AuthMiddleware,
+        token=resolved.api_token,
+        sessions=sessions,
+    )
 
     app.include_router(router)
 

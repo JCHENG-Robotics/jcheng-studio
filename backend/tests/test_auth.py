@@ -1,4 +1,4 @@
-"""Optional backend token auth and the non-loopback bind guard."""
+"""Authentication: shared header token, server-side session cookie and CSRF."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from app.auth import COOKIE_NAME
 from app.config import Settings
 from app.main import create_app
 
@@ -31,30 +32,103 @@ def test_non_loopback_bind_accepts_a_token(monkeypatch):
     assert settings.api_token == "remote-secret"
 
 
-def test_http_token_guard(settings, clock):
+def test_http_token_guard_rejects_query_tokens(settings, clock):
     app = create_app(settings=_auth_settings(settings), clock=clock)
     with TestClient(app) as client:
         assert client.get("/api/health").status_code == 200
+        assert client.get("/api/auth/status").json() == {
+            "required": True,
+            "authenticated": False,
+            "session_ttl_s": 8 * 3600,
+        }
         rejected = client.get("/api/state")
         assert rejected.status_code == 401
         assert rejected.json()["error"]["code"] == "UNAUTHORIZED"
         assert client.get(
             "/api/state", headers={"X-Armpi-Token": "wrong"}
         ).status_code == 401
-        assert client.get(
-            "/api/state", headers={"X-Armpi-Token": "local-secret"}
-        ).status_code == 200
-        assert client.get("/api/state?token=local-secret").status_code == 200
+        # A long-lived token in a URL is not accepted.
+        assert client.get("/api/state?token=local-secret").status_code == 401
+        assert (
+            client.get(
+                "/api/state", headers={"X-Armpi-Token": "local-secret"}
+            ).status_code
+            == 200
+        )
 
 
-def test_websocket_token_guard(settings, clock):
+def test_session_cookie_login_and_logout(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        wrong = client.post("/api/auth/session", json={"token": "nope"})
+        assert wrong.status_code == 401
+        login = client.post("/api/auth/session", json={"token": "local-secret"})
+        assert login.status_code == 200
+        assert login.json()["authenticated"] is True
+        cookie = client.cookies.get(COOKIE_NAME)
+        assert cookie
+        assert client.get("/api/state").status_code == 200
+        assert client.get("/api/auth/status").json()["authenticated"] is True
+
+        logout = client.post("/api/auth/logout")
+        assert logout.status_code == 200
+        assert client.get("/api/state").status_code == 401
+
+
+def test_cookie_writes_reject_cross_site_origins(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        client.post("/api/auth/session", json={"token": "local-secret"})
+        cross = client.post(
+            "/api/control/acquire",
+            json={"session_id": "csrf"},
+            headers={"Origin": "http://evil.example"},
+        )
+        assert cross.status_code == 403
+        assert cross.json()["error"]["code"] == "CSRF_REJECTED"
+        same = client.post(
+            "/api/control/acquire",
+            json={"session_id": "same-origin"},
+            headers={"Origin": "http://testserver"},
+        )
+        assert same.status_code == 200
+
+
+def test_login_attempts_are_throttled(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        for _ in range(5):
+            assert (
+                client.post("/api/auth/session", json={"token": "wrong"}).status_code
+                == 401
+            )
+        blocked = client.post("/api/auth/session", json={"token": "wrong"})
+        assert blocked.status_code == 429
+        assert blocked.json()["error"]["code"] == "AUTH_THROTTLED"
+
+
+def test_websocket_accepts_header_or_cookie_but_not_query_token(settings, clock):
     app = create_app(settings=_auth_settings(settings), clock=clock)
     with TestClient(app) as client:
         with pytest.raises(WebSocketDisconnect):
             with client.websocket_connect("/api/ws/state"):
                 pass
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect("/api/ws/state?token=local-secret"):
+                pass
         with client.websocket_connect(
-            "/api/ws/state?token=local-secret"
+            "/api/ws/state", headers={"X-Armpi-Token": "local-secret"}
         ) as websocket:
-            payload = websocket.receive_json()
-            assert "joints" in payload
+            assert "joints" in websocket.receive_json()
+
+        client.post("/api/auth/session", json={"token": "local-secret"})
+        with client.websocket_connect("/api/ws/state") as websocket:
+            assert "joints" in websocket.receive_json()
+
+
+def test_mjpeg_snapshot_uses_the_same_boundary(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        assert client.get("/api/peripherals/camera/snapshot").status_code == 401
+        client.post("/api/auth/session", json={"token": "local-secret"})
+        assert client.get("/api/peripherals/camera/snapshot").status_code == 200

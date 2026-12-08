@@ -79,11 +79,14 @@ class ConsoleCatalog:
                 return console
         return None
 
-    def to_public_dict(self, *, active_device_id: str) -> dict[str, Any]:
+    def to_public_dict(
+        self, *, active_device_id: str, context: str = ""
+    ) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
             "default_device": self.default_device,
             "active_device_id": active_device_id,
+            "context": context,
             "config_hash": self.config_hash,
             "consoles": [
                 console.to_public_dict(active=console.device_id == active_device_id)
