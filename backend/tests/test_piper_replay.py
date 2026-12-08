@@ -1011,3 +1011,62 @@ def test_expired_previews_are_pruned(settings, mapping, clock, gateway) -> None:
         assert len(service._previews()) <= 64
     finally:
         service.close()
+
+
+def test_two_different_previews_cannot_dispatch_concurrently(
+    settings, mapping, clock, gateway, monkeypatch
+) -> None:
+    from app.adapters.piper_replay import PiperReplayClient
+
+    entered = threading.Event()
+    release = threading.Event()
+    active = {"count": 0, "max": 0}
+    real_execute = PiperReplayClient.execute
+
+    def slow_execute(self, command, *, idempotency_key, timeout_s=None):
+        active["count"] += 1
+        active["max"] = max(active["max"], active["count"])
+        entered.set()
+        assert release.wait(5.0), "test did not release the slow execute"
+        try:
+            return real_execute(
+                self, command, idempotency_key=idempotency_key, timeout_s=timeout_s
+            )
+        finally:
+            active["count"] -= 1
+
+    monkeypatch.setattr(PiperReplayClient, "execute", slow_execute)
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        first_preview = _preview(service)
+        second_preview = _preview(service)
+        outcomes: list[str] = []
+
+        def first_call() -> None:
+            try:
+                service.piper_replay_execute(
+                    trajectory_id="smoke",
+                    preview_token=first_preview["preview_token"],
+                    confirm=first_preview["confirm_phrase"],
+                )
+            except ServiceError as exc:
+                outcomes.append(exc.code)
+
+        worker = threading.Thread(target=first_call)
+        worker.start()
+        assert entered.wait(3.0), "the first execute did not reach the gateway"
+        with pytest.raises(ServiceError) as busy:
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                preview_token=second_preview["preview_token"],
+                confirm=second_preview["confirm_phrase"],
+            )
+        assert busy.value.code == "REPLAY_BUSY"
+        release.set()
+        worker.join(10.0)
+        assert outcomes == []
+        assert active["max"] == 1
+    finally:
+        release.set()
+        service.close()

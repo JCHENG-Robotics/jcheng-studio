@@ -501,6 +501,20 @@ class PiperReplayOperations:
             self._piper_preview_lock = lock
         return lock
 
+    def _execute_lock(self) -> threading.Lock:
+        """One replay dispatch per console; concurrent executes are refused.
+
+        Two different preflight tokens can describe overlapping motions. The
+        gateway would serialize them, but the second would start from a stale
+        pose decision. The Studio therefore admits one dispatch at a time and
+        returns REPLAY_BUSY for a concurrent attempt.
+        """
+        lock = getattr(self, "_piper_execute_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._piper_execute_lock = lock
+        return lock
+
     def _prune_previews(self, now: float) -> None:
         previews = self._previews()
         for token, item in list(previews.items()):
@@ -1559,274 +1573,285 @@ class PiperReplayOperations:
                 status_code=409,
             )
 
-        client = self._piper_client()
-        try:
-            contract_payload = client.contract()
-            contract = contract_payload["contract"]
-            profile_hash = str(contract_payload.get("profile_hash") or "")
-            state = client.state()
-            safety = client.safety()
-            health = client.health()
-        except PiperReplayError as exc:
-            raise self._piper_error(exc) from exc
-        if (
-            preview.get("contract_hash") != contract.get("contract_hash")
-            or preview.get("profile_hash") != profile_hash
-        ):
+        execute_lock = self._execute_lock()
+        if not execute_lock.acquire(blocking=False):
             raise ServiceError(
-                "REPLAY_PREVIEW_MISMATCH",
-                "the gateway contract/profile changed since the preview; "
-                "validate again",
+                "REPLAY_BUSY",
+                "another replay dispatch is in progress on this console; wait "
+                "for its result before starting another",
                 status_code=409,
             )
-        capture = self._capture_observation()
-        unresolved, store_error = self._unresolved_operations()
-        admissible, reasons = self._admission(
-            state=state,
-            safety=safety,
-            capture=capture,
-            health_status=health.get("status"),
-            unresolved=unresolved,
-            store_error=store_error,
-        )
-        if not admissible:
-            raise self._admission_error(reasons)
-
-        operation_id = f"op_{secrets.token_hex(8)}"
-        intent_id = f"intent-{secrets.token_hex(6)}"
-        idempotency_key = f"idem-{secrets.token_hex(8)}"
-        created_at = datetime.now(timezone.utc).isoformat()
         try:
-            inserted = self.store.insert_piper_operation(
-                operation_id=operation_id,
-                device_id=self.settings.device_id,
-                trajectory_id=trajectory_id,
-                points_sha256=str(trajectory.get("points_sha256") or ""),
-                contract_hash=str(contract.get("contract_hash") or ""),
-                profile_hash=profile_hash,
-                intent_id=intent_id,
-                idempotency_key=idempotency_key,
-                preview_token_hash=token_hash,
-                lease_id=None if auto_lease else lease_id,
-                holder=holder,
-                lease_auto=auto_lease,
-                state=OP_SUBMITTING,
-                created_at=created_at,
-            )
-        except StorageError as exc:
-            self._storage_error = str(exc)
-            raise ServiceError(
-                "STORAGE_WRITE_FAILED",
-                "the operation could not be recorded; the replay was not sent",
-                status_code=503,
-                details={"storage_error": str(exc)},
-            ) from exc
-        if not inserted:
-            existing = self._find_operation_by_preview(token_hash)
-            if existing is not None:
-                self._remember_consumed(
-                    token_hash, str(existing["operation_id"]), time.monotonic()
-                )
-                return self._duplicate_response(existing)
-            raise ServiceError(
-                "STORAGE_WRITE_FAILED",
-                "the operation was not inserted and no existing record was found",
-                status_code=503,
-            )
-        self._remember_consumed(token_hash, operation_id, time.monotonic())
-
-        details = {
-            "operation_id": operation_id,
-            "trajectory_id": trajectory_id,
-            "lease_id": lease_id,
-            "holder": holder,
-            "lease_auto": auto_lease,
-            "points_sha256": trajectory.get("points_sha256"),
-            "confirm": expected,
-            "contract_hash": contract.get("contract_hash"),
-            "profile_hash": profile_hash,
-        }
-        # The durable record exists; the audit event is the second required
-        # write before a side effect. If it fails, abort without sending.
-        if not self._record_piper("PIPER_REPLAY_SUBMIT", "submitting", details):
+            client = self._piper_client()
             try:
-                self.store.update_piper_operation(
-                    operation_id,
-                    state=OP_ABORTED,
-                    reason_code="STORAGE_WRITE_FAILED",
-                    message="the audit event could not be written; nothing was sent",
-                )
-            except StorageError:
-                pass
-            raise ServiceError(
-                "STORAGE_WRITE_FAILED",
-                "the audit record could not be written; the replay was not sent",
-                status_code=503,
-            )
-
-        acquired: dict[str, Any] | None = None
-        if auto_lease:
-            ttl_ms, deadman_ms = self._execute_lease_window_ms(
-                float(trajectory["duration_s"])
-            )
-            try:
-                acquired = client.acquire_lease(
-                    contract=contract,
-                    holder=holder,
-                    ttl_ms=ttl_ms,
-                    deadman_ms=deadman_ms,
-                )
-                lease_id = str(acquired.get("lease_id", ""))
+                contract_payload = client.contract()
+                contract = contract_payload["contract"]
+                profile_hash = str(contract_payload.get("profile_hash") or "")
+                state = client.state()
+                safety = client.safety()
+                health = client.health()
             except PiperReplayError as exc:
+                raise self._piper_error(exc) from exc
+            if (
+                preview.get("contract_hash") != contract.get("contract_hash")
+                or preview.get("profile_hash") != profile_hash
+            ):
+                raise ServiceError(
+                    "REPLAY_PREVIEW_MISMATCH",
+                    "the gateway contract/profile changed since the preview; "
+                    "validate again",
+                    status_code=409,
+                )
+            capture = self._capture_observation()
+            unresolved, store_error = self._unresolved_operations()
+            admissible, reasons = self._admission(
+                state=state,
+                safety=safety,
+                capture=capture,
+                health_status=health.get("status"),
+                unresolved=unresolved,
+                store_error=store_error,
+            )
+            if not admissible:
+                raise self._admission_error(reasons)
+
+            operation_id = f"op_{secrets.token_hex(8)}"
+            intent_id = f"intent-{secrets.token_hex(6)}"
+            idempotency_key = f"idem-{secrets.token_hex(8)}"
+            created_at = datetime.now(timezone.utc).isoformat()
+            try:
+                inserted = self.store.insert_piper_operation(
+                    operation_id=operation_id,
+                    device_id=self.settings.device_id,
+                    trajectory_id=trajectory_id,
+                    points_sha256=str(trajectory.get("points_sha256") or ""),
+                    contract_hash=str(contract.get("contract_hash") or ""),
+                    profile_hash=profile_hash,
+                    intent_id=intent_id,
+                    idempotency_key=idempotency_key,
+                    preview_token_hash=token_hash,
+                    lease_id=None if auto_lease else lease_id,
+                    holder=holder,
+                    lease_auto=auto_lease,
+                    state=OP_SUBMITTING,
+                    created_at=created_at,
+                )
+            except StorageError as exc:
+                self._storage_error = str(exc)
+                raise ServiceError(
+                    "STORAGE_WRITE_FAILED",
+                    "the operation could not be recorded; the replay was not sent",
+                    status_code=503,
+                    details={"storage_error": str(exc)},
+                ) from exc
+            if not inserted:
+                existing = self._find_operation_by_preview(token_hash)
+                if existing is not None:
+                    self._remember_consumed(
+                        token_hash, str(existing["operation_id"]), time.monotonic()
+                    )
+                    return self._duplicate_response(existing)
+                raise ServiceError(
+                    "STORAGE_WRITE_FAILED",
+                    "the operation was not inserted and no existing record was found",
+                    status_code=503,
+                )
+            self._remember_consumed(token_hash, operation_id, time.monotonic())
+
+            details = {
+                "operation_id": operation_id,
+                "trajectory_id": trajectory_id,
+                "lease_id": lease_id,
+                "holder": holder,
+                "lease_auto": auto_lease,
+                "points_sha256": trajectory.get("points_sha256"),
+                "confirm": expected,
+                "contract_hash": contract.get("contract_hash"),
+                "profile_hash": profile_hash,
+            }
+            # The durable record exists; the audit event is the second required
+            # write before a side effect. If it fails, abort without sending.
+            if not self._record_piper("PIPER_REPLAY_SUBMIT", "submitting", details):
                 try:
                     self.store.update_piper_operation(
                         operation_id,
                         state=OP_ABORTED,
-                        reason_code="LEASE_ACQUIRE_FAILED",
-                        message=str(exc),
+                        reason_code="STORAGE_WRITE_FAILED",
+                        message="the audit event could not be written; nothing was sent",
                     )
                 except StorageError:
                     pass
-                raise self._piper_error(exc) from exc
-            try:
-                self.store.update_piper_operation(
-                    operation_id, state=OP_SUBMITTING, lease_id=lease_id
-                )
-            except StorageError as exc:
-                self._storage_error = str(exc)
-                self._release_piper_lease(client, acquired, holder)
                 raise ServiceError(
                     "STORAGE_WRITE_FAILED",
-                    "the lease could not be recorded; the replay was not sent",
+                    "the audit record could not be written; the replay was not sent",
                     status_code=503,
-                ) from exc
+                )
 
-        command = trajectory_command(
-            contract=contract,
-            trajectory=trajectory,
-            lease_id=lease_id,
-            holder=holder,
-            source="jcheng-studio:piper-replay",
-            intent_id=intent_id,
-            idempotency_key=idempotency_key,
-            profile_hash=profile_hash,
-        )
-        keep_lease = False
-        try:
-            if acquired is not None:
-                # The preview's lease was released after the preview, so the
-                # fresh lease must pass the system pre-check before executing.
-                validation = client.validate(command)
-                if not validation.get("approved"):
-                    self._record_piper(
-                        "PIPER_REPLAY_VALIDATE",
-                        "rejected",
-                        details,
-                        "INTENT_REJECTED",
+            acquired: dict[str, Any] | None = None
+            if auto_lease:
+                ttl_ms, deadman_ms = self._execute_lease_window_ms(
+                    float(trajectory["duration_s"])
+                )
+                try:
+                    acquired = client.acquire_lease(
+                        contract=contract,
+                        holder=holder,
+                        ttl_ms=ttl_ms,
+                        deadman_ms=deadman_ms,
                     )
+                    lease_id = str(acquired.get("lease_id", ""))
+                except PiperReplayError as exc:
                     try:
                         self.store.update_piper_operation(
                             operation_id,
-                            state=OP_REJECTED,
-                            reason_code=str(
-                                validation.get("reason_code") or "INTENT_REJECTED"
-                            ),
-                            message="the gateway rejected the replay at execute",
+                            state=OP_ABORTED,
+                            reason_code="LEASE_ACQUIRE_FAILED",
+                            message=str(exc),
                         )
                     except StorageError:
                         pass
-                    raise ServiceError(
-                        "INTENT_REJECTED",
-                        str(validation.get("reason_code") or "validation rejected"),
-                        status_code=409,
-                        details={"validation": validation, "operation_id": operation_id},
+                    raise self._piper_error(exc) from exc
+                try:
+                    self.store.update_piper_operation(
+                        operation_id, state=OP_SUBMITTING, lease_id=lease_id
                     )
-            try:
-                self.store.update_piper_operation(operation_id, state=OP_RUNNING)
-            except StorageError as exc:
-                self._storage_error = str(exc)
-                raise ServiceError(
-                    "STORAGE_WRITE_FAILED",
-                    "the operation state could not be advanced; nothing was sent",
-                    status_code=503,
-                ) from exc
-            result = client.execute(
-                command, idempotency_key=command["idempotency_key"]
+                except StorageError as exc:
+                    self._storage_error = str(exc)
+                    self._release_piper_lease(client, acquired, holder)
+                    raise ServiceError(
+                        "STORAGE_WRITE_FAILED",
+                        "the lease could not be recorded; the replay was not sent",
+                        status_code=503,
+                    ) from exc
+
+            command = trajectory_command(
+                contract=contract,
+                trajectory=trajectory,
+                lease_id=lease_id,
+                holder=holder,
+                source="jcheng-studio:piper-replay",
+                intent_id=intent_id,
+                idempotency_key=idempotency_key,
+                profile_hash=profile_hash,
             )
-        except PiperReplayError as exc:
-            # The transport failed while the system may still be executing.
-            # Keep the lease and let the bounded motion finish.
-            keep_lease = True
-            unknown_ok = True
+            keep_lease = False
+            try:
+                if acquired is not None:
+                    # The preview's lease was released after the preview, so the
+                    # fresh lease must pass the system pre-check before executing.
+                    validation = client.validate(command)
+                    if not validation.get("approved"):
+                        self._record_piper(
+                            "PIPER_REPLAY_VALIDATE",
+                            "rejected",
+                            details,
+                            "INTENT_REJECTED",
+                        )
+                        try:
+                            self.store.update_piper_operation(
+                                operation_id,
+                                state=OP_REJECTED,
+                                reason_code=str(
+                                    validation.get("reason_code") or "INTENT_REJECTED"
+                                ),
+                                message="the gateway rejected the replay at execute",
+                            )
+                        except StorageError:
+                            pass
+                        raise ServiceError(
+                            "INTENT_REJECTED",
+                            str(validation.get("reason_code") or "validation rejected"),
+                            status_code=409,
+                            details={"validation": validation, "operation_id": operation_id},
+                        )
+                try:
+                    self.store.update_piper_operation(operation_id, state=OP_RUNNING)
+                except StorageError as exc:
+                    self._storage_error = str(exc)
+                    raise ServiceError(
+                        "STORAGE_WRITE_FAILED",
+                        "the operation state could not be advanced; nothing was sent",
+                        status_code=503,
+                    ) from exc
+                result = client.execute(
+                    command, idempotency_key=command["idempotency_key"]
+                )
+            except PiperReplayError as exc:
+                # The transport failed while the system may still be executing.
+                # Keep the lease and let the bounded motion finish.
+                keep_lease = True
+                unknown_ok = True
+                try:
+                    self.store.update_piper_operation(
+                        operation_id,
+                        state=OP_OUTCOME_UNKNOWN,
+                        reason_code=str(exc.code or "INTENT_OUTCOME_UNKNOWN"),
+                        message=str(exc),
+                        lease_id=lease_id or None,
+                    )
+                except StorageError as storage_exc:
+                    unknown_ok = False
+                    self._storage_error = str(storage_exc)
+                audit_ok = self._record_piper(
+                    "PIPER_REPLAY_UNKNOWN",
+                    "unknown",
+                    {**details, "error": exc.to_public_dict()},
+                    "INTENT_OUTCOME_UNKNOWN",
+                )
+                raise ServiceError(
+                    "INTENT_OUTCOME_UNKNOWN",
+                    "the replay outcome is unknown; do not retry, inspect the arm "
+                    f"and the gateway evidence ({exc})",
+                    status_code=503,
+                    details={
+                        "operation_id": operation_id,
+                        "error": exc.to_public_dict(),
+                        "audit_incomplete": not (unknown_ok and audit_ok),
+                    },
+                ) from exc
+            finally:
+                if acquired is not None:
+                    if keep_lease:
+                        self._hold_piper_lease(acquired, holder, operation_id)
+                    else:
+                        self._release_piper_lease(client, acquired, holder)
+
+            outcome = str(result.get("outcome"))
+            terminal = {
+                "COMPLETED": OP_COMPLETED,
+                "REJECTED": OP_REJECTED,
+                "ABORTED": OP_ABORTED,
+                "TIMEOUT": OP_OUTCOME_UNKNOWN,
+                "UNKNOWN": OP_OUTCOME_UNKNOWN,
+            }.get(outcome, OP_OUTCOME_UNKNOWN)
+            update_ok = True
             try:
                 self.store.update_piper_operation(
                     operation_id,
-                    state=OP_OUTCOME_UNKNOWN,
-                    reason_code=str(exc.code or "INTENT_OUTCOME_UNKNOWN"),
-                    message=str(exc),
-                    lease_id=lease_id or None,
+                    state=terminal,
+                    reason_code=str(result.get("reason_code") or "") or None,
+                    message=str(result.get("message") or "") or None,
+                    result=result,
                 )
-            except StorageError as storage_exc:
-                unknown_ok = False
-                self._storage_error = str(storage_exc)
+            except StorageError as exc:
+                update_ok = False
+                self._storage_error = str(exc)
+                LOGGER.error("could not persist operation %s result: %s", operation_id, exc)
             audit_ok = self._record_piper(
-                "PIPER_REPLAY_UNKNOWN",
-                "unknown",
-                {**details, "error": exc.to_public_dict()},
-                "INTENT_OUTCOME_UNKNOWN",
+                "PIPER_REPLAY_EXECUTE",
+                "completed" if outcome == "COMPLETED" else outcome.lower(),
+                {**details, "result": result},
+                None if outcome == "COMPLETED" else str(result.get("reason_code")),
             )
-            raise ServiceError(
-                "INTENT_OUTCOME_UNKNOWN",
-                "the replay outcome is unknown; do not retry, inspect the arm "
-                f"and the gateway evidence ({exc})",
-                status_code=503,
-                details={
-                    "operation_id": operation_id,
-                    "error": exc.to_public_dict(),
-                    "audit_incomplete": not (unknown_ok and audit_ok),
-                },
-            ) from exc
+            return {
+                "duplicate": False,
+                "operation_id": operation_id,
+                "state": terminal,
+                "trajectory_id": trajectory_id,
+                "points_sha256": trajectory.get("points_sha256"),
+                "lease": {"auto": auto_lease, "holder": holder},
+                "result": result,
+                "audit_incomplete": not (update_ok and audit_ok),
+            }
         finally:
-            if acquired is not None:
-                if keep_lease:
-                    self._hold_piper_lease(acquired, holder, operation_id)
-                else:
-                    self._release_piper_lease(client, acquired, holder)
-
-        outcome = str(result.get("outcome"))
-        terminal = {
-            "COMPLETED": OP_COMPLETED,
-            "REJECTED": OP_REJECTED,
-            "ABORTED": OP_ABORTED,
-            "TIMEOUT": OP_OUTCOME_UNKNOWN,
-            "UNKNOWN": OP_OUTCOME_UNKNOWN,
-        }.get(outcome, OP_OUTCOME_UNKNOWN)
-        update_ok = True
-        try:
-            self.store.update_piper_operation(
-                operation_id,
-                state=terminal,
-                reason_code=str(result.get("reason_code") or "") or None,
-                message=str(result.get("message") or "") or None,
-                result=result,
-            )
-        except StorageError as exc:
-            update_ok = False
-            self._storage_error = str(exc)
-            LOGGER.error("could not persist operation %s result: %s", operation_id, exc)
-        audit_ok = self._record_piper(
-            "PIPER_REPLAY_EXECUTE",
-            "completed" if outcome == "COMPLETED" else outcome.lower(),
-            {**details, "result": result},
-            None if outcome == "COMPLETED" else str(result.get("reason_code")),
-        )
-        return {
-            "duplicate": False,
-            "operation_id": operation_id,
-            "state": terminal,
-            "trajectory_id": trajectory_id,
-            "points_sha256": trajectory.get("points_sha256"),
-            "lease": {"auto": auto_lease, "holder": holder},
-            "result": result,
-            "audit_incomplete": not (update_ok and audit_ok),
-        }
+            execute_lock.release()
