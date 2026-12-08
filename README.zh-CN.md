@@ -297,5 +297,14 @@ tools/studio/start_studio.sh --demo
 > `jcheng-interfaces` v0.9.0 精确 schema 校验，当前因缺少逐点 velocities/accelerations
 > 且带有契约外的 `holder` 字段而被拒绝（`REPLAY_CONTRACT_INVALID`）。在契约负责人
 > 与部署网关达成一致（ST-23）前，回放执行保持不可用；Studio 不补零、不改运动语义。
-> 20 条前端 Dependabot 告警已在独立草稿 PR #51 完成验证性升级，未合并、未部署。
+> 20 条前端 Dependabot 告警已由 PR #51 解决（合并为 `2e6c8bb`）；合并后重新读取
+> 为 0 条 open 告警、npm audit 0 漏洞。
+>
+> 2026-12-08 定向收尾：回放 `validate` 在**任何租约写入之前**做本地命令形状校验；
+> 非法命令不会 `POST/DELETE /v1/leases`，也不会调用运动 validate/execute。Origin
+> 按完整 `(scheme, host, 有效端口)` 比较，处理默认端口与 WS/WSS 归一化；带路径/
+> 查询/fragment/userinfo 的 Origin 和 cross-site 元数据被拒绝，header-token 脚本
+> 保持可用。回放测试使用显式的合法命令替身验证状态机；真实构造器单独测试且仍被
+> 拒绝。ST-23 决策材料见
+> [`docs/operations/ST-23-CONTRACT-DECISION.md`](docs/operations/ST-23-CONTRACT-DECISION.md)。
 > English canonical; the Chinese README is a translation.

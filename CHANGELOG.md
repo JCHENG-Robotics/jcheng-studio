@@ -100,10 +100,11 @@ All notable changes to this project are documented here. Format based on
   for a trusted reverse proxy). Missing, malformed and foreign Origins are
   rejected. Header-authenticated scripts are exempt because a cross-site page
   cannot set `X-Armpi-Token`. Wildcards are rejected.
-- The frontend dependency advisories are addressed in a separate draft PR
-  #51: react-router-dom 7.18.7, zod 4.6.6, vite 6.4.6, vitest 4.1.12,
-  esbuild 0.25.12 via Vite 6, tinypool removed via Vitest 4. `npm audit`
-  reports 0 vulnerabilities. Not merged or deployed.
+- The frontend dependency advisories were resolved by PR #51 (merged as
+  `2e6c8bb`): react-router-dom 7.18.7, zod 4.6.6, vite 6.4.6, vitest 4.1.12,
+  esbuild 0.25.12 via Vite 6, tinypool removed via Vitest 4. A post-merge
+  re-read shows 0 open Dependabot alerts and 0 npm audit vulnerabilities. Not
+  deployed.
 
 #### Fixed
 
@@ -129,6 +130,30 @@ All notable changes to this project are documented here. Format based on
   `validate`/`execute` refuse with `REPLAY_CONTRACT_INVALID`. No zero filling
   or motion-semantic change was made; execution stays unavailable until the
   cross-repository contract decision (ST-23) and hardware acceptance.
+
+### Round 3 targeted closure (2026-12-08)
+
+#### Fixed
+
+- Replay `validate` now builds and validates the command shape **before** any
+  lease write. An invalid command makes no `POST /v1/leases`, no
+  `DELETE /v1/leases/{id}` and no motion `validate`/`execute` call; only the
+  read-only contract lookup is allowed. `execute` keeps the same rule.
+- Origin comparison uses the full `(scheme, host, effective port)` tuple:
+  HTTP/HTTPS scheme mismatch is rejected, default ports 80/443 are equivalent,
+  WS/WSS requests normalize to HTTP/HTTPS, and path/query/fragment/userinfo
+  Origins are invalid. `Sec-Fetch-Site: cross-site` vetoes even an allowlisted
+  Origin. Header-token scripts remain exempt from the cookie Origin rule.
+- Replay state-machine tests use an explicit `schema_valid_command` fixture;
+  the real builder is exercised by dedicated refusal tests and is not replaced
+  by an autouse double.
+
+#### Changed
+
+- Added `docs/operations/ST-23-CONTRACT-DECISION.md`: read-only comparison of
+  the v0.9.0 schema, Studio builder and System parser/safety/holder path, with
+  options, migration impact and a minimal cross-repo test list. Replay remains
+  refused; no contract, gateway or motion semantics were changed.
 
 ## [0.11.0] — 2026-12-03
 

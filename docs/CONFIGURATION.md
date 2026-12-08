@@ -20,6 +20,16 @@ prints their values. Identical values are accepted.
 | `JCHENG_CAPTURE_ABSENCE_POLICY` | `ARMPI_CAPTURE_ABSENCE_POLICY` | `block` | `block` or `attested_sole_writer`; absence is not proof of a sole hardware writer |
 | `JCHENG_CAPTURE_ABSENCE_ATTESTATION` | `ARMPI_CAPTURE_ABSENCE_ATTESTATION` | unset | Required non-empty text for `attested_sole_writer`; not returned by the API |
 
+`JCHENG_STUDIO_ALLOWED_ORIGINS` entries are parsed as strict origins:
+`scheme://host[:port]`, with `http`/`https`, no path, query, fragment,
+userinfo or wildcard. Normalization compares scheme, hostname and effective
+port (80 for http/ws, 443 for https/wss); an explicit default port is
+equivalent to omitting it. WebSocket requests normalize `ws`/`wss` to
+`http`/`https`. A cookie-authenticated request with `Sec-Fetch-Site:
+cross-site` is rejected even when its Origin is allowlisted; the allowlist
+does not override browser cross-site metadata. Header-token scripts are not
+subject to the cookie Origin rule.
+
 These names are already canonical and have no `ARMPI_*` alias:
 
 - `ARMPI_GATEWAY_V1_URL`, `ARMPI_GATEWAY_V1_TOKEN`,

@@ -89,12 +89,16 @@ Rules:
 - Cross-site unsafe requests are rejected; the session cookie is
   `HttpOnly`, `SameSite=Strict` and `Secure` when the request is HTTPS.
 - Cookie-authenticated writes and WebSockets require a valid same-origin
-  `Origin`. Missing, malformed or foreign Origins are rejected. A
-  header-authenticated script keeps working without an Origin because a
-  cross-site page cannot set the header. A reverse proxy that presents a
-  different origin must be listed explicitly in
-  `JCHENG_STUDIO_ALLOWED_ORIGINS`; wildcards are rejected and
-  `X-Forwarded-Host` is not trusted implicitly.
+  `Origin`, compared as the full `(scheme, hostname, effective port)` tuple:
+  `http`/`https`, default ports 80/443, and `ws`/`wss` normalized to
+  `http`/`https`. The Origin must have no path, query, fragment or userinfo.
+  Missing, malformed and scheme/port-mismatched Origins are rejected.
+- `Sec-Fetch-Site: cross-site` is an unconditional veto, even for an
+  allowlisted Origin. A header-authenticated script keeps working without an
+  Origin because a cross-site page cannot set the header. A reverse proxy that
+  presents a different origin must be listed explicitly in
+  `JCHENG_STUDIO_ALLOWED_ORIGINS`; wildcards and origins with paths are
+  rejected and `X-Forwarded-Host` is not trusted implicitly.
 - MJPEG preview and WebSockets use the same session cookie; no long-lived
   query token is accepted.
 - TLS is provided by the deployment (reverse proxy); the Studio never disables

@@ -404,3 +404,24 @@ Offline only; no robot, CAN, DDS or SSH.
   PR #51 (`npm audit` 0, unit/build/E2E pass), not merged or deployed.
 - Verification: backend 335 passed, frontend 14, mock E2E 15, offline gate
   8/8. Hardware acceptance remains pending and separately authorized.
+
+## Round-3 targeted closure (2026-12-08)
+
+Offline only; no robot, CAN, DDS or SSH.
+
+- `piper_replay_validate()` validates the local command shape before any lease
+  write; an invalid command makes no lease POST/DELETE and no motion call.
+  `execute` uses the same ordering.
+- Origin comparison is a strict `(scheme, host, effective port)` check:
+  default ports and WS/WSS normalization are handled; path/query/fragment/
+  userinfo Origins and cross-site metadata are rejected; header-token scripts
+  remain supported.
+- Replay state-machine tests use an explicit contract-valid fixture; the real
+  builder is covered by separate refusal tests. A real command passing the full
+  adapter chain is **not** established and is not claimed.
+- PR #51 (frontend security) merged as `2e6c8bb`; post-merge Dependabot re-read
+  is 0 open alerts and `npm audit` is 0. PR #52 merged as `8d738c7`; combined
+  merge_group/main CI succeeded.
+- ST-23 decision material is in
+  `docs/operations/ST-23-CONTRACT-DECISION.md`; replay execution remains
+  refused pending the cross-repository decision and hardware acceptance.

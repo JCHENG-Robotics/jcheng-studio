@@ -33,16 +33,16 @@ from app.service import RobotService
 TOKEN = "piper-replay-token"
 
 
-@pytest.fixture(autouse=True)
-def _schema_valid_test_command(monkeypatch):
-    """Use a schema-valid command in transport/lease/state tests.
+@pytest.fixture()
+def schema_valid_command(monkeypatch):
+    """Explicit schema-valid command double for state-machine tests.
 
     The production builder currently omits the published velocities and
     accelerations and carries a non-contract holder field, so the real schema
-    gate refuses it (covered by test_replay_contract_schema.py and the
-    dedicated refusal test below). These tests exercise the transport, lease
-    and operation state machine, so they pass a contract-valid command double
-    and still run the real validator inside the wrapper.
+    gate refuses it. Tests that exercise the transport, lease and operation
+    state machine request this fixture explicitly; tests that must exercise the
+    real builder (the contract-refusal test) do not. The wrapper still runs the
+    real validator, so the double cannot silently become invalid.
     """
     real = replay_ops.trajectory_command
 
@@ -250,7 +250,7 @@ def _service(settings: Settings, mapping, clock, gateway, **overrides) -> RobotS
     return RobotService(replay_settings, mapping, adapter, store, clock=clock)
 
 
-def test_status_trajectories_validate_execute(settings, mapping, clock, gateway) -> None:
+def test_status_trajectories_validate_execute(schema_valid_command, settings, mapping, clock, gateway) -> None:
     service = _service(settings, mapping, clock, gateway)
     try:
         status = service.piper_replay_status()
@@ -295,7 +295,7 @@ class _FakeCapture:
         return {"connected": self.connected, "mode": "teleop"}
 
 
-def test_capture_connection_blocks_replay(settings, mapping, clock, gateway) -> None:
+def test_capture_connection_blocks_replay(schema_valid_command, settings, mapping, clock, gateway) -> None:
     service = _service(settings, mapping, clock, gateway)
     service.capture = _FakeCapture(True)
     try:
@@ -359,7 +359,7 @@ def test_registered_pose_plan_moves_from_the_measured_pose(
         service.close()
 
 
-def test_confirm_phrase_and_preview_reuse_are_refused(settings, mapping, clock, gateway) -> None:
+def test_confirm_phrase_and_preview_reuse_are_refused(schema_valid_command, settings, mapping, clock, gateway) -> None:
     service = _service(settings, mapping, clock, gateway)
     try:
         service.piper_replay_import(TRAJECTORY)
@@ -388,7 +388,7 @@ def test_confirm_phrase_and_preview_reuse_are_refused(settings, mapping, clock, 
         service.close()
 
 
-def test_unknown_outcome_is_returned_and_recorded(settings, mapping, clock, gateway) -> None:
+def test_unknown_outcome_is_returned_and_recorded(schema_valid_command, settings, mapping, clock, gateway) -> None:
     gateway.outcome = "UNKNOWN"  # type: ignore[attr-defined]
     service = _service(settings, mapping, clock, gateway)
     try:
@@ -431,7 +431,7 @@ def test_active_piper_with_replay_enabled_is_available(settings, mapping, clock,
         service.close()
 
 
-def test_routes_relay_without_a_lease_route(settings, mapping, clock, gateway) -> None:
+def test_routes_relay_without_a_lease_route(schema_valid_command, settings, mapping, clock, gateway) -> None:
     url = f"http://127.0.0.1:{gateway.server_address[1]}"
     app = create_app(
         replace(
@@ -481,6 +481,7 @@ def _lease_calls(gateway) -> list[dict]:
 
 
 def test_auto_lease_validate_and_execute_request_then_release(
+    schema_valid_command,
     settings, mapping, clock, gateway
 ) -> None:
     service = _service(settings, mapping, clock, gateway)
@@ -526,7 +527,7 @@ def test_auto_lease_validate_and_execute_request_then_release(
         service.close()
 
 
-def test_auto_lease_conflict_is_reported(settings, mapping, clock, gateway) -> None:
+def test_auto_lease_conflict_is_reported(schema_valid_command, settings, mapping, clock, gateway) -> None:
     gateway.lease_error = (  # type: ignore[attr-defined]
         409,
         {
@@ -549,6 +550,7 @@ def test_auto_lease_conflict_is_reported(settings, mapping, clock, gateway) -> N
 
 
 def test_auto_lease_is_released_when_execution_is_not_completed(
+    schema_valid_command,
     settings, mapping, clock, gateway
 ) -> None:
     gateway.outcome = "REJECTED"  # type: ignore[attr-defined]
@@ -581,6 +583,7 @@ def test_partial_lease_pair_is_rejected(settings, mapping, clock, gateway) -> No
 
 
 def test_routes_request_a_lease_when_the_body_has_none(
+    schema_valid_command,
     settings, mapping, clock, gateway
 ) -> None:
     url = f"http://127.0.0.1:{gateway.server_address[1]}"
@@ -627,6 +630,7 @@ def test_routes_request_a_lease_when_the_body_has_none(
 
 
 def test_unknown_execute_keeps_the_lease(
+    schema_valid_command,
     settings, mapping, clock, gateway, monkeypatch
 ) -> None:
     # A transport failure means the system may still be executing. Releasing
@@ -684,6 +688,7 @@ def _preview(service: RobotService) -> dict:
 
 
 def test_capture_errors_and_invalid_payloads_are_unknown_and_block(
+    schema_valid_command,
     settings, mapping, clock, gateway
 ) -> None:
     service = _service(settings, mapping, clock, gateway)
@@ -764,6 +769,7 @@ def test_contract_mismatch_is_incompatible_and_blocks(
     "safety_state", ["DISARMED", "MOTION_ACTIVE", "FAULT", "NOT-A-STATE"]
 )
 def test_non_idle_safety_states_are_not_admissible(
+    schema_valid_command,
     settings, mapping, clock, gateway, safety_state
 ) -> None:
     gateway.safety = {  # type: ignore[attr-defined]
@@ -796,6 +802,7 @@ def test_non_idle_safety_states_are_not_admissible(
 
 
 def test_malformed_state_is_rejected_before_any_motion(
+    schema_valid_command,
     settings, mapping, clock, gateway
 ) -> None:
     gateway.state = {  # type: ignore[attr-defined]
@@ -825,6 +832,7 @@ def test_malformed_state_is_rejected_before_any_motion(
 
 
 def test_unknown_transport_is_persisted_and_blocks_until_recovery(
+    schema_valid_command,
     settings, mapping, clock, gateway, monkeypatch
 ) -> None:
     from app.adapters.piper_replay import PiperReplayClient, PiperReplayError
@@ -907,6 +915,7 @@ def test_unknown_transport_is_persisted_and_blocks_until_recovery(
 
 
 def test_same_preview_token_never_dispatches_twice(
+    schema_valid_command,
     settings, mapping, clock, gateway
 ) -> None:
     service = _service(settings, mapping, clock, gateway)
@@ -935,6 +944,7 @@ def test_same_preview_token_never_dispatches_twice(
 
 
 def test_lease_release_false_keeps_the_record_and_truth(
+    schema_valid_command,
     settings, mapping, clock, gateway, monkeypatch
 ) -> None:
     from app.adapters.piper_replay import PiperReplayClient, PiperReplayError
@@ -977,6 +987,7 @@ def test_lease_release_false_keeps_the_record_and_truth(
 
 
 def test_audit_failure_before_submit_does_not_dispatch(
+    schema_valid_command,
     settings, mapping, clock, gateway
 ) -> None:
     service = _service(settings, mapping, clock, gateway)
@@ -1034,7 +1045,9 @@ def test_concurrent_import_of_the_same_id_cannot_overwrite(
         service.close()
 
 
-def test_expired_previews_are_pruned(settings, mapping, clock, gateway) -> None:
+def test_expired_previews_are_pruned(
+    schema_valid_command, settings, mapping, clock, gateway
+) -> None:
     import time as time_module
 
     service = _service(settings, mapping, clock, gateway)
@@ -1069,6 +1082,7 @@ def test_expired_previews_are_pruned(settings, mapping, clock, gateway) -> None:
 
 
 def test_two_different_previews_cannot_dispatch_concurrently(
+    schema_valid_command,
     settings, mapping, clock, gateway, monkeypatch
 ) -> None:
     from app.adapters.piper_replay import PiperReplayClient
@@ -1127,7 +1141,7 @@ def test_two_different_previews_cannot_dispatch_concurrently(
         service.close()
 
 
-def test_capture_absence_defaults_to_block(settings, mapping, clock, gateway) -> None:
+def test_capture_absence_defaults_to_block(schema_valid_command, settings, mapping, clock, gateway) -> None:
     service = _service(
         settings,
         mapping,
@@ -1187,12 +1201,10 @@ def test_unrecognized_capture_state_is_rejected(settings, mapping, clock, gatewa
         service.close()
 
 
-def test_real_command_is_refused_by_the_published_contract(
-    settings, mapping, clock, gateway, monkeypatch
+def test_real_command_is_refused_before_any_lease_or_motion(
+    settings, mapping, clock, gateway
 ) -> None:
-    from app.adapters.piper_replay import trajectory_command as real_command
-
-    monkeypatch.setattr(replay_ops, "trajectory_command", real_command)
+    """The real builder is not replaced here: this is the published-contract case."""
     service = _service(settings, mapping, clock, gateway)
     try:
         service.piper_replay_import(TRAJECTORY)
@@ -1203,14 +1215,75 @@ def test_real_command_is_refused_by_the_published_contract(
         assert "holder" in errors
         assert "velocities" in errors
         assert "accelerations" in errors
-        paths = [item["path"] for item in gateway.requests]
-        assert "/v1/motion/validate" not in paths
-        assert "/v1/motion/execute" not in paths
+        requests = list(gateway.requests)
+        # Only the read-only contract lookup may reach the gateway.
+        assert any(
+            item["path"] == "/v1/contract" and item["method"] == "GET"
+            for item in requests
+        )
+        assert not any(
+            item["path"] == "/v1/leases" and item["method"] == "POST"
+            for item in requests
+        )
+        assert not any(
+            item["path"].startswith("/v1/leases/") and item["method"] == "DELETE"
+            for item in requests
+        )
+        assert not any(item["path"] == "/v1/motion/validate" for item in requests)
+        assert not any(item["path"] == "/v1/motion/execute" for item in requests)
+    finally:
+        service.close()
+
+
+def test_execute_also_refuses_the_real_command_before_lease_or_motion(
+    settings, mapping, clock, gateway
+) -> None:
+    """Preflight and execute share the same local contract gate."""
+    import time as time_module
+
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        trajectory = service._read_document("smoke")
+        token = "contract-refusal-preview-token"
+        with service._preview_lock():
+            service._previews()[token] = {
+                "device_id": "agilex.piper-x",
+                "trajectory_id": "smoke",
+                "points_sha256": trajectory["points_sha256"],
+                "contract_hash": EXPECTED_CONTRACT_HASH,
+                "profile_hash": "sha256:profile",
+                "lease_id": "",
+                "holder": "jcheng-studio",
+                "auto_lease": True,
+                "created_at": time_module.monotonic(),
+                "expires_monotonic": time_module.monotonic() + 300.0,
+                "expires_at": time_module.time() + 300.0,
+            }
+        with pytest.raises(ServiceError) as refused:
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                preview_token=token,
+                confirm="RUN smoke 2wp 2.0s",
+            )
+        assert refused.value.code == "REPLAY_CONTRACT_INVALID"
+        requests = list(gateway.requests)
+        assert not any(
+            item["path"] == "/v1/leases" and item["method"] == "POST"
+            for item in requests
+        )
+        assert not any(
+            item["path"].startswith("/v1/leases/") and item["method"] == "DELETE"
+            for item in requests
+        )
+        assert not any(item["path"] == "/v1/motion/validate" for item in requests)
+        assert not any(item["path"] == "/v1/motion/execute" for item in requests)
     finally:
         service.close()
 
 
 def test_active_operation_cannot_be_recovered_or_released(
+    schema_valid_command,
     settings, mapping, clock, gateway, monkeypatch
 ) -> None:
     from app.adapters.piper_replay import PiperReplayClient
@@ -1272,6 +1345,7 @@ def test_active_operation_cannot_be_recovered_or_released(
 
 
 def test_duplicate_recovery_is_rejected(
+    schema_valid_command,
     settings, mapping, clock, gateway, monkeypatch
 ) -> None:
     from app.adapters.piper_replay import PiperReplayClient, PiperReplayError
@@ -1312,6 +1386,7 @@ def test_duplicate_recovery_is_rejected(
 
 
 def test_concurrent_release_claims_the_lease_once(
+    schema_valid_command,
     settings, mapping, clock, gateway, monkeypatch
 ) -> None:
     from app.adapters.piper_replay import PiperReplayClient, PiperReplayError
@@ -1402,6 +1477,7 @@ def test_replay_locks_are_initialized_eagerly(service) -> None:
 
 
 def test_late_result_does_not_overwrite_a_changed_operation(
+    schema_valid_command,
     settings, mapping, clock, gateway, monkeypatch
 ) -> None:
     service = _service(settings, mapping, clock, gateway)

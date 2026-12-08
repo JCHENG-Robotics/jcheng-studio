@@ -284,3 +284,84 @@ fail-closed outcome, not a release of the replay feature.
   deployed, so the default-branch alerts remain until review.
 - No real robot, CAN/serial/DDS, SSH or tunnel was used. No production lock,
   deployed contract, tag, release, merge or deployment was changed.
+
+## 6. Round 3 targeted closure (2026-12-08)
+
+### 6.1 Baseline re-verified
+
+| Item | Result |
+|---|---|
+| `origin/main` at start | `d7f886d33ee85b43fc5f6ce361edf45385fcd859` |
+| PR #52 | merged as `8d738c7` |
+| PR #51 | merged as `2e6c8bb`; parent `8d738c7` |
+| Combined merge-queue run `47971251294` | 7/7 success |
+| Combined main run `47971529639` | 7/7 success |
+| Current main-head runs | `47972291968` (push) and `47972060135` (merge_group), both success |
+| Open PRs at start | none |
+| Round-3 branch | `fix/studio-hardening-r3-20261208` off `d7f886d` |
+| Round-3 code commit | `a5a12e7` — lease ordering + full Origin comparison |
+
+### 6.2 Round-3 findings
+
+| ID | Status | Subject |
+|---|---|---|
+| ST-36 | `FIXED_VERIFIED` | `validate` acquired a lease before local command-shape validation; an invalid command still wrote a lease. Now local-first; no lease/motion on refusal. |
+| ST-37 | `FIXED_VERIFIED` | The replay autouse command double silently applied to every test. Now an explicit fixture; real-builder tests do not use it. |
+| ST-09 | reopened → `FIXED_VERIFIED` | Origin comparison was only `netloc == Host`. Now full scheme/host/effective-port normalization, default ports, WS/WSS, syntax rejection, cross-site veto and header-token exemption. |
+| ST-31 | `FIXED_VERIFIED` | PR #51 merged as `2e6c8bb`; post-merge Dependabot open=0 and npm audit=0. |
+| ST-23 | `BLOCKED_EXTERNAL` | Read-only decision material added; replay remains refused. |
+
+Round-1/2 evidence is preserved. ST-09 now has three history entries (fixed,
+reopened, reclosed); it is not double-counted as a new finding.
+
+### 6.3 Round-3 changes
+
+- **A — lease ordering**: `piper_replay_validate()` builds a placeholder-lease
+  command and runs the local schema check before any lease write; then it
+  acquires the auto lease and re-validates the final command. `execute` keeps
+  the same local-first order. Tests use the real production builder and assert
+  no `POST/DELETE /v1/leases`, no `/v1/motion/validate` and no
+  `/v1/motion/execute`; only the read-only `/v1/contract` lookup is allowed.
+- **B — Origin**: new `backend/app/origin.py` normalizes `(scheme, hostname,
+  effective port)`; default ports 80/443; `ws`/`wss` normalize to
+  `http`/`https`; path/query/fragment/userinfo are invalid; `Sec-Fetch-Site:
+  cross-site` vetoes even an allowlisted origin; header-token scripts remain
+  exempt. Config allowlist is canonical and rejects paths/wildcards/WS schemes.
+- **C — test evidence**: the schema-valid command double is an explicit
+  `schema_valid_command` fixture. State-machine tests request it; the real
+  builder is exercised by `test_real_command_is_refused_before_any_lease_or_motion`,
+  `test_execute_also_refuses_the_real_command_before_lease_or_motion` and
+  `tests/test_contract_schema.py`.
+- **D — status**: #51/#52 merged, combined CI verified, dependency scan 0.
+- **E — ST-23 material**: `docs/operations/ST-23-CONTRACT-DECISION.md` records
+  the read-only schema/Studio/System comparison, compatibility matrix, four
+  options, migration impact and minimal cross-repo test list.
+
+### 6.4 Round-3 verification
+
+| Command | Result |
+|---|---|
+| backend `pytest` | **366 passed**, exit 0, ~57 s |
+| `npm test` | 14 passed |
+| `npm run build` | exit 0 |
+| mock E2E | 15 passed |
+| `check_studio_offline.sh` | 8/8 steps, exit 0 |
+| Origin/schema/lease-order targeted tests | pass; no lease or motion on refusal |
+
+**Three evidence classes (kept separate):**
+
+1. **Valid command double → state machine** — verified with the explicit
+   fixture (operation states, lease reconciliation, UNKNOWN recovery,
+   concurrency).
+2. **Real command → published contract** — verified as **rejected**; no lease
+   writes and no motion call.
+3. **Real command → full adapter chain success** — **not established**. This
+   remains blocked on ST-23 and must not be claimed.
+
+### 6.5 Round-3 decision
+
+- A, B, C, D have code/tests/docs evidence; E is decision material only.
+- ST-31 is closed from post-merge evidence, not from the merge alone.
+- Replay remains **refused**; the task did not aim to restore real replay.
+- No real robot, CAN/DDS/serial/SSH/tunnel, production lock, contract, tag,
+  merge or deploy was touched.

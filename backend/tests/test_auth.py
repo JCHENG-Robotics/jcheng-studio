@@ -243,3 +243,102 @@ def test_capture_absence_attestation_is_required(monkeypatch):
     monkeypatch.delenv("JCHENG_CAPTURE_ABSENCE_ATTESTATION", raising=False)
     with pytest.raises(ValueError, match="ATTESTATION"):
         Settings.from_env(mode="mock")
+
+
+def test_cookie_same_origin_requires_the_same_scheme(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        client.post("/api/auth/session", json={"token": "local-secret"})
+        scheme_mismatch = client.post(
+            "/api/control/acquire",
+            json={"session_id": "scheme"},
+            headers={"Origin": "https://testserver"},
+        )
+        assert scheme_mismatch.status_code == 403
+        default_port = client.post(
+            "/api/control/acquire",
+            json={"session_id": "default-port"},
+            headers={"Origin": "http://testserver:80"},
+        )
+        assert default_port.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://testserver/",
+        "http://testserver/path",
+        "http://testserver?x=1",
+        "http://testserver#fragment",
+        "http://user@testserver",
+        "http://user:pass@testserver",
+        "null",
+    ],
+)
+def test_cookie_origin_with_invalid_syntax_is_rejected(settings, clock, origin):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        client.post("/api/auth/session", json={"token": "local-secret"})
+        rejected = client.post(
+            "/api/control/acquire",
+            json={"session_id": "bad-origin"},
+            headers={"Origin": origin},
+        )
+        assert rejected.status_code == 403
+        assert rejected.json()["error"]["code"] == "CSRF_REJECTED"
+
+
+def test_cross_site_fetch_metadata_vetoes_the_allowlist(settings, clock):
+    trusted = replace(
+        _auth_settings(settings), allowed_origins=("https://proxy.example",)
+    )
+    app = create_app(settings=trusted, clock=clock)
+    with TestClient(app) as client:
+        client.post("/api/auth/session", json={"token": "local-secret"})
+        rejected = client.post(
+            "/api/control/acquire",
+            json={"session_id": "cross-site-allowlisted"},
+            headers={
+                "Origin": "https://proxy.example",
+                "Sec-Fetch-Site": "cross-site",
+            },
+        )
+        assert rejected.status_code == 403
+        accepted = client.post(
+            "/api/control/acquire",
+            json={"session_id": "same-site-allowlisted"},
+            headers={
+                "Origin": "https://proxy.example",
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        assert accepted.status_code == 200
+
+
+def test_header_token_is_not_bound_by_the_cookie_origin_rule(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        accepted = client.post(
+            "/api/control/acquire",
+            json={"session_id": "header-script"},
+            headers={
+                "X-Armpi-Token": "local-secret",
+                "Origin": "https://proxy.example/path",
+                "Sec-Fetch-Site": "cross-site",
+            },
+        )
+        assert accepted.status_code == 200
+
+
+def test_allowed_origin_with_path_is_rejected_at_startup(monkeypatch):
+    monkeypatch.setenv(
+        "JCHENG_STUDIO_ALLOWED_ORIGINS", "https://proxy.example/path"
+    )
+    with pytest.raises(ValueError, match="explicit"):
+        Settings.from_env(mode="mock")
+
+
+def test_allowed_origin_ws_scheme_is_rejected_at_startup(monkeypatch):
+    monkeypatch.setenv("JCHENG_STUDIO_ALLOWED_ORIGINS", "wss://proxy.example")
+    with pytest.raises(ValueError, match="explicit"):
+        Settings.from_env(mode="mock")
