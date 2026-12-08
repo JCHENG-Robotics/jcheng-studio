@@ -18,7 +18,7 @@
       "fix_summary": "Capture observations are modelled as CONNECTED / DISCONNECTED_VERIFIED / UNKNOWN / NOT_CONFIGURED. Exceptions, 5xx, non-JSON and missing/wrong-typed 'connected' are UNKNOWN; CONNECTED and UNKNOWN block a new replay.",
       "tests": "backend/tests/test_piper_replay.py::test_capture_errors_and_invalid_payloads_are_unknown_and_block; ::test_capture_disconnected_is_verified_and_not_configured_is_explicit; ::test_capture_connection_blocks_replay",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "6b4517b",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -37,7 +37,7 @@
       "fix_summary": "Lease release is an explicit operation-scoped action. Only a released=true response records success; false, timeout and malformed responses keep the record and lease.",
       "tests": "backend/tests/test_piper_replay.py::test_lease_release_false_keeps_the_record_and_truth",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "6b4517b",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -57,7 +57,7 @@
       "fix_summary": "A SQLite piper_operations ledger records the operation before dispatch; transport failure/UNKNOWN becomes OUTCOME_UNKNOWN, is rechecked after restart, blocks a new ordinary replay, and requires an operator recovery record plus explicit lease release. A repeated preview token returns the known operation without a second dispatch.",
       "tests": "backend/tests/test_piper_replay.py::test_unknown_transport_is_persisted_and_blocks_until_recovery; ::test_same_preview_token_never_dispatches_twice; backend/tests/test_piper_persistence.py",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "6b4517b",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -76,7 +76,7 @@
       "fix_summary": "The replay client verifies the deployed contract object, contract hash and profile hash against the pinned/reviewed identity. A preview binds device id, trajectory hash, contract hash and profile hash; execute re-reads and re-verifies them and sends expected_profile_hash.",
       "tests": "backend/tests/test_piper_replay.py::test_contract_mismatch_is_incompatible_and_blocks; ::test_status_trajectories_validate_execute",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "6b4517b",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -94,7 +94,7 @@
       "fix_summary": "Admission requires fresh telemetry, health ok, safety ARMED_IDLE, stop_latched false, a non-blocking capture state and no unresolved operation. Status exposes reachable/authenticated/contract_compatible/telemetry_fresh/motion_admissible separately; ready is a compatibility alias.",
       "tests": "backend/tests/test_piper_replay.py::test_non_idle_safety_states_are_not_admissible (4 states); ::test_malformed_state_is_rejected_before_any_motion",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "6b4517b",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -114,7 +114,7 @@
       "fix_summary": "The router derives a restart-safe context (epoch:generation). Unsafe /api writes require X-Studio-Device and X-Studio-Context and are serialized with switching; stale/missing context returns 409 and is never re-targeted. The device-scoped stop targets the named console. The frontend sends context headers, aborts old reads, remounts surfaces and shows the context error.",
       "tests": "backend/tests/test_device_context.py (8 cases); frontend/e2e/device-context.spec.ts (2 cases); backend/tests/test_t05_device_switch_safety.py",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "3de1f50",
       "external_dependency": "",
       "remaining_risk": "Studio-internal fencing cannot replace System/capture arbitration of the same hardware; direct single-device child backends (no router) have no context header requirement."
     },
@@ -134,7 +134,7 @@
       "fix_summary": "Stop is a named-device request, does not depend on telemetry readiness, uses independent request state, and reports STOP_REQUESTED / gateway acceptance / physical-unverified as separate layers with the approved wording. The global stop calls the device-scoped endpoint and is disabled when no system stop is registered.",
       "tests": "backend/tests/test_device_context.py::test_device_stop_targets_the_named_console_not_the_active_one; frontend/e2e/auth.spec.ts; frontend/src/pages/devices/PiperExecute.tsx",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "3de1f50",
       "external_dependency": "",
       "remaining_risk": "Physical stop behaviour and position hold remain device-specific and not verified in this offline task."
     },
@@ -153,7 +153,7 @@
       "fix_summary": "CI now runs repo-hygiene, backend-tests, frontend-tests, frontend-build, mock-e2e and consistency, and the required studio-gate fails unless every result is exactly success. scripts/check_gate_logic.sh exercises success/failure/cancelled/skipped/missing.",
       "tests": "scripts/check_gate_logic.sh; .github/workflows/ci.yml",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed; gate-logic passed",
-      "commit": "pending",
+      "commit": "0bcd6a5",
       "external_dependency": "",
       "remaining_risk": "Remote GitHub CI is only verified when the draft PR runs; local aggregation logic is verified."
     },
@@ -173,7 +173,7 @@
       "fix_summary": "VITE_* secrets are refused at build time. A configured token is exchanged at /api/auth/session for an opaque HttpOnly SameSite=Strict cookie; API/WS/MJPEG use the cookie or X-Armpi-Token header; query tokens are rejected; cross-site unsafe requests fail the Origin check; login is throttled.",
       "tests": "backend/tests/test_auth.py (8 cases); frontend/e2e/auth.spec.ts (3 cases); scripts/check_build_secret_guard.sh",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "3de1f50",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -192,7 +192,7 @@
       "fix_summary": "Polling uses a single-flight helper, recursive scheduling, AbortController on context change, disposed checks and bounded WS reconnect backoff. A late/aborted response cannot overwrite newer state.",
       "tests": "frontend/src/api/singleFlight.test.ts; frontend/src/api/context.test.ts; frontend/e2e/device-context.spec.ts",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "9e6b8cc",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -211,7 +211,7 @@
       "fix_summary": "formatNumber/formatAngle/formatAge render null, NaN and +/-Infinity as unknown, never 0. The replay state adapter rejects non-finite/short arrays; the PiPER table uses the shared formatter.",
       "tests": "frontend/src/format.test.ts (9 cases); backend/tests/test_piper_replay.py::test_malformed_state_is_rejected_before_any_motion",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "9e6b8cc/6b4517b",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -229,7 +229,7 @@
       "fix_summary": "Replay is select -> preflight -> review -> explicit execute. The preflight shows device, trajectory hash, contract/profile, duration, confirmation phrase and expiry; execution requires an acknowledgement and revalidates the preview binding.",
       "tests": "backend/tests/test_piper_replay.py::test_confirm_phrase_and_preview_reuse_are_refused; ::test_contract_mismatch_is_incompatible_and_blocks",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "9e6b8cc/6b4517b",
       "external_dependency": "",
       "remaining_risk": "The PiPER preflight UI is not exercised against a live replay gateway in this offline task; hardware acceptance remains separate."
     },
@@ -252,7 +252,7 @@
       "fix_summary": "VERSION is the single product-version authority mirrored by capability.yaml, backend pyproject/__version__ and frontend package.json/lock. README/README.zh-CN describe interfaces 0.9.0. /api/build-info and a footer build-mismatch banner expose the build identity.",
       "tests": "scripts/check_studio_consistency.py; frontend/src/components/AppShell.tsx; backend/app/api/routes.py",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "4540641/0bcd6a5",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -272,7 +272,7 @@
       "fix_summary": "Canonical JCHENG_STUDIO_* names with legacy ARMPI_* aliases; conflicting values refuse startup and name only the variables. docs/CONFIGURATION.md records canonical -> legacy -> default -> conflict -> deprecation.",
       "tests": "backend/tests/test_config_aliases.py (5 cases)",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "3de1f50",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -292,7 +292,7 @@
       "fix_summary": "Studio wording now says exclusion from the next training export (not deletion) and warns that the upstream list index is not a stable id; missing quality is shown as not assessed. Stable ids, quality reports and export-manifest linkage require the operator-side capture API.",
       "tests": "frontend/src/pages/devices/PiperTeach.tsx; docs/CAPTURE.md",
       "test_run": "UI wording change covered by the frontend build; no upstream quality API available.",
-      "commit": "pending",
+      "commit": "9e6b8cc/4540641",
       "external_dependency": "Capture service v1 exposes only list indices and no quality/manifest report.",
       "remaining_risk": "Editing by index remains renumbering-sensitive until the upstream API provides stable episode identity."
     },
@@ -310,7 +310,7 @@
       "fix_summary": "Operation persistence was extracted to the SQLite store and the replay path now has explicit admission/operation/recovery stages, but piper_replay_ops.py still carries document validation, planning and orchestration.",
       "tests": "backend/tests/test_piper_replay.py; backend/tests/test_piper_persistence.py",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "6b4517b",
       "external_dependency": "",
       "remaining_risk": "Module size/maintainability debt; no correctness defect observed. Split requires no behavior change and remains P2."
     },
@@ -330,7 +330,7 @@
       "fix_summary": "E2E launchers refuse hardware switches, build an explicit environment, resolve STUDIO_PYTHON/backend/.venv/python3, verify the app import path, use a per-run directory, refuse an occupied port and never reuse a server. The offline gate runs the mock suite; CI runs it as a required job.",
       "tests": "frontend/e2e/start-backend.sh; start-router.sh; start-auth.sh; playwright.config.ts; scripts/check_studio_offline.sh",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "0bcd6a5",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -349,7 +349,7 @@
       "fix_summary": "Legacy endpoints remain 410. The ArmPi joint, pose and task surfaces now show the retirement reason and disabled controls instead of offering actions that always fail; the stale E2E expectations were replaced with retirement invariants.",
       "tests": "frontend/e2e/motion-flow.spec.ts; frontend/e2e/pose-takeover.spec.ts; frontend/e2e/task-takeover.spec.ts",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed; pose suite 4 passed",
-      "commit": "pending",
+      "commit": "9e6b8cc",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -369,7 +369,7 @@
       "fix_summary": "Trajectory import uses O_EXCL atomic create with a size bound and failure cleanup; previews have TTL and bounded pruning; pre-submit audit failure aborts without dispatch; post-result audit/storage failure returns the real result with audit_incomplete and blocks later motion; migrations are additive and exercised on a synthetic old DB.",
       "tests": "backend/tests/test_piper_replay.py::test_audit_failure_before_submit_does_not_dispatch; ::test_concurrent_import_of_the_same_id_cannot_overwrite; ::test_expired_previews_are_pruned; backend/tests/test_piper_persistence.py",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "6b4517b",
       "external_dependency": "",
       "remaining_risk": "SQLite corruption detection and full export atomicity were not separately fault-injected."
     },
@@ -389,7 +389,7 @@
       "fix_summary": "backend/constraints.txt pins the resolved transitive graph and CI installs with -c; frontend uses npm ci and package-lock; vitest no longer passes with zero tests; @types/node is a locked dev dependency.",
       "tests": "backend/constraints.txt; frontend/vitest.config.ts; frontend/package-lock.json; scripts/check_studio_offline.sh",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "0bcd6a5",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -409,7 +409,7 @@
       "fix_summary": "The ticker catches unexpected adapter exceptions, records a degraded health/fault, backs off and keeps running; a successful tick clears it. Shutdown cancels the ticker and closes the store.",
       "tests": "backend/tests/test_ticker.py (2 cases)",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "6b4517b/3de1f50",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -428,7 +428,7 @@
       "fix_summary": "A device-surface ErrorBoundary keeps identity/stop visible and offers a retry; shared status chips carry text. A full keyboard/focus/contrast and layout audit was not completed.",
       "tests": "frontend/src/components/ErrorBoundary.tsx; frontend/src/pages/devices/DeviceWorkspace.tsx",
       "test_run": "Frontend build and E2E pass; no dedicated accessibility audit.",
-      "commit": "pending",
+      "commit": "9e6b8cc",
       "external_dependency": "",
       "remaining_risk": "Accessibility and large-page layout consistency remain P2."
     },
@@ -447,7 +447,7 @@
       "fix_summary": "No motion command semantics were changed. The published JointTrajectoryPoint schema requires velocities and accelerations while the Studio sends positions/time only; the deployed gateway has accepted the current shape in prior supervised runs.",
       "tests": "backend/tests/test_piper_replay.py (command construction)",
       "test_run": "Not changed in this task; needs a contract/gateway review and hardware acceptance.",
-      "commit": "pending",
+      "commit": "not changed",
       "external_dependency": "jcheng-interfaces contract review and the deployed gateway's accepted command shape.",
       "remaining_risk": "A strict schema validator or a new gateway build could reject the command; must not be changed blind without hardware acceptance."
     },
@@ -466,7 +466,7 @@
       "fix_summary": "The client ignores AbortError for reads, distinguishes an aborted request from an action outcome, returns INTENT_OUTCOME_UNKNOWN with a persisted operation id, and the UI shows UNKNOWN/recovery instead of a generic failure.",
       "tests": "frontend/src/api/context.test.ts; backend/tests/test_piper_replay.py::test_unknown_transport_is_persisted_and_blocks_until_recovery",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "9e6b8cc/6b4517b",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -485,7 +485,7 @@
       "fix_summary": "The global topbar stop uses the device-scoped system stop for a console with a registered gateway, and is visibly disabled with an explanation for a device without one; it no longer calls the retired legacy stop.",
       "tests": "frontend/src/components/AppShell.tsx; backend/tests/test_device_context.py::test_device_stop_targets_the_named_console_not_the_active_one",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "pending",
+      "commit": "9e6b8cc/3de1f50",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -504,7 +504,7 @@
       "fix_summary": "The first context no longer aborts; initial loading is sequenced consoles -> devices; real context changes still abort stale reads.",
       "tests": "frontend/e2e/device-context.spec.ts; frontend/src/api/context.test.ts",
       "test_run": "E2E 15 passed after the fix.",
-      "commit": "pending",
+      "commit": "9e6b8cc/0bcd6a5",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -523,7 +523,7 @@
       "fix_summary": "backend/constraints.txt pins the resolved graph; CI installs backend/dev with -c constraints.txt and uses the same PyYAML pin as the manifest.",
       "tests": "scripts/check_studio_offline.sh; backend/constraints.txt",
       "test_run": "Offline gate and backend install pass.",
-      "commit": "pending",
+      "commit": "0bcd6a5",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -542,7 +542,7 @@
       "fix_summary": "The package is jcheng-studio-frontend@0.11.0; the lock root matches.",
       "tests": "scripts/check_studio_consistency.py",
       "test_run": "Consistency check passes.",
-      "commit": "pending",
+      "commit": "0bcd6a5",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -560,7 +560,7 @@
       "fix_summary": "_record_piper returns success; pre-submit failure aborts and records ABORTED without dispatch; post-result failure returns the real result with audit_incomplete and blocks later motion.",
       "tests": "backend/tests/test_piper_replay.py::test_audit_failure_before_submit_does_not_dispatch; ::test_unknown_transport_is_persisted_and_blocks_until_recovery",
       "test_run": "Backend suite 315 passed.",
-      "commit": "pending",
+      "commit": "6b4517b",
       "external_dependency": "",
       "remaining_risk": ""
     }

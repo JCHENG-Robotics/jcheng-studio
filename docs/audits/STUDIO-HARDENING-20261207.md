@@ -140,6 +140,17 @@ No item was closed by deleting a test, lowering an assertion or changing only
 copy. The legacy 410 invariants, the no-hardware scan, the repository gate and
 the contract pin remain in force.
 
+### 3.2.1 Commits in this task
+
+| Commit | Subject | Scope |
+|---|---|---|
+| `18dc7e8` | docs(studio): record the hardening baseline and terminology | Baseline, terminology, recovery, ledger skeleton |
+| `0bcd6a5` | ci(studio): aggregate offline verification into the required gate | CI, offline entry, launchers, E2E, build guard, dependency lock |
+| `6b4517b` | fix(studio): fail closed and persist unknown replay outcomes | Backend replay admission, operation ledger, lease/audit handling |
+| `3de1f50` | fix(studio): fence device context and bound remote authentication | Router context, device stop, session auth, ticker, env aliases |
+| `9e6b8cc` | fix(studio): review replay preflight and fence asynchronous UI state | Frontend preflight, auth shell, polling, legacy surface retirement |
+| `4540641` | docs(studio): align terminology, versions and operational limits | README, changelog, acceptance, configuration, audit decision |
+
 ### 3.3 Verification actually run
 
 All commands below were run in this worktree with an isolated venv and a
