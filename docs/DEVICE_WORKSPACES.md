@@ -205,6 +205,12 @@ and `jcheng-system/e2e/reports/20261129_piper_replay/` (Partially verified).
   a configured gateway;
 - the device diagnostics page can probe `ARMPI_GATEWAY_V1_URL` and shows
   `NOT_CONFIGURED` rather than fabricating state;
+- the **KIC 离线运动学诊断** panel opens the JSON produced by
+  [the KIC diagnostic CLI](https://github.com/JCHENG-Robotics/jcheng-simulation/blob/33b18b54912f982fffe8271870f420458f47b6fe/docs/KIC-STUDIO-INTEGRATION-STATUS.md).
+  On the PiPER X diagnostics page, select **打开 KIC 诊断 JSON**. The browser
+  reads the selected file locally, including when the gateway is unconfigured.
+  The panel displays the report's blockers, engine test scope and physical
+  calibration status. Files that fail validation clear the previous display.
 - `teach` depends on `JCHENG_CAPTURE_URL`; the replay panel (merged into
   `joints`) reports `not_configured` unless the replay gate and gateway are
   configured; `replay` stays an offline P3b placeholder.
