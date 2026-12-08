@@ -71,10 +71,14 @@ export function JointControl() {
   }
 
   const hardwareBlocked = robot.mode === "hardware" && !robot.capabilities.hardware_motion;
+  // T12-B retired the local legacy motion transport. Preview remains a
+  // read-only planning surface; no Studio button may dispatch it.
+  const legacyMotionRetired = true;
   const safetyReady = diagnostics.safety.ready;
   const previewExpired = preview?.expires_at ? new Date(preview.expires_at).getTime() <= now : false;
   const canExecute = Boolean(
-    preview?.valid &&
+    !legacyMotionRetired &&
+      preview?.valid &&
       preview.preview_token &&
       lease &&
       !hardwareBlocked &&
@@ -84,6 +88,9 @@ export function JointControl() {
 
   const supervised = robot.capabilities.supervised_motion;
   const disabledReason = (() => {
+    if (legacyMotionRetired) {
+      return "legacy 运动与停止通道已退役（T12-B，HTTP 410）；本页只保留只读预览，真正运动只经系统层意图。";
+    }
     if (hardwareBlocked) return "硬件运动未启用（后端或网关已关闭运动）";
     if (!preview) return "先完成预览";
     if (!preview.valid) return "预览未通过，检查错误列表";
@@ -370,8 +377,13 @@ export function JointControl() {
             >
               执行（需确认）
             </Button>
-            <Button variant="secondary" onClick={() => void handleStop()} disabled={busy}>
-              停止请求
+            <Button
+              variant="secondary"
+              onClick={() => void handleStop()}
+              disabled
+              title="legacy 停止已退役；若该设备配置了系统停止，请到遥操作页使用目标明确的系统停止。"
+            >
+              停止请求（已退役）
             </Button>
             {!lease && (
               <Button variant="ghost" onClick={() => void handleAcquire()} disabled={busy}>

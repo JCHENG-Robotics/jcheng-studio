@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import threading
 import time
 import uuid
@@ -80,6 +81,8 @@ from .safety.validation import validate_targets
 
 __all__ = ["RobotService", "_locate_rejection_text"]
 
+LOGGER = logging.getLogger(__name__)
+
 IDEMPOTENCY_TTL_S = 300
 
 # The gateway is a separate process/package; keep its evidence notes intact but
@@ -148,6 +151,13 @@ class RobotService(
         self._last_task_plan: dict[str, Any] | None = None
         self._lock = threading.RLock()
         self._storage_error: str | None = None
+        self._tick_error: str | None = None
+        # A process restart cannot prove a submitted replay's outcome. Mark
+        # every SUBMITTING/RUNNING operation as unknown before serving reads.
+        try:
+            self.store.mark_interrupted_piper_operations()
+        except StorageError as exc:
+            self._storage_error = str(exc)
         self._idempotency: dict[str, dict[str, Any]] = {}
         self._visual_bundle: tuple[Any, dict[str, Any]] | None = None
         self._visual_error: list[str] | None = None
@@ -188,6 +198,26 @@ class RobotService(
                 # completion event crash the state endpoint.
                 continue
 
+    def _tick_fault(self) -> Fault:
+        now = utc_now_iso()
+        return Fault(
+            fault_id="ticker-failed",
+            level=FaultLevel.WARNING,
+            code="TICK_FAILED",
+            message="后台状态推进失败；实时状态可能过期",
+            source="ticker",
+            first_seen=now,
+            last_seen=now,
+            remediation="检查适配器/网关连接；健康状态会保持 degraded 直到恢复",
+        )
+
+    def record_tick_failure(self, exc: BaseException) -> None:
+        """Record a failed tick without killing the background loop."""
+        message = f"{type(exc).__name__}: {exc}"
+        if message != self._tick_error:
+            LOGGER.error("ticker iteration failed: %s", message)
+        self._tick_error = message
+
     def _state(self) -> RobotState:
         state = self.adapter.snapshot()
         self._drain_adapter_events()
@@ -196,14 +226,22 @@ class RobotService(
         state.control_owner = self.leases.owner()
         if self._storage_error:
             state.faults.append(self._storage_fault())
+        if self._tick_error:
+            state.faults.append(self._tick_fault())
         return state
 
     def tick(self) -> None:
-        """Advance the adapter and persist adapter-originated events."""
+        """Advance the adapter and persist adapter-originated events.
+
+        An unexpected adapter failure propagates to the ticker, which records
+        it and keeps the loop alive with backoff. A storage failure is already
+        represented by the storage fault and does not stop the loop.
+        """
         try:
             self._state()
         except ServiceError:
             return
+        self._tick_error = None
 
     def _connection(self):
         return self.adapter.connection_report()
@@ -661,7 +699,11 @@ class RobotService(
         state = self._state()
         return jsonable(
             Health(
-                status="ok" if not self._storage_error else "degraded",
+                status=(
+                    "degraded"
+                    if (self._storage_error or self._tick_error)
+                    else "ok"
+                ),
                 mode=self.settings.mode,
                 version=self.settings.api_version,
                 schema_version=self.settings.schema_version,

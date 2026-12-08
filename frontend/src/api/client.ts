@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { contextHeaders, contextQuery, isAbortError, readSignal } from "./context";
 import type {
   ActiveDeviceResult,
+  AuthStatus,
+  BuildInfo,
   CameraReference,
   CameraReferenceList,
   CapabilitiesPayload,
@@ -10,6 +13,8 @@ import type {
   CaptureTasks,
   CommandRecord,
   ConsoleCatalogPayload,
+  PiperOperation,
+  PiperOperationList,
   PiperReplayExecuteResult,
   PiperReplayStatus,
   PiperReplayTrajectories,
@@ -53,15 +58,6 @@ import type {
 } from "./types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/$/, "");
-const API_TOKEN = (import.meta.env.VITE_API_TOKEN ?? "").trim();
-
-function withToken(url: string): string {
-  if (!API_TOKEN) {
-    return url;
-  }
-  const separator = url.includes("?") ? "&" : "?";
-  return `${url}${separator}token=${encodeURIComponent(API_TOKEN)}`;
-}
 
 export class ApiError extends Error {
   code: string;
@@ -133,10 +129,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (API_TOKEN && !headers.has("X-Armpi-Token")) {
-    headers.set("X-Armpi-Token", API_TOKEN);
+  for (const [name, value] of Object.entries(contextHeaders())) {
+    if (!headers.has(name)) {
+      headers.set(name, value);
+    }
   }
-  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const method = (init.method ?? "GET").toUpperCase();
+  const signal = init.signal ?? (method === "GET" ? readSignal() : undefined);
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+    signal,
+    credentials: "same-origin",
+  });
   const text = await response.text();
   let payload: unknown = null;
   if (text) {
@@ -149,8 +154,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) {
     const parsed = ErrorEnvelopeSchema.safeParse(payload);
     if (parsed.success) {
+      const code = parsed.data.error.code;
+      if (response.status === 401) {
+        window.dispatchEvent(new CustomEvent("studio:auth-required"));
+      }
+      if (code === "DEVICE_CONTEXT_CHANGED" || code === "DEVICE_CONTEXT_REQUIRED") {
+        window.dispatchEvent(
+          new CustomEvent("studio:device-context-rejected", {
+            detail: parsed.data.error.details ?? {},
+          }),
+        );
+      }
       throw new ApiError(
-        parsed.data.error.code,
+        code,
         parsed.data.error.message,
         response.status,
         parsed.data.error.details ?? {},
@@ -338,12 +354,10 @@ export const api = {
     return request<Peripherals>("/api/peripherals");
   },
   cameraSnapshotUrl(tick: number): string {
-    return withToken(`${API_BASE}/api/peripherals/camera/snapshot?t=${tick}`);
+    return `${API_BASE}/api/peripherals/camera/snapshot?t=${tick}`;
   },
   auxCameraSnapshotUrl(tick: number): string {
-    return withToken(
-      `${API_BASE}/api/peripherals/aux-camera/snapshot?t=${tick}`,
-    );
+    return `${API_BASE}/api/peripherals/aux-camera/snapshot?t=${tick}`;
   },
   async probe(): Promise<ProbeResult> {
     return request<ProbeResult>("/api/diagnostics/probe", { method: "POST" });
@@ -453,12 +467,19 @@ export const api = {
   async teleopStatus(): Promise<TeleopStatusProbe> {
     return request<TeleopStatusProbe>("/api/teleop/status");
   },
-  async systemStop(input: { operatorId: string; reason?: string }): Promise<SystemStopResult> {
-    return request<SystemStopResult>("/api/teleop/stop", {
+  async systemStop(input: {
+    operatorId: string;
+    reason?: string;
+    deviceId?: string;
+  }): Promise<SystemStopResult> {
+    const path = input.deviceId
+      ? `/api/devices/${encodeURIComponent(input.deviceId)}/stop`
+      : "/api/teleop/stop";
+    return request<SystemStopResult>(path, {
       method: "POST",
       body: JSON.stringify({
         operator_id: input.operatorId,
-        reason: input.reason ?? "operator stop from the teleop panel",
+        reason: input.reason ?? "operator stop from the console",
       }),
     });
   },
@@ -650,16 +671,62 @@ export const api = {
       }),
     });
   },
+  async piperReplayOperations(limit = 50): Promise<PiperOperationList> {
+    return request<PiperOperationList>(`/api/piper/replay/operations?limit=${limit}`);
+  },
+  async piperReplayRecover(
+    operationId: string,
+    input: {
+      operator: string;
+      note: string;
+      evidence: string;
+      resolution: "NO_MOTION_OBSERVED" | "MOTION_VERIFIED" | "UNKNOWN_ACCEPTED";
+    },
+  ): Promise<PiperOperation> {
+    return request<PiperOperation>(
+      `/api/piper/replay/operations/${encodeURIComponent(operationId)}/recover`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+  },
+  async piperReplayReleaseLease(
+    operationId: string,
+  ): Promise<{ operation_id: string; released: boolean; reason: string }> {
+    return request(
+      `/api/piper/replay/operations/${encodeURIComponent(operationId)}/release-lease`,
+      { method: "POST" },
+    );
+  },
+  async authStatus(): Promise<AuthStatus> {
+    return request<AuthStatus>("/api/auth/status");
+  },
+  async buildInfo(): Promise<BuildInfo> {
+    return request<BuildInfo>("/api/build-info");
+  },
+  async login(token: string): Promise<{ authenticated: boolean; required?: boolean }> {
+    return request("/api/auth/session", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+  async logout(): Promise<{ authenticated: boolean }> {
+    return request("/api/auth/logout", { method: "POST" });
+  },
   captureStreamUrl(camera: string): string {
-    return withToken(`${API_BASE}/api/capture/stream/${encodeURIComponent(camera)}`);
+    return `${API_BASE}/api/capture/stream/${encodeURIComponent(camera)}`;
   },
   wsUrl(path: string): string {
     const base = API_BASE || window.location.origin;
-    return withToken(`${base.replace(/^http/, "ws")}${path}`);
+    const query = contextQuery();
+    if (!query) {
+      return `${base.replace(/^http/, "ws")}${path}`;
+    }
+    const separator = path.includes("?") ? "&" : "?";
+    return `${base.replace(/^http/, "ws")}${path}${separator}${query}`;
   },
   exportUrl(): string {
-    return withToken(`${API_BASE}/api/events/export.csv`);
+    return `${API_BASE}/api/events/export.csv`;
   },
   parseState: parseRobotState,
   parseEvent,
+  isAbortError,
 };

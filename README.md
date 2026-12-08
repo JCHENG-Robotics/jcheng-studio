@@ -2,12 +2,15 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-12-07. Version 0.11.0 release candidate. Main pins
-> `jcheng-interfaces` v0.9.0. The deployed PiPER gateway used in the
-> 2026-12-01 M4 evidence was still v0.5.0, so bring the gateway pin into agreement before using
-> the default handshake, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH` explicitly.
-> The frozen ArmPi Debug Studio console has been ported from the
-> `jcheng-manipulation` baseline. The read-only `/v1` REST client
+> Status: **Experimental** as of 2026-12-08. Product version 0.11.0 (the
+> single source is `VERSION`), on `jcheng-interfaces` v0.9.0
+> (`sha256:e2688e93…`). A deployed PiPER gateway may still report an older
+> contract; the Studio verifies the actual `/v1/contract` hash and refuses
+> replay when it does not match unless `ARMPI_GATEWAY_V1_CONTRACT_HASH`
+> explicitly names the deployed, reviewed hash. This product is **JCHENG Studio**;
+> the frozen console ported from the `jcheng-manipulation` baseline
+> remains the **ArmPi Debug Studio (historical baseline)**. The read-only
+> `/v1` REST client
 > (health, contract, state, safety) and `/v1/ws/state` subscription are
 > verified against mock gateways and a real `jcheng-system` read-only gateway.
 > The M2a operator-session store, M2b joint/gripper intent forwarding and M3
@@ -42,6 +45,11 @@
 > camera-preview relay was added and then removed again the same day, so the
 > Studio does not open or preview the PiPER cameras directly. The robot-side
 > gateway remains outside this repository.
+> 2026-12-08 hardening: replay admission is fail-closed on capture/contract/
+> safety uncertainty, unknown outcomes are persisted and require explicit
+> recovery, writes carry a device context, and the offline gate aggregates the
+> repository, backend, frontend, build, mock-E2E and consistency checks. See
+> [`docs/audits/STUDIO-HARDENING-20261207.md`](docs/audits/STUDIO-HARDENING-20261207.md).
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the
@@ -51,10 +59,6 @@ and experiment records. It reaches the robot only through a
 `jcheng-system` gateway over HTTP/WS: it joins no DDS domain, opens no device
 and never executes motion locally. Every action it proposes is validated and
 executed — or rejected — by the system layer.
-
-## Main branch (2026-12-07)
-
-Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.yaml](capability.yaml) ([#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48), 2026-12-07). The read-only `/data-collection` page and `GET /api/data-collection` expose the learning-side inventory ([#47](https://github.com/JCHENG-Robotics/jcheng-studio/pull/47)).
 
 ## Device-first console (2026-11-28)
 
@@ -215,6 +219,14 @@ jcheng-studio/
   `/v1` diagnostics use `ARMPI_GATEWAY_V1_URL` and `ARMPI_GATEWAY_V1_TOKEN`
   (see [GATEWAY_V1.md](docs/GATEWAY_V1.md)); the legacy adapter uses the
   separate `ARMPI_GATEWAY_URL` / `ARMPI_GATEWAY_TOKEN`.
+- Remote access is **not** a URL token. The default bind is loopback; a
+  non-loopback bind requires `JCHENG_STUDIO_BACKEND_TOKEN` (legacy
+  `ARMPI_BACKEND_TOKEN`) and exchanges it once for an HttpOnly,
+  SameSite=Strict session cookie at the login shell. Query-string tokens are
+  rejected. Put TLS/reverse-proxy protection in front of a remote bind and
+  never disable certificate verification.
+- Canonical and legacy environment names, defaults and the conflict rule are
+  listed in [CONFIGURATION.md](docs/CONFIGURATION.md).
 - Operator-side storage for session records and exports, outside this
   repository (`~/.local/state/armpi-studio/`). The M2a store defaults to
   `sessions.db`; override `ARMPI_SESSION_DB` / `ARMPI_SESSION_EXPORTS` if
@@ -234,13 +246,16 @@ bash scripts/check_repo_gate.sh
 # Backend (mock mode; no robot, no gateway).
 python3 -m venv backend/.venv
 cd backend
-.venv/bin/pip install -e '.[dev]'
+.venv/bin/pip install -e '.[dev]' -c constraints.txt
 .venv/bin/pip install -e ../packages/jcheng_core --no-deps
 .venv/bin/python -m pytest tests
 cd ..
 
 # Frontend build.
 cd frontend && npm ci && npm run build; cd ..
+
+# Full offline gate: repo, backend, frontend, build, mock E2E, consistency.
+bash scripts/check_studio_offline.sh
 
 # Start the console (mock by default).
 tools/studio/start_studio.sh
@@ -266,7 +281,7 @@ domain.
 | Read-only `/v1/ws/state` subscription | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1_stream.py`](backend/tests/test_gateway_v1_stream.py); [evidence](evidence/20261126_gateway_ws/README.md) |
 | WS interop with the real `jcheng-system` read-only gateway | Verified (L2, loopback, 2026-11-26) | [`evidence/20261126_gateway_ws/integration.txt`](evidence/20261126_gateway_ws/integration.txt) |
 | M2a session lifecycle, authorization refusal, seal/export hash and redaction | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_sessions.py`](backend/tests/test_sessions.py); [evidence](evidence/20261126_sessions/README.md) |
-| Contract adoption: `jcheng-interfaces` v0.8.0 (`>=0.8,<0.9`, hash `sha256:bbaf1edc…`) | Verified (L0, 2026-11-30) | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; [`tests/test_contract.py`](tests/test_contract.py) |
+| Contract adoption: `jcheng-interfaces` v0.9.0 (`>=0.9,<0.10`, hash `sha256:e2688e93…`) | Verified (L0, 2026-12-08; the deployed gateway may report an older hash and is rejected unless explicitly configured) | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; [`tests/test_contract.py`](tests/test_contract.py) |
 | M2b joint intent validate + execute with a system lease (operator-supplied, or requested and released by the Studio per intent); one real PiPER joint step completed | Verified (L2 mock, 2026-11-26; auto-lease 2026-11-30; L5 real gateway, 2026-12-01) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py) (12 tests); [evidence](evidence/20261201_piper_m2b_step/README.md) |
 | M2b execute timeout sized by the command duration (`max(timeout_s, duration_s + 10 s)`) | Verified (L2, mock, 2026-11-30; a supervised 3.0 s step then completed, L5 real gateway, 2026-12-01) | [`backend/tests/test_gateway_v1_intent.py`](backend/tests/test_gateway_v1_intent.py); [evidence](evidence/20261201_piper_m2b_step/README.md) |
 | M3 offline replay keeps commanded and measured separate, computes a joint delta only when the joint order is recorded, and exports a hashed analysis | Verified (L2, offline, 2026-11-26) | [`backend/tests/test_session_replay.py`](backend/tests/test_session_replay.py); [evidence](evidence/20261126_replay/README.md) |

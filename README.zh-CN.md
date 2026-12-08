@@ -2,9 +2,12 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-12-07。版本 0.11.0 候选，契约采用 `jcheng-interfaces`
-> v0.9.0（主线）。2026-12-01 M4 证据中的已部署 PiPER 网关仍为 v0.5.0；使用默认握手前需先
-> 迁移网关，或显式设置 `ARMPI_GATEWAY_V1_CONTRACT_HASH`。
+> 状态：**实验性**，2026-12-08。产品版本 0.11.0（唯一来源 `VERSION`），契约采用
+> `jcheng-interfaces` v0.9.0（`sha256:e2688e93…`）。已部署网关可能仍报旧契约；
+> Studio 会校验实际 `/v1/contract` 哈希，不匹配时拒绝回放，除非显式设置
+> `ARMPI_GATEWAY_V1_CONTRACT_HASH` 指向已审查的部署哈希。本产品为 **JCHENG
+> Studio**；从 `jcheng-manipulation` 迁入的冻结控制台保留为
+> **ArmPi Debug Studio（历史基线）**。
 > 已从 `jcheng-manipulation` 冻结基线迁入 ArmPi Debug Studio 控制台，并实现只读
 > `/v1` REST 客户端（health、contract、state、safety）与只读 `/v1/ws/state` 订阅；
 > 已用 mock 网关和真实的 `jcheng-system` 只读网关验证。M2a 操作会话存储、M2b
@@ -51,10 +54,6 @@
 归属仓库。它是面向人的界面：连接与诊断、关节与夹爪调试、轨迹检查和实验记录。
 它只通过 HTTP/WS 访问 `jcheng-system` 网关：不加入任何 DDS 域、不打开设备、
 不在本地执行运动。它提出的每个动作都由系统层校验并执行（或拒绝）。
-
-## 主线进展（2026-12-07）
-
-主线已在 [capability.yaml](capability.yaml) 中固定 `jcheng-interfaces` v0.9.0（`sha256:e2688e93…`，2026-12-07，[#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48)）。 `/data-collection` 页面和 `GET /api/data-collection` 只读展示 learning 仓的数据采集清单。
 
 ## 设备优先控制台（2026-11-28）
 
@@ -285,3 +284,9 @@ tools/studio/start_studio.sh --demo
 第三方与版权审查仍在进行；尚未添加 `LICENSE` 文件。迁移的控制台来自 MIT 许可
 的冻结基线；厂商派生模型资产未复制。会话记录与导出证据有自己的处理规则，不受
 本仓库最终许可证覆盖。见 [LICENSE-REVIEW.md](LICENSE-REVIEW.md)。
+
+> 2026-12-08 加固：采集/契约/安全态不确定时回放 fail-closed；UNKNOWN 结果持久化并
+> 需显式恢复；写请求绑定设备上下文；离线门禁汇总仓库、后端、前端、构建、mock E2E
+> 与一致性检查。详见
+> [`docs/audits/STUDIO-HARDENING-20261207.md`](docs/audits/STUDIO-HARDENING-20261207.md)。
+> English canonical; the Chinese README is a translation.

@@ -56,7 +56,7 @@ test.describe("Dashboard (mock mode)", () => {
       ["设置", "设置"],
       ["总览", "总览"],
     ] as const) {
-      await page.getByRole("link", { name: link }).click();
+      await page.getByRole("link", { name: link, exact: true }).click();
       await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
     }
   });

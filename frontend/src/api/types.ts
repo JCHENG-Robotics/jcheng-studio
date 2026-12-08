@@ -1196,6 +1196,32 @@ export interface SystemStopResult {
   result?: Record<string, unknown>;
   error?: { code: string; message: string };
   storage_error?: Record<string, unknown> | null;
+  device_id?: string;
+  stop_requested?: boolean;
+  physical_confirmation?: "unverified" | string;
+  layers?: {
+    requested: boolean;
+    gateway_accepted: boolean;
+    physical_validated: boolean;
+  };
+  audit_incomplete?: boolean;
+}
+
+export interface AuthStatus {
+  required: boolean;
+  authenticated: boolean;
+  session_ttl_s?: number;
+}
+
+export interface BuildInfo {
+  product: string;
+  product_version: string;
+  api_version: string;
+  schema_version: number;
+  backend_package_version: string;
+  studio_commit: string;
+  source: string;
+  expected_contract_hash: string;
 }
 
 /** Device-first console (device category) ---------------------------------- */
@@ -1336,6 +1362,7 @@ export interface ConsoleCatalogPayload {
   schema_version: number;
   default_device: string;
   active_device_id: string;
+  context: string;
   config_hash: string;
   consoles: ConsoleEntry[];
 }
@@ -1343,6 +1370,7 @@ export interface ConsoleCatalogPayload {
 export interface ActiveDeviceResult {
   active_device_id: string;
   previous_device_id: string;
+  context: string;
   console: ConsoleEntry;
 }
 
@@ -1417,16 +1445,54 @@ export interface PiperReplayStatus {
   enabled: boolean;
   configured: boolean;
   reachable: boolean;
+  authenticated?: boolean;
+  contract_compatible?: boolean;
+  telemetry_fresh?: boolean;
+  motion_admissible?: boolean;
   ready: boolean;
   health_status?: string;
   contract?: Record<string, unknown>;
   contract_hash?: string;
+  profile_hash?: string;
   state?: PiperReplayState;
+  state_age_s?: number | null;
   safety?: PiperReplaySafety;
+  capture_state?: string;
   capture_connected?: boolean;
   capture_mode?: string | null;
+  capture_last_valid_at?: string | null;
+  capture_state_age_s?: number | null;
+  capture_error?: { code: string; message: string } | null;
+  blocking_reasons?: Array<{ code: string; message: string }>;
+  operations_unresolved?: PiperOperation[];
+  operations_store_error?: string | null;
+  storage_error?: string | null;
   trajectory_dir?: string;
   error?: { code: string; message: string; status?: number | null };
+}
+
+export interface PiperOperation {
+  operation_id: string;
+  device_id: string;
+  trajectory_id: string;
+  points_sha256: string;
+  contract_hash: string;
+  profile_hash: string;
+  state: string;
+  unresolved: boolean;
+  reason_code?: string | null;
+  message?: string | null;
+  result?: Record<string, unknown> | null;
+  recovery?: Record<string, unknown>;
+  has_lease: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PiperOperationList {
+  items: PiperOperation[];
+  count: number;
+  unresolved_count: number;
 }
 
 export interface PiperReplayTrajectorySummary {
@@ -1454,6 +1520,7 @@ export interface PiperReplayTrajectories {
 
 export interface PiperReplayValidation {
   approved: boolean;
+  device_id?: string;
   trajectory: {
     id: string;
     point_count: number;
@@ -1466,14 +1533,21 @@ export interface PiperReplayValidation {
   confirm_phrase: string;
   expires_at: string;
   contract_hash?: string;
+  profile_hash?: string;
   lease?: { auto: boolean; holder: string };
 }
 
 export interface PiperReplayExecuteResult {
+  duplicate?: boolean;
+  operation_id?: string;
+  state?: string;
+  unresolved?: boolean;
   trajectory_id: string;
   points_sha256?: string;
   lease?: { auto: boolean; holder: string };
-  result: IntentMotionResult;
+  result: IntentMotionResult | null;
+  audit_incomplete?: boolean;
+  message?: string;
 }
 
 export interface DataCollectionDataset {

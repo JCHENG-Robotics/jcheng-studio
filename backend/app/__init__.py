@@ -1,3 +1,3 @@
-"""ArmPi Debug Studio backend package."""
+"""JCHENG Studio backend package (L4 operator console)."""
 
-__version__ = "0.7.0"
+__version__ = "0.11.0"

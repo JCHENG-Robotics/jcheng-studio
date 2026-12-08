@@ -6,7 +6,57 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
-- The read-only `/data-collection` page and `GET /api/data-collection` expose the learning-side inventory ([#47](https://github.com/JCHENG-Robotics/jcheng-studio/pull/47)).
+### Security
+
+- Remote authentication no longer accepts a long-lived token in a URL or a
+  `VITE_*` build variable. A configured `JCHENG_STUDIO_BACKEND_TOKEN`
+  (legacy `ARMPI_BACKEND_TOKEN`) is exchanged once at `POST /api/auth/session`
+  for an opaque HttpOnly, SameSite=Strict session cookie; API, WebSocket and
+  MJPEG requests use that session or the `X-Armpi-Token` header. Cross-site
+  unsafe requests are rejected from the `Origin` header. This is a breaking
+  change for a client that relied on `?token=`; the offline entry fails a
+  build with a secret-like `VITE_*` value.
+
+### Added
+
+- Persistent replay-operation ledger (`piper_operations`, additive schema
+  migration v2). A replay is recorded before dispatch; a transport failure or
+  a gateway `UNKNOWN` is persisted as `OUTCOME_UNKNOWN`, survives a Studio
+  restart, blocks a new ordinary replay, and requires an operator recovery
+  record plus an explicit lease release.
+- Device-console context fencing: router writes carry `X-Studio-Device` and a
+  restart-safe `X-Studio-Context`; stale or missing context returns
+  `409 DEVICE_CONTEXT_CHANGED`/`DEVICE_CONTEXT_REQUIRED` and is never
+  re-targeted. The explicit `POST /api/devices/{device_id}/stop` targets the
+  named console without following the mutable active pointer.
+- Replay preflight review: validate shows the device, trajectory hash,
+  contract/profile, duration and confirmation phrase; execution requires an
+  explicit acknowledgement after the preflight.
+- `GET /api/build-info` and a UI footer/build-mismatch banner; `VERSION` is
+  the single product-version authority mirrored by the package metadata.
+- `docs/TERMINOLOGY.md`, `docs/operations/STUDIO_RECOVERY.md`,
+  `docs/CONFIGURATION.md` and the task audit/ledger.
+
+### Fixed
+
+- Replay admission fails closed when the capture service times out, errors,
+  returns invalid JSON or omits a boolean `connected`; `CONNECTED`, `UNKNOWN`
+  and `NOT_CONFIGURED` are separate states.
+- The replay client verifies the deployed contract hash and profile identity;
+  a preview binds the device, trajectory hash, contract and profile.
+- Only `ARMED_IDLE` (fresh, health ok, stop not latched, no unresolved
+  operation) is admissible for a new replay; `DISARMED`, `MOTION_ACTIVE`,
+  `FAULT` and unknown states are refused.
+- Abandoned-lease reconciliation checks `released=true` before removing a
+  record; `false`, timeout and malformed responses keep it.
+- Trajectory import uses an exclusive atomic create, a size bound and preview
+  TTL/bounded cleanup; two concurrent imports cannot overwrite each other.
+- Missing/non-finite values render as `—`/unknown instead of `0`.
+- The background ticker survives adapter exceptions with backoff and reports
+  `degraded`; a device surface has an error boundary.
+- Legacy motion/stop entries on the ArmPi joint, pose and task surfaces are
+  visibly disabled with the T12-B reason instead of failing with an
+  unexplained HTTP 410.
 
 ### Changed
 
