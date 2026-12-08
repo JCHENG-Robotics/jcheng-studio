@@ -10,6 +10,7 @@ entries are not rewritten. Run it from the repository root:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -89,6 +90,26 @@ def check_contract() -> None:
         )
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", expected):
         fail("EXPECTED_CONTRACT_HASH is not a sha256 hash")
+
+
+def check_vendored_contract_schema() -> None:
+    schema_path = ROOT / "backend" / "app" / "contracts" / "messages.v1.schema.json"
+    source = read(ROOT / "backend" / "app" / "contract_schema.py")
+    match = re.search(r'SCHEMA_SHA256\s*=\s*"([^"]+)"', source)
+    if not match:
+        fail("contract_schema.py SCHEMA_SHA256 not found")
+        return
+    expected = match.group(1)
+    if not schema_path.is_file():
+        fail("the vendored interfaces v0.9.0 schema is missing")
+        return
+    digest = "sha256:" + hashlib.sha256(schema_path.read_bytes()).hexdigest()
+    if digest != expected:
+        fail("the vendored contract schema does not match SCHEMA_SHA256")
+    readme = read(schema_path.parent / "README.md")
+    for phrase in ("v0.9.0", "0dc7f730", expected):
+        if phrase not in readme:
+            fail(f"contract schema provenance is missing {phrase!r}")
 
 
 def check_secrets_and_brand() -> None:
@@ -175,6 +196,7 @@ def check_findings_ledger() -> None:
 def main() -> int:
     check_versions()
     check_contract()
+    check_vendored_contract_schema()
     check_secrets_and_brand()
     check_current_docs()
     check_findings_ledger()

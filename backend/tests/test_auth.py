@@ -70,7 +70,9 @@ def test_session_cookie_login_and_logout(settings, clock):
         assert client.get("/api/state").status_code == 200
         assert client.get("/api/auth/status").json()["authenticated"] is True
 
-        logout = client.post("/api/auth/logout")
+        logout = client.post(
+            "/api/auth/logout", headers={"Origin": "http://testserver"}
+        )
         assert logout.status_code == 200
         assert client.get("/api/state").status_code == 401
 
@@ -122,7 +124,9 @@ def test_websocket_accepts_header_or_cookie_but_not_query_token(settings, clock)
             assert "joints" in websocket.receive_json()
 
         client.post("/api/auth/session", json={"token": "local-secret"})
-        with client.websocket_connect("/api/ws/state") as websocket:
+        with client.websocket_connect(
+            "/api/ws/state", headers={"Origin": "http://testserver"}
+        ) as websocket:
             assert "joints" in websocket.receive_json()
 
 
@@ -132,3 +136,110 @@ def test_mjpeg_snapshot_uses_the_same_boundary(settings, clock):
         assert client.get("/api/peripherals/camera/snapshot").status_code == 401
         client.post("/api/auth/session", json={"token": "local-secret"})
         assert client.get("/api/peripherals/camera/snapshot").status_code == 200
+
+
+def test_cookie_writes_require_a_valid_same_origin(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        client.post("/api/auth/session", json={"token": "local-secret"})
+        missing = client.post("/api/control/acquire", json={"session_id": "no-origin"})
+        assert missing.status_code == 403
+        assert missing.json()["error"]["code"] == "CSRF_REJECTED"
+        invalid = client.post(
+            "/api/control/acquire",
+            json={"session_id": "bad-origin"},
+            headers={"Origin": "null"},
+        )
+        assert invalid.status_code == 403
+        cross_site = client.post(
+            "/api/control/acquire",
+            json={"session_id": "fetch-metadata"},
+            headers={
+                "Origin": "http://testserver",
+                "Sec-Fetch-Site": "cross-site",
+            },
+        )
+        assert cross_site.status_code == 403
+
+
+def test_header_authenticated_scripts_keep_working_without_origin(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        accepted = client.post(
+            "/api/control/acquire",
+            json={"session_id": "script"},
+            headers={"X-Armpi-Token": "local-secret"},
+        )
+        assert accepted.status_code == 200
+        lease = accepted.json()
+        released = client.post(
+            "/api/control/release",
+            json={"lease_id": lease["lease_id"], "session_id": "script"},
+            headers={"X-Armpi-Token": "local-secret"},
+        )
+        assert released.status_code == 200
+        # A script behind a proxy may carry a foreign Origin; the custom
+        # header, not a cookie, is its credential, so no CSRF rule applies.
+        proxied = client.post(
+            "/api/control/acquire",
+            json={"session_id": "script-proxy"},
+            headers={
+                "X-Armpi-Token": "local-secret",
+                "Origin": "https://proxy.example",
+            },
+        )
+        assert proxied.status_code == 200
+
+
+def test_cookie_websocket_requires_a_same_origin(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        client.post("/api/auth/session", json={"token": "local-secret"})
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect("/api/ws/state") as websocket:
+                websocket.receive_json()
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(
+                "/api/ws/state", headers={"Origin": "https://evil.example"}
+            ) as websocket:
+                websocket.receive_json()
+        with client.websocket_connect(
+            "/api/ws/state", headers={"Origin": "http://testserver"}
+        ) as websocket:
+            assert "joints" in websocket.receive_json()
+
+
+def test_explicit_trusted_proxy_origin_is_accepted(settings, clock):
+    trusted = replace(
+        _auth_settings(settings), allowed_origins=("https://proxy.example",)
+    )
+    app = create_app(settings=trusted, clock=clock)
+    with TestClient(app) as client:
+        client.post("/api/auth/session", json={"token": "local-secret"})
+        accepted = client.post(
+            "/api/control/acquire",
+            json={"session_id": "proxy"},
+            headers={"Origin": "https://proxy.example"},
+        )
+        assert accepted.status_code == 200
+        rejected = client.post(
+            "/api/control/acquire",
+            json={"session_id": "other-proxy"},
+            headers={"Origin": "https://other.example"},
+        )
+        assert rejected.status_code == 403
+
+
+def test_origin_settings_reject_wildcards(monkeypatch):
+    monkeypatch.setenv("JCHENG_STUDIO_ALLOWED_ORIGINS", "*")
+    with pytest.raises(ValueError, match="wildcard"):
+        Settings.from_env(mode="mock")
+
+
+def test_capture_absence_attestation_is_required(monkeypatch):
+    monkeypatch.setenv(
+        "JCHENG_CAPTURE_ABSENCE_POLICY", "attested_sole_writer"
+    )
+    monkeypatch.delenv("JCHENG_CAPTURE_ABSENCE_ATTESTATION", raising=False)
+    with pytest.raises(ValueError, match="ATTESTATION"):
+        Settings.from_env(mode="mock")

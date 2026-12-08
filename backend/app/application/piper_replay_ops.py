@@ -38,6 +38,12 @@ from ..adapters.piper_replay import (
     PiperReplayError,
     trajectory_command,
 )
+from ..contract_schema import (
+    ContractSchemaError,
+    SCHEMA_SHA256,
+    SCHEMA_SOURCE,
+    validate_motion_command,
+)
 from ..errors import ServiceError, StorageError
 
 LOGGER = logging.getLogger(__name__)
@@ -100,6 +106,13 @@ RECOVERY_RESOLUTIONS = {
     "NO_MOTION_OBSERVED",
     "MOTION_VERIFIED",
     "UNKNOWN_ACCEPTED",
+}
+RELEASABLE_STATES = {
+    OP_COMPLETED,
+    OP_REJECTED,
+    OP_ABORTED,
+    OP_TIMEOUT,
+    *(f"RESOLVED_{resolution}" for resolution in RECOVERY_RESOLUTIONS),
 }
 
 
@@ -299,6 +312,36 @@ class PiperReplayOperations:
             details={"error": exc.to_public_dict()},
         )
 
+    @staticmethod
+    def _assert_command_contract(command: dict[str, Any]) -> None:
+        """Refuse a command that is not exactly the published schema shape.
+
+        This is deliberately before any lease or dispatch. The Studio does not
+        fill in velocities/accelerations or drop fields to make the command
+        pass; those are contract decisions outside this repository.
+        """
+        try:
+            errors = validate_motion_command(command)
+        except ContractSchemaError as exc:
+            raise ServiceError(
+                "REPLAY_CONTRACT_UNAVAILABLE",
+                "the pinned contract schema is unavailable; replay is refused",
+                status_code=503,
+                details={"schema_hash": SCHEMA_SHA256, "error": str(exc)},
+            ) from exc
+        if errors:
+            raise ServiceError(
+                "REPLAY_CONTRACT_INVALID",
+                "the replay command does not validate against "
+                "jcheng-interfaces v0.9.0; execution is refused",
+                status_code=409,
+                details={
+                    "schema_hash": SCHEMA_SHA256,
+                    "source": SCHEMA_SOURCE,
+                    "errors": errors,
+                },
+            )
+
     def _record_piper(
         self,
         kind: str,
@@ -495,11 +538,7 @@ class PiperReplayOperations:
         return previews
 
     def _preview_lock(self) -> threading.RLock:
-        lock = getattr(self, "_piper_preview_lock", None)
-        if lock is None:
-            lock = threading.RLock()
-            self._piper_preview_lock = lock
-        return lock
+        return self._piper_preview_lock
 
     def _execute_lock(self) -> threading.Lock:
         """One replay dispatch per console; concurrent executes are refused.
@@ -507,21 +546,24 @@ class PiperReplayOperations:
         Two different preflight tokens can describe overlapping motions. The
         gateway would serialize them, but the second would start from a stale
         pose decision. The Studio therefore admits one dispatch at a time and
-        returns REPLAY_BUSY for a concurrent attempt.
+        returns REPLAY_BUSY for a concurrent attempt. The lock is created in
+        RobotService.__init__ so every startup path has the same lock.
         """
-        lock = getattr(self, "_piper_execute_lock", None)
-        if lock is None:
-            lock = threading.Lock()
-            self._piper_execute_lock = lock
-        return lock
+        return self._piper_execute_lock
+
+    def _operation_lock(self) -> threading.RLock:
+        """Serialize operation state transitions within this process."""
+        return self._piper_operation_lock
 
     def _prune_previews(self) -> None:
         previews = self._previews()
-        # expires_at is wall-clock; created_at is monotonic and only orders
-        # eviction. Mixing the two clocks would make every preview immortal.
-        wall_now = time.time()
+        # TTL uses the monotonic clock so a wall-clock jump (NTP step, manual
+        # change) can neither extend nor prematurely expire a preview. The
+        # ISO expires_at is display-only. A record without a monotonic expiry
+        # is treated as expired, never as immortal.
+        monotonic_now = time.monotonic()
         for token, item in list(previews.items()):
-            if float(item.get("expires_at", 0.0)) <= wall_now:
+            if float(item.get("expires_monotonic", 0.0)) <= monotonic_now:
                 previews.pop(token, None)
         if len(previews) > MAX_PREVIEWS:
             ordered = sorted(
@@ -641,9 +683,21 @@ class PiperReplayOperations:
             "error": None,
         }
 
-    @staticmethod
-    def _capture_admission(observation: dict[str, Any]) -> tuple[bool, str | None, str]:
+    def _capture_admission(
+        self, observation: dict[str, Any]
+    ) -> tuple[bool, str | None, str]:
+        """Only a verified disconnection (or an explicit sole-writer
+        attestation for an unconfigured service) may pass.
+
+        Absence is not ownership: ``NOT_CONFIGURED`` means only that the
+        Studio has no capture client. It passes only when the deployment has
+        chosen ``attested_sole_writer`` and recorded a non-empty attestation
+        naming the verified single-writer arrangement. Any unrecognized state
+        fails closed as UNKNOWN.
+        """
         state = observation.get("state")
+        if state == CAPTURE_DISCONNECTED_VERIFIED:
+            return True, None, ""
         if state == CAPTURE_CONNECTED:
             return (
                 False,
@@ -651,14 +705,26 @@ class PiperReplayOperations:
                 "the capture service is connected and owns the same arm; "
                 "stop or disconnect it before a replay",
             )
-        if state == CAPTURE_UNKNOWN:
+        if state == CAPTURE_NOT_CONFIGURED:
+            if (
+                self.settings.capture_absence_policy == "attested_sole_writer"
+                and (self.settings.capture_absence_attestation or "").strip()
+            ):
+                return True, None, ""
             return (
                 False,
-                "REPLAY_CAPTURE_UNKNOWN",
-                "the capture service state is unknown (timeout, error or invalid "
-                "payload); a new replay is refused",
+                "REPLAY_CAPTURE_UNCONFIGURED",
+                "no capture service is configured; absence is not proof that no "
+                "other process owns the arm. Configure the capture service, or "
+                "set JCHENG_CAPTURE_ABSENCE_POLICY=attested_sole_writer with a "
+                "written sole-writer attestation for this deployment.",
             )
-        return True, None, ""
+        return (
+            False,
+            "REPLAY_CAPTURE_UNKNOWN",
+            "the capture service state is unknown or unrecognized; a new "
+            "replay is refused",
+        )
 
     # ------------------------------------------------------------- local store
     def _trajectory_dir(self) -> Path:
@@ -1042,6 +1108,11 @@ class PiperReplayOperations:
             "capture_last_valid_at": capture.get("last_valid_at"),
             "capture_state_age_s": capture.get("age_s"),
             "capture_error": capture.get("error"),
+            "capture_absence_policy": self.settings.capture_absence_policy,
+            "capture_absence_attested": bool(
+                self.settings.capture_absence_policy == "attested_sole_writer"
+                and (self.settings.capture_absence_attestation or "").strip()
+            ),
             "operations_unresolved": unresolved or [],
             "operations_store_error": store_error,
             "storage_error": getattr(self, "_storage_error", None),
@@ -1166,6 +1237,7 @@ class PiperReplayOperations:
                 idempotency_key=f"idem-{secrets.token_hex(8)}",
                 profile_hash=profile_hash,
             )
+            self._assert_command_contract(command)
             validation = client.validate(command)
         except PiperReplayError as exc:
             raise self._piper_error(exc) from exc
@@ -1211,6 +1283,7 @@ class PiperReplayOperations:
                 "holder": holder,
                 "auto_lease": auto_lease,
                 "created_at": now,
+                "expires_monotonic": now + PREVIEW_TTL_S,
                 "expires_at": expires_at,
             }
         return {
@@ -1348,52 +1421,72 @@ class PiperReplayOperations:
                 f"resolution must be one of {sorted(RECOVERY_RESOLUTIONS)}",
                 status_code=400,
             )
-        operation = self.store.get_piper_operation(operation_id)
-        if operation is None:
-            raise ServiceError(
-                "REPLAY_NOT_FOUND",
-                f"operation {operation_id!r} does not exist",
-                status_code=404,
-            )
-        if operation.get("device_id") != self.settings.device_id:
-            raise ServiceError(
-                "REPLAY_WRONG_DEVICE",
-                "the operation belongs to another device console",
-                status_code=409,
-                details={"device_id": operation.get("device_id")},
-            )
-        if operation.get("state") not in UNRESOLVED_STATES:
-            raise ServiceError(
-                "REPLAY_OPERATION_NOT_UNRESOLVED",
-                f"operation state is {operation.get('state')}; nothing to recover",
-                status_code=409,
-            )
-        recovery = {
-            "operator": operator,
-            "note": note,
-            "evidence": evidence,
-            "resolution": resolution,
-            "recorded_at": datetime.now(timezone.utc).isoformat(),
-        }
-        state = f"RESOLVED_{resolution}"
-        try:
-            updated = self.store.update_piper_operation(
-                operation_id, state=state, recovery=recovery
-            )
-        except StorageError as exc:
-            self._storage_error = str(exc)
-            raise ServiceError(
-                "STORAGE_WRITE_FAILED",
-                "could not record the recovery",
-                status_code=503,
-                details={"storage_error": str(exc)},
-            ) from exc
-        if not updated:
-            raise ServiceError(
-                "REPLAY_NOT_FOUND",
-                f"operation {operation_id!r} does not exist",
-                status_code=404,
-            )
+        with self._operation_lock():
+            operation = self.store.get_piper_operation(operation_id)
+            if operation is None:
+                raise ServiceError(
+                    "REPLAY_NOT_FOUND",
+                    f"operation {operation_id!r} does not exist",
+                    status_code=404,
+                )
+            if operation.get("device_id") != self.settings.device_id:
+                raise ServiceError(
+                    "REPLAY_WRONG_DEVICE",
+                    "the operation belongs to another device console",
+                    status_code=409,
+                    details={"device_id": operation.get("device_id")},
+                )
+            current_state = operation.get("state")
+            if current_state in {OP_SUBMITTING, OP_RUNNING}:
+                raise ServiceError(
+                    "REPLAY_OPERATION_ACTIVE",
+                    f"operation state is {current_state}; an active dispatch "
+                    "cannot be recovered",
+                    status_code=409,
+                    details={"operation_id": operation_id, "state": current_state},
+                )
+            if current_state != OP_OUTCOME_UNKNOWN:
+                raise ServiceError(
+                    "REPLAY_OPERATION_NOT_UNRESOLVED",
+                    f"operation state is {current_state}; nothing to recover",
+                    status_code=409,
+                    details={"operation_id": operation_id, "state": current_state},
+                )
+            recovery = {
+                "operator": operator,
+                "note": note,
+                "evidence": evidence,
+                "resolution": resolution,
+                "recorded_at": datetime.now(timezone.utc).isoformat(),
+            }
+            state = f"RESOLVED_{resolution}"
+            try:
+                updated = self.store.cas_piper_operation(
+                    operation_id,
+                    expected_states=(OP_OUTCOME_UNKNOWN,),
+                    state=state,
+                    recovery=recovery,
+                )
+            except StorageError as exc:
+                self._storage_error = str(exc)
+                raise ServiceError(
+                    "STORAGE_WRITE_FAILED",
+                    "could not record the recovery",
+                    status_code=503,
+                    details={"storage_error": str(exc)},
+                ) from exc
+            if not updated:
+                current = self.store.get_piper_operation(operation_id)
+                raise ServiceError(
+                    "REPLAY_OPERATION_CHANGED",
+                    "the operation changed while the recovery was recorded; "
+                    "re-read the operation before retrying",
+                    status_code=409,
+                    details={
+                        "operation_id": operation_id,
+                        "state": (current or {}).get("state"),
+                    },
+                )
         audit_ok = self._record_piper(
             "PIPER_REPLAY_RECOVERED",
             "recovered",
@@ -1425,38 +1518,78 @@ class PiperReplayOperations:
                 f"operation {operation_id!r} does not exist",
                 status_code=404,
             )
-        if operation.get("device_id") != self.settings.device_id:
-            raise ServiceError(
-                "REPLAY_WRONG_DEVICE",
-                "the operation belongs to another device console",
-                status_code=409,
-            )
-        if operation.get("state") in {OP_SUBMITTING, OP_RUNNING}:
-            raise ServiceError(
-                "REPLAY_OPERATION_RUNNING",
-                "the operation is still running; do not release its lease",
-                status_code=409,
-            )
-        if operation.get("state") in {OP_OUTCOME_UNKNOWN}:
-            raise ServiceError(
-                "REPLAY_RECOVERY_REQUIRED",
-                "record the recovery before releasing the held lease",
-                status_code=409,
-                details={"operation_id": operation_id},
-            )
-        client = self._piper_client()
-        outcome = self._release_operation_lease(client, operation)
-        recovery = dict(operation.get("recovery") or {})
-        recovery["lease_release"] = outcome
-        try:
-            self.store.update_piper_operation(
-                operation_id,
-                state=str(operation.get("state")),
-                recovery=recovery,
-            )
-        except StorageError as exc:
-            self._storage_error = str(exc)
-        return {"operation_id": operation_id, **outcome}
+        with self._operation_lock():
+            operation = self.store.get_piper_operation(operation_id)
+            if operation is None:
+                raise ServiceError(
+                    "REPLAY_NOT_FOUND",
+                    f"operation {operation_id!r} does not exist",
+                    status_code=404,
+                )
+            if operation.get("device_id") != self.settings.device_id:
+                raise ServiceError(
+                    "REPLAY_WRONG_DEVICE",
+                    "the operation belongs to another device console",
+                    status_code=409,
+                )
+            current_state = str(operation.get("state"))
+            if current_state in {OP_SUBMITTING, OP_RUNNING}:
+                raise ServiceError(
+                    "REPLAY_OPERATION_RUNNING",
+                    "the operation is still running; do not release its lease",
+                    status_code=409,
+                    details={"operation_id": operation_id, "state": current_state},
+                )
+            if current_state == OP_OUTCOME_UNKNOWN:
+                raise ServiceError(
+                    "REPLAY_RECOVERY_REQUIRED",
+                    "record the recovery before releasing the held lease",
+                    status_code=409,
+                    details={"operation_id": operation_id},
+                )
+            if current_state not in RELEASABLE_STATES:
+                raise ServiceError(
+                    "REPLAY_OPERATION_NOT_RELEASABLE",
+                    f"operation state is {current_state}; its lease cannot be "
+                    "released from this state",
+                    status_code=409,
+                    details={"operation_id": operation_id, "state": current_state},
+                )
+            if not operation.get("lease_id"):
+                return {
+                    "operation_id": operation_id,
+                    "released": False,
+                    "reason": "ALREADY_RELEASED",
+                }
+            client = self._piper_client()
+            outcome = self._release_operation_lease(client, operation)
+            recovery = dict(operation.get("recovery") or {})
+            recovery["lease_release"] = outcome
+            try:
+                updated = self.store.cas_piper_operation(
+                    operation_id,
+                    expected_states=(current_state,),
+                    state=current_state,
+                    clear_lease=bool(outcome.get("released")),
+                    recovery=recovery,
+                )
+            except StorageError as exc:
+                self._storage_error = str(exc)
+                raise ServiceError(
+                    "STORAGE_WRITE_FAILED",
+                    "the lease result could not be recorded",
+                    status_code=503,
+                    details={"storage_error": str(exc)},
+                ) from exc
+            if not updated:
+                current = self.store.get_piper_operation(operation_id)
+                return {
+                    "operation_id": operation_id,
+                    **outcome,
+                    "state_conflict": True,
+                    "current_state": (current or {}).get("state"),
+                }
+            return {"operation_id": operation_id, **outcome}
 
     def _admission_error(
         self, reasons: list[dict[str, str]]
@@ -1466,6 +1599,7 @@ class PiperReplayOperations:
             "RECOVERY_REQUIRED": "REPLAY_RECOVERY_REQUIRED",
             "REPLAY_CAPTURE_CONNECTED": "REPLAY_CAPTURE_CONNECTED",
             "REPLAY_CAPTURE_UNKNOWN": "REPLAY_CAPTURE_UNKNOWN",
+            "REPLAY_CAPTURE_UNCONFIGURED": "REPLAY_CAPTURE_UNCONFIGURED",
             "STOP_LATCHED": "REPLAY_STOP_LATCHED",
             "SAFETY_DISARMED": "REPLAY_NOT_ADMISSIBLE",
             "SAFETY_FAULT": "REPLAY_NOT_ADMISSIBLE",
@@ -1515,7 +1649,9 @@ class PiperReplayOperations:
 
         with self._preview_lock():
             preview = self._previews().pop(preview_token, None)
-            if preview is not None and preview["expires_at"] < time.time():
+            if preview is not None and float(
+                preview.get("expires_monotonic", 0.0)
+            ) <= time.monotonic():
                 preview = None
                 expired = True
             else:
@@ -1622,6 +1758,20 @@ class PiperReplayOperations:
             intent_id = f"intent-{secrets.token_hex(6)}"
             idempotency_key = f"idem-{secrets.token_hex(8)}"
             created_at = datetime.now(timezone.utc).isoformat()
+            # Refuse a non-contract command before persisting an operation or
+            # acquiring a lease. A placeholder lease lets the shape be checked
+            # when the Studio will request its own short-lived lease.
+            shape_command = trajectory_command(
+                contract=contract,
+                trajectory=trajectory,
+                lease_id=lease_id or "pending-lease",
+                holder=holder,
+                source="jcheng-studio:piper-replay",
+                intent_id=intent_id,
+                idempotency_key=idempotency_key,
+                profile_hash=profile_hash,
+            )
+            self._assert_command_contract(shape_command)
             try:
                 inserted = self.store.insert_piper_operation(
                     operation_id=operation_id,
@@ -1737,6 +1887,7 @@ class PiperReplayOperations:
                 idempotency_key=idempotency_key,
                 profile_hash=profile_hash,
             )
+            self._assert_command_contract(command)
             keep_lease = False
             try:
                 if acquired is not None:
@@ -1768,7 +1919,11 @@ class PiperReplayOperations:
                             details={"validation": validation, "operation_id": operation_id},
                         )
                 try:
-                    self.store.update_piper_operation(operation_id, state=OP_RUNNING)
+                    advanced = self.store.cas_piper_operation(
+                        operation_id,
+                        expected_states=(OP_SUBMITTING,),
+                        state=OP_RUNNING,
+                    )
                 except StorageError as exc:
                     self._storage_error = str(exc)
                     raise ServiceError(
@@ -1776,6 +1931,17 @@ class PiperReplayOperations:
                         "the operation state could not be advanced; nothing was sent",
                         status_code=503,
                     ) from exc
+                if not advanced:
+                    current = self.store.get_piper_operation(operation_id)
+                    raise ServiceError(
+                        "REPLAY_OPERATION_CHANGED",
+                        "the operation changed before dispatch; nothing was sent",
+                        status_code=409,
+                        details={
+                            "operation_id": operation_id,
+                            "state": (current or {}).get("state"),
+                        },
+                    )
                 result = client.execute(
                     command, idempotency_key=command["idempotency_key"]
                 )
@@ -1785,8 +1951,9 @@ class PiperReplayOperations:
                 keep_lease = True
                 unknown_ok = True
                 try:
-                    self.store.update_piper_operation(
+                    unknown_ok = self.store.cas_piper_operation(
                         operation_id,
+                        expected_states=(OP_RUNNING,),
                         state=OP_OUTCOME_UNKNOWN,
                         reason_code=str(exc.code or "INTENT_OUTCOME_UNKNOWN"),
                         message=str(exc),
@@ -1828,14 +1995,21 @@ class PiperReplayOperations:
                 "UNKNOWN": OP_OUTCOME_UNKNOWN,
             }.get(outcome, OP_OUTCOME_UNKNOWN)
             update_ok = True
+            state_conflict = False
+            current_state: str | None = None
             try:
-                self.store.update_piper_operation(
+                update_ok = self.store.cas_piper_operation(
                     operation_id,
+                    expected_states=(OP_RUNNING,),
                     state=terminal,
                     reason_code=str(result.get("reason_code") or "") or None,
                     message=str(result.get("message") or "") or None,
                     result=result,
                 )
+                if not update_ok:
+                    state_conflict = True
+                    current = self.store.get_piper_operation(operation_id)
+                    current_state = (current or {}).get("state")
             except StorageError as exc:
                 update_ok = False
                 self._storage_error = str(exc)
@@ -1850,6 +2024,8 @@ class PiperReplayOperations:
                 "duplicate": False,
                 "operation_id": operation_id,
                 "state": terminal,
+                "state_conflict": state_conflict,
+                "current_state": current_state,
                 "trajectory_id": trajectory_id,
                 "points_sha256": trajectory.get("points_sha256"),
                 "lease": {"auto": auto_lease, "holder": holder},

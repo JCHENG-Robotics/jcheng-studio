@@ -741,6 +741,67 @@ class EventStore:
                 self._conn.rollback()
                 raise StorageError(f"failed to update operation: {exc}") from exc
 
+    def cas_piper_operation(
+        self,
+        operation_id: str,
+        *,
+        expected_states: tuple[str, ...],
+        state: str,
+        reason_code: str | None = None,
+        message: str | None = None,
+        result: dict[str, Any] | None = None,
+        lease_id: str | None = None,
+        clear_lease: bool = False,
+        recovery: dict[str, Any] | None = None,
+    ) -> bool:
+        """Compare-and-set one operation state.
+
+        The state guard is evaluated inside the same SQLite statement, so a
+        concurrent recover/release/execute cannot overwrite a state it did
+        not observe. False means the current state did not match; the caller
+        must re-read and report the conflict, never assume success.
+        """
+        if not expected_states:
+            raise ValueError("expected_states must not be empty")
+        placeholders = ",".join("?" for _ in expected_states)
+        with self._lock:
+            try:
+                cur = self._conn.execute(
+                    f"""
+                    UPDATE piper_operations
+                    SET state = ?,
+                        reason_code = COALESCE(?, reason_code),
+                        message = COALESCE(?, message),
+                        result_json = COALESCE(?, result_json),
+                        lease_id = CASE WHEN ? = 1 THEN NULL
+                                        ELSE COALESCE(?, lease_id) END,
+                        recovery_json = COALESCE(?, recovery_json),
+                        updated_at = ?
+                    WHERE operation_id = ? AND state IN ({placeholders})
+                    """,
+                    (
+                        state,
+                        reason_code,
+                        message,
+                        json.dumps(jsonable(result), sort_keys=True)
+                        if result is not None
+                        else None,
+                        1 if clear_lease else 0,
+                        lease_id,
+                        json.dumps(jsonable(recovery), sort_keys=True)
+                        if recovery is not None
+                        else None,
+                        utc_now_iso(),
+                        operation_id,
+                        *expected_states,
+                    ),
+                )
+                self._conn.commit()
+                return cur.rowcount > 0
+            except sqlite3.Error as exc:
+                self._conn.rollback()
+                raise StorageError(f"failed to update operation: {exc}") from exc
+
     def get_piper_operation(self, operation_id: str) -> dict[str, Any] | None:
         with self._lock:
             try:

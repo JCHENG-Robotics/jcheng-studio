@@ -231,6 +231,7 @@ def test_router_auth_session_is_not_proxied_to_a_child(settings, clock, tmp_path
             headers={
                 DEVICE_HEADER: payload["active_device_id"],
                 CONTEXT_HEADER: payload["context"],
+                "Origin": "http://testserver",
             },
         )
         assert acquired.status_code == 200, acquired.text

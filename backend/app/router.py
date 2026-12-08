@@ -441,6 +441,7 @@ def create_router_app(
         AuthMiddleware,
         token=base.api_token,
         sessions=sessions,
+        allowed_origins=base.allowed_origins,
     )
 
     @app.exception_handler(ServiceError)
