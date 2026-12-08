@@ -19,6 +19,8 @@ a retry.
 from __future__ import annotations
 
 import json
+import math
+import re
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -26,6 +28,12 @@ from urllib.parse import quote
 from urllib.request import ProxyHandler, Request, build_opener
 
 from .loopback import require_loopback
+
+# The replay client verifies the deployed contract against the same pinned
+# interface identity as the read-only client. An operator may set
+# ARMPI_GATEWAY_V1_CONTRACT_HASH to an older, explicitly reviewed hash; the
+# value never comes from the gateway's own claim.
+from .gateway_v1 import EXPECTED_CONTRACT_HASH
 
 MOTION_OUTCOMES = {"COMPLETED", "REJECTED", "ABORTED", "TIMEOUT", "UNKNOWN"}
 # The deployed PiPER executor accepts JOINT_TRAJECTORY with profile
@@ -73,6 +81,7 @@ def trajectory_command(
     source: str,
     intent_id: str,
     idempotency_key: str,
+    profile_hash: str | None = None,
 ) -> dict[str, Any]:
     """Build the JOINT_TRAJECTORY command from the gateway trajectory document."""
     points = trajectory.get("points") or []
@@ -80,7 +89,7 @@ def trajectory_command(
         raise PiperReplayError("trajectory has no points", code="INVALID_TRAJECTORY")
     joint_names = [str(name) for name in trajectory.get("joint_names") or []]
     last = points[-1]
-    return {
+    command = {
         "intent_id": intent_id,
         "idempotency_key": idempotency_key,
         "lease_id": lease_id,
@@ -107,6 +116,12 @@ def trajectory_command(
         "verify_bus": True,
         "require_measured_state": True,
     }
+    if profile_hash:
+        # Bind the intent to the deployed profile identity. The field is part
+        # of the published MotionCommand schema; it is omitted only when the
+        # gateway contract payload did not carry a profile hash.
+        command["expected_profile_hash"] = profile_hash
+    return command
 
 
 class PiperReplayClient:
@@ -118,10 +133,12 @@ class PiperReplayClient:
         *,
         token: str | None = None,
         timeout_s: float = 5.0,
+        expected_contract_hash: str | None = EXPECTED_CONTRACT_HASH,
     ) -> None:
         self.base_url = require_loopback(base_url, "piper replay gateway")
         self.token = token.strip() if token else None
         self.timeout_s = float(timeout_s)
+        self.expected_contract_hash = expected_contract_hash
         self._opener = build_opener(ProxyHandler({}))
 
     # -- transport ---------------------------------------------------------
@@ -196,10 +213,38 @@ class PiperReplayClient:
     def contract(self) -> dict[str, Any]:
         payload = self._request("GET", "/v1/contract")
         contract = payload.get("contract")
-        if not isinstance(contract, dict) or "contract_hash" not in contract:
+        if not isinstance(contract, dict):
             raise PiperReplayError(
                 "contract payload is missing the contract object",
                 code="INVALID_PAYLOAD",
+            )
+        missing = [
+            key
+            for key in ("major", "minor", "patch", "contract_hash")
+            if key not in contract
+        ]
+        if missing:
+            raise PiperReplayError(
+                f"contract object is missing {missing}", code="INVALID_PAYLOAD"
+            )
+        contract_hash = contract.get("contract_hash")
+        if not isinstance(contract_hash, str) or not re.fullmatch(
+            r"sha256:[0-9a-f]{64}", contract_hash
+        ):
+            raise PiperReplayError(
+                "contract.contract_hash is not a sha256 hash", code="INVALID_PAYLOAD"
+            )
+        if self.expected_contract_hash and contract_hash != self.expected_contract_hash:
+            raise PiperReplayError(
+                "gateway contract "
+                f"{contract_hash} does not match the expected interface hash "
+                f"{self.expected_contract_hash}",
+                code="CONTRACT_MISMATCH",
+            )
+        profile_hash = payload.get("profile_hash")
+        if not isinstance(profile_hash, str) or not profile_hash.strip():
+            raise PiperReplayError(
+                "contract payload is missing profile_hash", code="INVALID_PAYLOAD"
             )
         return payload
 
@@ -207,12 +252,30 @@ class PiperReplayClient:
         payload = self._request("GET", "/v1/state")
         if not isinstance(payload.get("fresh"), bool):
             raise PiperReplayError("state.fresh is missing", code="INVALID_PAYLOAD")
-        if not isinstance(payload.get("joint_names"), list) or not isinstance(
-            payload.get("positions"), list
-        ):
+        names = payload.get("joint_names")
+        positions = payload.get("positions")
+        if not isinstance(names, list) or not isinstance(positions, list):
             raise PiperReplayError(
                 "state joint arrays are missing", code="INVALID_PAYLOAD"
             )
+        if len(names) != len(positions):
+            raise PiperReplayError(
+                "state joint_names and positions differ in length",
+                code="INVALID_PAYLOAD",
+            )
+        if not all(isinstance(name, str) and name for name in names):
+            raise PiperReplayError(
+                "state.joint_names must be non-empty strings", code="INVALID_PAYLOAD"
+            )
+        for value in positions:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise PiperReplayError(
+                    "state.positions must contain numbers", code="INVALID_PAYLOAD"
+                )
+            if not math.isfinite(float(value)):
+                raise PiperReplayError(
+                    "state.positions must be finite", code="INVALID_PAYLOAD"
+                )
         return payload
 
     def safety(self) -> dict[str, Any]:
@@ -221,10 +284,19 @@ class PiperReplayClient:
             payload = payload["safety"]
         if not isinstance(payload.get("state"), str):
             raise PiperReplayError("safety.state is missing", code="INVALID_PAYLOAD")
+        if not isinstance(payload.get("stop_latched"), bool):
+            raise PiperReplayError(
+                "safety.stop_latched is missing", code="INVALID_PAYLOAD"
+            )
         return payload
 
     def health(self) -> dict[str, Any]:
-        return self._request("GET", "/v1/health")
+        payload = self._request("GET", "/v1/health")
+        if payload.get("status") not in {"ok", "degraded", "fault"}:
+            raise PiperReplayError(
+                "health.status is not a known value", code="INVALID_PAYLOAD"
+            )
+        return payload
 
     # -- the two motion intents -------------------------------------------
     def validate(self, command: dict[str, Any]) -> dict[str, Any]:

@@ -103,17 +103,20 @@ class _GatewayHandler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length)) if length else None
         self._record(body)
         path = urlsplit(self.path).path
+        contract = getattr(self.server, "contract", CONTRACT)
+        state = getattr(self.server, "state", STATE)
+        safety = getattr(self.server, "safety", SAFETY)
         if path == "/v1/contract":
-            self._send(200, {"contract": CONTRACT, "profile_hash": "sha256:profile", "system_version": "0.1.0"})
+            self._send(200, {"contract": contract, "profile_hash": "sha256:profile", "system_version": "0.1.0"})
             return
         if path == "/v1/state":
-            self._send(200, STATE)
+            self._send(200, state)
             return
         if path == "/v1/safety":
-            self._send(200, SAFETY)
+            self._send(200, safety)
             return
         if path == "/v1/health":
-            self._send(200, {"status": "ok", "contract": CONTRACT, "safety": SAFETY})
+            self._send(200, {"status": "ok", "contract": contract, "safety": safety})
             return
         if path == "/v1/leases" and self.command == "POST":
             lease_error = getattr(self.server, "lease_error", None)
@@ -180,6 +183,9 @@ def gateway():
     server.outcome = "COMPLETED"  # type: ignore[attr-defined]
     server.lease_error = None  # type: ignore[attr-defined]
     server.unreleased = set()  # type: ignore[attr-defined]
+    server.contract = dict(CONTRACT)  # type: ignore[attr-defined]
+    server.state = dict(STATE)  # type: ignore[attr-defined]
+    server.safety = dict(SAFETY)  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -608,3 +614,400 @@ def test_unknown_execute_keeps_the_lease(
     calls = _lease_calls(gateway)
     # validate: acquire + release; execute: acquire, then held (no release).
     assert [item["method"] for item in calls] == ["POST", "DELETE", "POST"]
+
+
+# ---------------------------------------------------------------------------
+# Hardening: fail-closed capture admission, contract identity and persisted
+# unknown operations.
+# ---------------------------------------------------------------------------
+
+from app.adapters.capture_web import CaptureWebError  # noqa: E402
+
+
+class _FailingCapture:
+    def __init__(self, mode: str) -> None:
+        self.mode = mode
+
+    def status(self) -> dict:
+        if self.mode == "raise":
+            raise CaptureWebError("capture status timed out")
+        if self.mode == "empty":
+            return {}
+        if self.mode == "type":
+            return {"connected": "yes"}
+        raise AssertionError(f"unexpected mode {self.mode}")
+
+
+def _preview(service: RobotService) -> dict:
+    return service.piper_replay_validate(trajectory_id="smoke")
+
+
+def test_capture_errors_and_invalid_payloads_are_unknown_and_block(
+    settings, mapping, clock, gateway
+) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        for mode in ("raise", "empty", "type"):
+            service.capture = _FailingCapture(mode)
+            status = service.piper_replay_status()
+            assert status["capture_state"] == "UNKNOWN", mode
+            assert status["ready"] is False, mode
+            assert "REPLAY_CAPTURE_UNKNOWN" in {
+                item["code"] for item in status["blocking_reasons"]
+            }, mode
+            preview = _preview(service)
+            before = len(
+                [item for item in gateway.requests if item["path"] == "/v1/motion/execute"]
+            )
+            with pytest.raises(ServiceError) as blocked:
+                service.piper_replay_execute(
+                    trajectory_id="smoke",
+                    preview_token=preview["preview_token"],
+                    confirm=preview["confirm_phrase"],
+                )
+            assert blocked.value.code == "REPLAY_CAPTURE_UNKNOWN", mode
+            after = len(
+                [item for item in gateway.requests if item["path"] == "/v1/motion/execute"]
+            )
+            assert after == before, mode
+    finally:
+        service.close()
+
+
+def test_capture_disconnected_is_verified_and_not_configured_is_explicit(
+    settings, mapping, clock, gateway
+) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        service.capture = _FakeCapture(False)
+        status = service.piper_replay_status()
+        assert status["capture_state"] == "DISCONNECTED_VERIFIED"
+        assert status["ready"] is True
+        service.capture = None
+        status = service.piper_replay_status()
+        assert status["capture_state"] == "NOT_CONFIGURED"
+        assert status["capture_connected"] is False
+        assert status["ready"] is True
+    finally:
+        service.close()
+
+
+def test_contract_mismatch_is_incompatible_and_blocks(
+    settings, mapping, clock, gateway
+) -> None:
+    gateway.contract = {  # type: ignore[attr-defined]
+        **CONTRACT,
+        "contract_hash": "sha256:" + "0" * 64,
+    }
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        status = service.piper_replay_status()
+        assert status["reachable"] is True
+        assert status["contract_compatible"] is False
+        assert status["ready"] is False
+        assert status["error"]["code"] == "CONTRACT_MISMATCH"
+        with pytest.raises(ServiceError) as rejected:
+            _preview(service)
+        assert rejected.value.code == "PIPER_CONTRACT_MISMATCH"
+        assert not any(
+            item["path"] == "/v1/motion/execute" for item in gateway.requests
+        )
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize(
+    "safety_state", ["DISARMED", "MOTION_ACTIVE", "FAULT", "NOT-A-STATE"]
+)
+def test_non_idle_safety_states_are_not_admissible(
+    settings, mapping, clock, gateway, safety_state
+) -> None:
+    gateway.safety = {  # type: ignore[attr-defined]
+        **SAFETY,
+        "state": safety_state,
+        "stop_latched": safety_state == "STOP_LATCHED",
+    }
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        status = service.piper_replay_status()
+        assert status["ready"] is False
+        preview = _preview(service)
+        with pytest.raises(ServiceError) as blocked:
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                preview_token=preview["preview_token"],
+                confirm=preview["confirm_phrase"],
+            )
+        assert blocked.value.code in {
+            "REPLAY_NOT_ADMISSIBLE",
+            "REPLAY_STOP_LATCHED",
+            "PIPER_GATEWAY_ERROR",
+        }
+        assert not any(
+            item["path"] == "/v1/motion/execute" for item in gateway.requests
+        )
+    finally:
+        service.close()
+
+
+def test_malformed_state_is_rejected_before_any_motion(
+    settings, mapping, clock, gateway
+) -> None:
+    gateway.state = {  # type: ignore[attr-defined]
+        **STATE,
+        "positions": [0.0, 0.0],
+    }
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        status = service.piper_replay_status()
+        assert status["ready"] is False
+        assert status["error"]["code"] == "INVALID_PAYLOAD"
+        # Validate is a System-side intent check; the Studio still refuses to
+        # execute because its own admission read cannot validate the state.
+        preview = _preview(service)
+        with pytest.raises(ServiceError):
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                preview_token=preview["preview_token"],
+                confirm=preview["confirm_phrase"],
+            )
+        assert not any(
+            item["path"] == "/v1/motion/execute" for item in gateway.requests
+        )
+    finally:
+        service.close()
+
+
+def test_unknown_transport_is_persisted_and_blocks_until_recovery(
+    settings, mapping, clock, gateway, monkeypatch
+) -> None:
+    from app.adapters.piper_replay import PiperReplayClient, PiperReplayError
+
+    fail = {"on": True}
+    real_execute = PiperReplayClient.execute
+
+    def flaky(self, command, *, idempotency_key, timeout_s=None):
+        if fail["on"]:
+            raise PiperReplayError("gateway request failed: timed out", code="UNREACHABLE")
+        return real_execute(
+            self, command, idempotency_key=idempotency_key, timeout_s=timeout_s
+        )
+
+    monkeypatch.setattr(PiperReplayClient, "execute", flaky)
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        preview = _preview(service)
+        with pytest.raises(ServiceError) as unknown:
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                preview_token=preview["preview_token"],
+                confirm=preview["confirm_phrase"],
+            )
+        assert unknown.value.code == "INTENT_OUTCOME_UNKNOWN"
+        operation_id = unknown.value.details["operation_id"]
+        operation = service.store.get_piper_operation(operation_id)
+        assert operation is not None
+        assert operation["state"] == "OUTCOME_UNKNOWN"
+
+        listed = service.piper_replay_operations()
+        assert listed["unresolved_count"] == 1
+
+        # A new ordinary replay is refused before the gateway is touched.
+        preview2 = _preview(service)
+        count = len(
+            [item for item in gateway.requests if item["path"] == "/v1/motion/execute"]
+        )
+        with pytest.raises(ServiceError) as blocked:
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                preview_token=preview2["preview_token"],
+                confirm=preview2["confirm_phrase"],
+            )
+        assert blocked.value.code == "REPLAY_RECOVERY_REQUIRED"
+        assert (
+            len([item for item in gateway.requests if item["path"] == "/v1/motion/execute"])
+            == count
+        )
+    finally:
+        service.close()
+
+    # A restart cannot turn the unresolved operation into idle.
+    restarted = _service(settings, mapping, clock, gateway)
+    try:
+        status = restarted.piper_replay_status()
+        assert status["ready"] is False
+        assert "RECOVERY_REQUIRED" in {
+            item["code"] for item in status["blocking_reasons"]
+        }
+        recovered = restarted.piper_replay_recover(
+            operation_id,
+            operator="tester",
+            note="arm inspected at the measured stop point",
+            evidence="ev-test",
+            resolution="NO_MOTION_OBSERVED",
+        )
+        assert recovered["state"] == "RESOLVED_NO_MOTION_OBSERVED"
+        fail["on"] = False
+        preview3 = _preview(restarted)
+        result = restarted.piper_replay_execute(
+            trajectory_id="smoke",
+            preview_token=preview3["preview_token"],
+            confirm=preview3["confirm_phrase"],
+        )
+        assert result["result"]["outcome"] == "COMPLETED"
+    finally:
+        restarted.close()
+
+
+def test_same_preview_token_never_dispatches_twice(
+    settings, mapping, clock, gateway
+) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        preview = _preview(service)
+        first = service.piper_replay_execute(
+            trajectory_id="smoke",
+            preview_token=preview["preview_token"],
+            confirm=preview["confirm_phrase"],
+        )
+        second = service.piper_replay_execute(
+            trajectory_id="smoke",
+            preview_token=preview["preview_token"],
+            confirm=preview["confirm_phrase"],
+        )
+        assert first["duplicate"] is False
+        assert second["duplicate"] is True
+        assert second["operation_id"] == first["operation_id"]
+        assert (
+            len([item for item in gateway.requests if item["path"] == "/v1/motion/execute"])
+            == 1
+        )
+    finally:
+        service.close()
+
+
+def test_lease_release_false_keeps_the_record_and_truth(
+    settings, mapping, clock, gateway, monkeypatch
+) -> None:
+    from app.adapters.piper_replay import PiperReplayClient, PiperReplayError
+
+    def failing(self, command, *, idempotency_key, timeout_s=None):
+        raise PiperReplayError("gateway request failed: timed out", code="UNREACHABLE")
+
+    monkeypatch.setattr(PiperReplayClient, "execute", failing)
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        preview = _preview(service)
+        with pytest.raises(ServiceError) as unknown:
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                preview_token=preview["preview_token"],
+                confirm=preview["confirm_phrase"],
+            )
+        operation_id = unknown.value.details["operation_id"]
+        operation = service.store.get_piper_operation(operation_id)
+        assert operation is not None and operation["lease_id"]
+        service.piper_replay_recover(
+            operation_id,
+            operator="tester",
+            note="inspected",
+            evidence="ev-test",
+            resolution="NO_MOTION_OBSERVED",
+        )
+        gateway.unreleased = {operation["lease_id"]}  # type: ignore[attr-defined]
+        rejected = service.piper_replay_release_lease(operation_id)
+        assert rejected["released"] is False
+        assert rejected["reason"] == "NOT_RELEASED"
+        still = service.store.get_piper_operation(operation_id)
+        assert still is not None and still["lease_id"] == operation["lease_id"]
+        gateway.unreleased = set()  # type: ignore[attr-defined]
+        accepted = service.piper_replay_release_lease(operation_id)
+        assert accepted["released"] is True
+    finally:
+        service.close()
+
+
+def test_audit_failure_before_submit_does_not_dispatch(
+    settings, mapping, clock, gateway
+) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        preview = _preview(service)
+        original = service._record_piper
+
+        def fail_submit(kind, status, details, error=None):
+            if kind == "PIPER_REPLAY_SUBMIT":
+                return False
+            return original(kind, status, details, error)
+
+        service._record_piper = fail_submit  # type: ignore[assignment]
+        with pytest.raises(ServiceError) as blocked:
+            service.piper_replay_execute(
+                trajectory_id="smoke",
+                preview_token=preview["preview_token"],
+                confirm=preview["confirm_phrase"],
+            )
+        assert blocked.value.code == "STORAGE_WRITE_FAILED"
+        assert not any(
+            item["path"] == "/v1/motion/execute" for item in gateway.requests
+        )
+        operations = service.piper_replay_operations()["items"]
+        assert operations and operations[0]["state"] == "ABORTED"
+    finally:
+        service.close()
+
+
+def test_concurrent_import_of_the_same_id_cannot_overwrite(
+    settings, mapping, clock, gateway
+) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        document = {**TRAJECTORY, "id": "race", "name": "race"}
+        outcomes: list[str] = []
+
+        def worker() -> None:
+            try:
+                service.piper_replay_import(document)
+                outcomes.append("ok")
+            except ServiceError as exc:
+                outcomes.append(exc.code)
+
+        threads = [threading.Thread(target=worker) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5.0)
+        assert sorted(outcomes) == ["REPLAY_EXISTS", "ok"]
+        stored = service.piper_replay_trajectory("race")
+        assert stored["id"] == "race"
+    finally:
+        service.close()
+
+
+def test_expired_previews_are_pruned(settings, mapping, clock, gateway) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        service._previews()["expired"] = {
+            "trajectory_id": "smoke",
+            "points_sha256": "x",
+            "lease_id": "",
+            "holder": "t",
+            "auto_lease": True,
+            "created_at": 0.0,
+            "expires_at": 1.0,
+        }
+        _preview(service)
+        assert "expired" not in service._previews()
+        assert len(service._previews()) <= 64
+    finally:
+        service.close()
