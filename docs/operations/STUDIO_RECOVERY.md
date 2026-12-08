@@ -46,10 +46,19 @@ Rules:
 ## 3. Capture/replay mutual exclusion
 
 - The Studio models the capture service state as `CONNECTED`,
-  `DISCONNECTED_VERIFIED`, `UNKNOWN` or `NOT_CONFIGURED`.
+  `DISCONNECTED_VERIFIED`, `UNKNOWN` or `NOT_CONFIGURED`. Any other value is
+  treated as `UNKNOWN`.
 - `UNKNOWN` and `CONNECTED` refuse a new replay.
 - `NOT_CONFIGURED` means only that the Studio has no configured capture
-  client. It does not prove that no other process owns the hardware.
+  client. It is **not** proof that no other process owns the hardware, and it
+  refuses a new replay by default (`REPLAY_CAPTURE_UNCONFIGURED`).
+- A deployment may allow the absence only with an explicit, written
+  sole-writer attestation:
+  `JCHENG_CAPTURE_ABSENCE_POLICY=attested_sole_writer` plus a non-empty
+  `JCHENG_CAPTURE_ABSENCE_ATTESTATION`. The status exposes the policy and
+  `capture_absence_attested=true`; the attestation text is not returned by
+  the API. This is a deployment assertion, not runtime verification: if a
+  capture service is installed or could start, keep the default `block`.
 - The Studio's in-process coordination cannot replace arbitration by the
   System and the capture service on the same CAN bus. When the capture service
   bypasses the System write path and no single-writer guarantee exists, this is
@@ -79,6 +88,13 @@ Rules:
   `ARMPI_BACKEND_TOKEN`; without it startup fails.
 - Cross-site unsafe requests are rejected; the session cookie is
   `HttpOnly`, `SameSite=Strict` and `Secure` when the request is HTTPS.
+- Cookie-authenticated writes and WebSockets require a valid same-origin
+  `Origin`. Missing, malformed or foreign Origins are rejected. A
+  header-authenticated script keeps working without an Origin because a
+  cross-site page cannot set the header. A reverse proxy that presents a
+  different origin must be listed explicitly in
+  `JCHENG_STUDIO_ALLOWED_ORIGINS`; wildcards are rejected and
+  `X-Forwarded-Host` is not trusted implicitly.
 - MJPEG preview and WebSockets use the same session cookie; no long-lived
   query token is accepted.
 - TLS is provided by the deployment (reverse proxy); the Studio never disables

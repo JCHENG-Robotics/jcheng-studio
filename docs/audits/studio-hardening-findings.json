@@ -170,12 +170,32 @@
       "preconditions": "A remote deployment is configured with ARMPI_BACKEND_TOKEN.",
       "reproduction": "Build the frontend with a VITE_API_TOKEN value; the token is embedded in dist and appended to WS/MJPEG URLs.",
       "root_cause": "Vite VITE_* values are public build inputs; the client appended the token as a query parameter.",
-      "fix_summary": "VITE_* secrets are refused at build time. A configured token is exchanged at /api/auth/session for an opaque HttpOnly SameSite=Strict cookie; API/WS/MJPEG use the cookie or X-Armpi-Token header; query tokens are rejected; cross-site unsafe requests fail the Origin check; login is throttled.",
-      "tests": "backend/tests/test_auth.py (8 cases); backend/tests/test_device_context.py::test_router_auth_session_is_not_proxied_to_a_child; frontend/e2e/auth.spec.ts (3 cases); scripts/check_build_secret_guard.sh",
-      "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "3de1f50/f9cc2c3",
+      "fix_summary": "Round 1 removed VITE/query tokens and introduced the HttpOnly SameSite=Strict session cookie. Round 2 distinguishes cookie from header credentials: cookie-authenticated writes and WebSockets require a syntactically valid same-origin (or explicitly allowlisted proxy) Origin; missing, malformed and foreign Origins are rejected; header-authenticated scripts are exempt from the cookie CSRF rule. Allowed origins are explicit and wildcards are rejected.",
+      "tests": "backend/tests/test_auth.py (14 cases: header, cookie, missing/invalid/foreign Origin, Sec-Fetch-Site, trusted proxy, WS origins, throttling, query-token rejection); scripts/check_build_secret_guard.sh; frontend/e2e/auth.spec.ts",
+      "test_run": "Round 2: backend 335 passed; auth 14 passed; offline gate 8/8; E2E 15 passed.",
+      "commit": "3de1f50 + 2a68d75",
       "external_dependency": "",
-      "remaining_risk": ""
+      "remaining_risk": "",
+      "history": [
+        {
+          "date": "2026-12-08",
+          "round": 1,
+          "status": "FIXED_VERIFIED",
+          "evidence": "session cookie replaced VITE token; query token rejected; build secret guard; backend/tests/test_auth.py + frontend/e2e/auth.spec.ts"
+        },
+        {
+          "date": "2026-12-08",
+          "round": 2,
+          "status": "REOPENED",
+          "reason": "cookie-authenticated unsafe requests accepted a missing/invalid Origin, and WebSocket cookie auth did not enforce Origin; header and cookie credentials were not distinguished"
+        },
+        {
+          "date": "2026-12-08",
+          "round": 2,
+          "status": "FIXED_VERIFIED",
+          "evidence": "auth_method split; cookie writes/WS require same-origin or explicit allowlist; header scripts keep working; 14 auth tests"
+        }
+      ]
     },
     {
       "id": "ST-10",
@@ -444,12 +464,12 @@
       "preconditions": "The system gateway strictly validates MotionCommand against the published schema.",
       "reproduction": "The Studio sends trajectory points with positions and time_from_start only; JointTrajectoryPoint requires velocities and accelerations.",
       "root_cause": "The command builder targets the deployed gateway's looser accepted shape, not the published schema.",
-      "fix_summary": "No motion command semantics were changed. The published JointTrajectoryPoint schema requires velocities and accelerations while the Studio sends positions/time only; the deployed gateway has accepted the current shape in prior supervised runs.",
-      "tests": "backend/tests/test_piper_replay.py (command construction)",
-      "test_run": "Not changed in this task; needs a contract/gateway review and hardware acceptance.",
-      "commit": "not changed",
+      "fix_summary": "The Studio now validates its actual MotionCommand against the published jcheng-interfaces v0.9.0 messages schema (vendored byte-for-byte, SHA-256 checked) before any gateway call. The current command is not contract-valid: it omits per-point velocities/accelerations and carries a non-contract holder field. The Studio refuses it with REPLAY_CONTRACT_INVALID; it does not add zero velocities or change motion semantics. The cross-repo contract decision and hardware acceptance remain blocked.",
+      "tests": "backend/tests/test_contract_schema.py (hash, valid command, actual command errors); backend/tests/test_piper_replay.py::test_real_command_is_refused_by_the_published_contract",
+      "test_run": "Round 2 offline: schema tests 3 passed; refusal test passes with no gateway motion call; full backend 335 passed.",
+      "commit": "2a68d75",
       "external_dependency": "jcheng-interfaces contract review and the deployed gateway's accepted command shape.",
-      "remaining_risk": "A strict schema validator or a new gateway build could reject the command; must not be changed blind without hardware acceptance."
+      "remaining_risk": "Replay execution is intentionally unavailable until the contract and deployed gateway are reconciled; no hardware claim."
     },
     {
       "id": "ST-24",
@@ -593,12 +613,93 @@
       "preconditions": "GitHub Dependabot scans the default branch lockfile.",
       "reproduction": "The repository reports 20 open Dependabot alerts (3 critical, 3 high, 13 moderate, 1 low) on the default branch, queried 2026-12-08.",
       "root_cause": "The pinned frontend toolchain (react-router 6, zod 3, vite 5, vitest 2, esbuild 0.21) is older than the first patched versions for several advisories; the patches are major-version upgrades.",
-      "fix_summary": "Not upgraded in this task: a major react-router/vite/vitest/zod jump is an unapproved product change and could break the UI/test runtime. The alerts and patched-version lines are recorded for a dedicated dependency-upgrade task with full regression.",
-      "tests": "No test claims a fix; the security posture is unchanged except the build-secret guard.",
-      "test_run": "Dependabot alert API queried 2026-12-08: 20 open alerts.",
-      "commit": "not changed",
-      "external_dependency": "Requires an approved dependency-upgrade plan and review of breaking changes.",
-      "remaining_risk": "Known advisories remain in the default-branch lockfile; none was introduced by this task."
+      "fix_summary": "A separate draft PR #51 upgrades react-router-dom 7.18.7, zod 4.6.6, vite 6.4.6, vitest 4.1.12 and the Vite 6 toolchain (esbuild 0.25.12; tinypool removed). The isolated branch reports npm audit 0 vulnerabilities and passes unit/build/E2E. It is not merged or deployed, so the default-branch alerts remain until review.",
+      "tests": "frontend/SECURITY-UPGRADE-20261208.md; npm test; npm run build; npx playwright test; npm audit",
+      "test_run": "PR #51 branch: 14 unit tests, build exit 0, 15 E2E, npm audit 0 vulnerabilities.",
+      "commit": "a057e45 (PR #51 branch, not merged)",
+      "external_dependency": "Review and merge of draft PR #51; no auto-deploy or release.",
+      "remaining_risk": "Default-branch lockfile still has the 20 alerts until PR #51 is reviewed and merged; no forced audit fix used."
+    },
+    {
+      "id": "ST-32",
+      "severity": "P1",
+      "evidence_status": "reproduced",
+      "status": "FIXED_VERIFIED",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py",
+        "backend/app/config.py",
+        "docs/operations/STUDIO_RECOVERY.md",
+        "docs/TERMINOLOGY.md"
+      ],
+      "preconditions": "Replay enabled, no capture client configured.",
+      "reproduction": "With default settings and no capture service, status.ready was true and execute was allowed because _capture_admission returned True for every state except CONNECTED/UNKNOWN.",
+      "root_cause": "NOT_CONFIGURED was treated as \"no writer\" rather than \"absence unproven\"; unrecognized states also fell through to allow.",
+      "fix_summary": "Only DISCONNECTED_VERIFIED passes. NOT_CONFIGURED refuses with REPLAY_CAPTURE_UNCONFIGURED unless the deployment sets JCHENG_CAPTURE_ABSENCE_POLICY=attested_sole_writer and a non-empty attestation; unrecognized states are UNKNOWN. Status exposes the policy and attestation presence; docs and terminology match.",
+      "tests": "backend/tests/test_piper_replay.py::test_capture_absence_defaults_to_block; ::test_unrecognized_capture_state_is_rejected; backend/tests/test_auth.py::test_capture_absence_attestation_is_required",
+      "test_run": "Round 2 backend 335 passed; offline gate 8/8.",
+      "commit": "2a68d75",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-33",
+      "severity": "P1",
+      "evidence_status": "reproduced",
+      "status": "FIXED_VERIFIED",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py",
+        "backend/app/persistence/store.py",
+        "backend/app/service.py"
+      ],
+      "preconditions": "An execute is in SUBMITTING/RUNNING, or a recover/release races another transition.",
+      "reproduction": "piper_replay_recover accepted SUBMITTING/RUNNING and changed them to RESOLVED_*, which also bypassed release's running-state check. State transitions used unconditional updates.",
+      "root_cause": "Recovery considered every unresolved state recoverable, and execute/release transitions had no compare-and-set guard.",
+      "fix_summary": "Recovery accepts only OUTCOME_UNKNOWN; active SUBMITTING/RUNNING returns REPLAY_OPERATION_ACTIVE. Release accepts only terminal/resolved states with a lease; execute advances SUBMITTING->RUNNING and RUNNING->terminal/UNKNOWN with SQL CAS. A per-service operation lock plus CAS protects recover/release; execute/preview/operation locks are initialized eagerly for every service path. Duplicate recovery, concurrent release and late results are covered.",
+      "tests": "backend/tests/test_piper_replay.py::test_active_operation_cannot_be_recovered_or_released; ::test_duplicate_recovery_is_rejected; ::test_concurrent_release_claims_the_lease_once; ::test_late_result_does_not_overwrite_a_changed_operation; ::test_replay_locks_are_initialized_eagerly; backend/tests/test_piper_persistence.py",
+      "test_run": "Round 2 backend 335 passed.",
+      "commit": "2a68d75",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-34",
+      "severity": "P1",
+      "evidence_status": "reproduced",
+      "status": "FIXED_VERIFIED",
+      "affected_paths": [
+        "backend/app/contract_schema.py",
+        "backend/app/contracts/messages.v1.schema.json",
+        "backend/app/application/piper_replay_ops.py",
+        "backend/tests/test_contract_schema.py"
+      ],
+      "preconditions": "Replay validate/execute with the actual Studio command builder.",
+      "reproduction": "The real command omits velocities/accelerations and includes holder; a loose hand-written check would accept it. The published v0.9.0 schema rejects it.",
+      "root_cause": "No schema validation against the published contract was performed before dispatch.",
+      "fix_summary": "The exact jcheng-interfaces v0.9.0 messages schema is vendored with SHA-256 provenance and validated with jsonschema draft 2020-12 before any lease/dispatch. The real command is refused with REPLAY_CONTRACT_INVALID and specific errors; no zero filling or motion-semantic change. ST-23 remains the cross-repo/hardware blocker.",
+      "tests": "backend/tests/test_contract_schema.py (3 cases); backend/tests/test_piper_replay.py::test_real_command_is_refused_by_the_published_contract",
+      "test_run": "Schema tests 3 passed; refusal test passes and no gateway motion call occurs.",
+      "commit": "2a68d75",
+      "external_dependency": "Contract owners and deployed gateway must reconcile the command shape; hardware acceptance separate.",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-35",
+      "severity": "P2",
+      "evidence_status": "reproduced",
+      "status": "FIXED_VERIFIED",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py",
+        "backend/tests/test_piper_replay.py"
+      ],
+      "preconditions": "A preview exists while the wall clock steps forward or backward (NTP/manual).",
+      "reproduction": "The round-1 prune compared wall-clock expires_at with wall time; a backward jump could extend a preview and a forward jump could expire it early. A monotonic TTL was not tested.",
+      "root_cause": "Preview TTL and ordering mixed wall and monotonic clocks; the clock-jump case was untested.",
+      "fix_summary": "Preview records carry expires_monotonic; pruning and execute expiry use monotonic time; ISO expires_at is display-only. Missing monotonic expiry is treated as expired. Tests step time.time +/- 86400 and keep the preview stable.",
+      "tests": "backend/tests/test_piper_replay.py::test_preview_ttl_survives_wall_clock_jumps; ::test_expired_previews_are_pruned",
+      "test_run": "Round 2 backend 335 passed.",
+      "commit": "2a68d75",
+      "external_dependency": "",
+      "remaining_risk": ""
     }
   ]
 }

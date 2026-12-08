@@ -50,6 +50,20 @@
 > recovery, writes carry a device context, and the offline gate aggregates the
 > repository, backend, frontend, build, mock-E2E and consistency checks. See
 > [`docs/audits/STUDIO-HARDENING-20261207.md`](docs/audits/STUDIO-HARDENING-20261207.md).
+>
+> 2026-12-08 round 2: capture absence (`NOT_CONFIGURED`) now blocks a replay by
+> default and needs an explicit deployment sole-writer attestation; active
+> `SUBMITTING`/`RUNNING` operations cannot be recovered or released (SQL CAS +
+> operation lock); cookie writes and WebSockets require a valid same-origin (or
+> explicitly allowlisted proxy) Origin while header-authenticated scripts keep
+> working; preview TTL uses monotonic time. The actual replay command is
+> validated against the exact `jcheng-interfaces` v0.9.0 schema and is
+> **currently refused** (`REPLAY_CONTRACT_INVALID`) because it omits per-point
+> velocities/accelerations and carries a non-contract `holder` field. Replay
+> execution stays unavailable until the contract owners reconcile it (ST-23);
+> no zero filling or motion-semantic change was made. The 20 frontend
+> Dependabot alerts have a separate verified upgrade in draft PR #51, not
+> merged or deployed.
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the

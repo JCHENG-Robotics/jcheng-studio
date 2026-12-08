@@ -61,7 +61,7 @@ The UI keeps three layers separate:
 | `CONNECTED` | The capture/teach service is known to own or possibly write the device | Refused |
 | `DISCONNECTED_VERIFIED` | A recent valid response explicitly reports disconnected | Allowed to continue other checks; not a writer lock |
 | `UNKNOWN` | Timeout, exception, missing/wrong-typed field, or stale observation | Refused |
-| `NOT_CONFIGURED` | Studio has no capture service configured | Judged by the explicit runtime mode; never means “nobody owns the hardware” |
+| `NOT_CONFIGURED` | Studio has no capture service configured | Refused by default (`REPLAY_CAPTURE_UNCONFIGURED`); only an explicit deployment sole-writer attestation may allow it. Never means “nobody owns the hardware” |
 
 ## 5. Version model
 

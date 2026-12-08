@@ -91,6 +91,45 @@ All notable changes to this project are documented here. Format based on
   `docs/CAMERA_PREVIEW.md`) is removed again. The Studio does not open or
   preview the PiPER cameras directly; the perception producer owns the cameras.
 
+### Round 2 (2026-12-08)
+
+#### Security
+
+- Cookie-authenticated unsafe requests and WebSockets require a valid
+  same-origin `Origin` (or an explicit `JCHENG_STUDIO_ALLOWED_ORIGINS` entry
+  for a trusted reverse proxy). Missing, malformed and foreign Origins are
+  rejected. Header-authenticated scripts are exempt because a cross-site page
+  cannot set `X-Armpi-Token`. Wildcards are rejected.
+- The frontend dependency advisories are addressed in a separate draft PR
+  #51: react-router-dom 7.18.7, zod 4.6.6, vite 6.4.6, vitest 4.1.12,
+  esbuild 0.25.12 via Vite 6, tinypool removed via Vitest 4. `npm audit`
+  reports 0 vulnerabilities. Not merged or deployed.
+
+#### Fixed
+
+- `NOT_CONFIGURED` capture absence no longer admits a replay. It blocks with
+  `REPLAY_CAPTURE_UNCONFIGURED` unless the deployment explicitly sets
+  `JCHENG_CAPTURE_ABSENCE_POLICY=attested_sole_writer` and a written
+  attestation; any unrecognized capture state is `UNKNOWN`. Status exposes the
+  policy and attestation presence.
+- Active `SUBMITTING`/`RUNNING` operations cannot be recovered or released;
+  recovery accepts only `OUTCOME_UNKNOWN`. Recover, release and execute
+  transitions use SQL compare-and-set plus a per-service operation lock, and
+  the execute/preview/operation locks are initialized eagerly on every service
+  path. Duplicate recovery, concurrent release and late results are covered.
+- Preview TTL uses the monotonic clock, so a wall-clock jump cannot extend or
+  prematurely expire a preview.
+
+#### Changed
+
+- The actual replay command is validated against the exact vendored
+  `jcheng-interfaces` v0.9.0 `MotionCommand` schema before any lease or
+  dispatch. The current command is not schema-valid (missing per-point
+  velocities/accelerations and an extra `holder` field), so replay
+  `validate`/`execute` refuse with `REPLAY_CONTRACT_INVALID`. No zero filling
+  or motion-semantic change was made; execution stays unavailable until the
+  cross-repository contract decision (ST-23) and hardware acceptance.
+
 ## [0.11.0] — 2026-12-03
 
 ### Fixed

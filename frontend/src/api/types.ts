@@ -1459,6 +1459,8 @@ export interface PiperReplayStatus {
   safety?: PiperReplaySafety;
   capture_state?: string;
   capture_connected?: boolean;
+  capture_absence_policy?: string;
+  capture_absence_attested?: boolean;
   capture_mode?: string | null;
   capture_last_valid_at?: string | null;
   capture_state_age_s?: number | null;
