@@ -1,6 +1,6 @@
 # jcheng-studio roadmap
 
-> Status: **v0.11.0 release candidate** (on `jcheng-interfaces` v0.8.0) as of 2026-12-03. The
+> Status: **v0.11.0 release candidate** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-07. The
 > frozen console is ported; the read-only `/v1` REST/WS clients, the M2a session
 > store, the M2b intent path, the M3 offline replay and the M5 teleop panel
 > (status + opt-in system stop) are verified against local/mock endpoints. The
@@ -30,7 +30,11 @@
 > the two camera feeds with the full profile moved after diagnostics; an
 > independent camera-preview relay was added and removed again the same day.
 > The deployed gateway used in the 2026-12-01 M4 evidence was still
-> v0.5.0; the Studio targets v0.8.0, so migrate or set an explicit hash.
+> v0.5.0; the Studio main branch targets v0.9.0, so migrate or set an explicit hash.
+
+## Main branch (2026-12-07)
+
+Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.yaml](capability.yaml) ([#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48), 2026-12-07). Existing release and hardware evidence keeps its original scope. The read-only `/data-collection` page and `GET /api/data-collection` expose the learning-side inventory ([#47](https://github.com/JCHENG-Robotics/jcheng-studio/pull/47)).
 
 ## Current state
 
@@ -93,7 +97,7 @@
    system's own `motion` evidence record; the arm stayed inside the envelope
    and was disarmed. The run is in `evidence/20261201_piper_m4/`. It did not
    trigger the stop latch and did not repeat a step; both remain unproven.
-   Next: migrate the deployed gateway from v0.5.0 to v0.8.0, repeat the step and
+   Next: migrate the deployed gateway from v0.5.0 to the current compatible pin, repeat the step and
    trigger the stop latch in a separately authorized session.
 2. **PiPER X physical e-stop, stop repeat and real capture data.** The first
    supervised session is recorded in
