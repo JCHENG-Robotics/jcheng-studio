@@ -57,7 +57,7 @@
       "fix_summary": "A SQLite piper_operations ledger records the operation before dispatch; transport failure/UNKNOWN becomes OUTCOME_UNKNOWN, is rechecked after restart, blocks a new ordinary replay, and requires an operator recovery record plus explicit lease release. A repeated preview token returns the known operation without a second dispatch.",
       "tests": "backend/tests/test_piper_replay.py::test_unknown_transport_is_persisted_and_blocks_until_recovery; ::test_same_preview_token_never_dispatches_twice; backend/tests/test_piper_persistence.py",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "6b4517b",
+      "commit": "6b4517b/9c12985/4713800",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -114,7 +114,7 @@
       "fix_summary": "The router derives a restart-safe context (epoch:generation). Unsafe /api writes require X-Studio-Device and X-Studio-Context and are serialized with switching; stale/missing context returns 409 and is never re-targeted. The device-scoped stop targets the named console. The frontend sends context headers, aborts old reads, remounts surfaces and shows the context error.",
       "tests": "backend/tests/test_device_context.py (8 cases); frontend/e2e/device-context.spec.ts (2 cases); backend/tests/test_t05_device_switch_safety.py",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "3de1f50",
+      "commit": "3de1f50/f9cc2c3",
       "external_dependency": "",
       "remaining_risk": "Studio-internal fencing cannot replace System/capture arbitration of the same hardware; direct single-device child backends (no router) have no context header requirement."
     },
@@ -171,9 +171,9 @@
       "reproduction": "Build the frontend with a VITE_API_TOKEN value; the token is embedded in dist and appended to WS/MJPEG URLs.",
       "root_cause": "Vite VITE_* values are public build inputs; the client appended the token as a query parameter.",
       "fix_summary": "VITE_* secrets are refused at build time. A configured token is exchanged at /api/auth/session for an opaque HttpOnly SameSite=Strict cookie; API/WS/MJPEG use the cookie or X-Armpi-Token header; query tokens are rejected; cross-site unsafe requests fail the Origin check; login is throttled.",
-      "tests": "backend/tests/test_auth.py (8 cases); frontend/e2e/auth.spec.ts (3 cases); scripts/check_build_secret_guard.sh",
+      "tests": "backend/tests/test_auth.py (8 cases); backend/tests/test_device_context.py::test_router_auth_session_is_not_proxied_to_a_child; frontend/e2e/auth.spec.ts (3 cases); scripts/check_build_secret_guard.sh",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "3de1f50",
+      "commit": "3de1f50/f9cc2c3",
       "external_dependency": "",
       "remaining_risk": ""
     },
@@ -366,10 +366,10 @@
       "preconditions": "The event store write fails before/after a replay command; two imports use the same id; previews accumulate.",
       "reproduction": "Make DB_PATH read-only after startup; before the fix pre-submit audit errors were swallowed by _record_piper, and trajectory import used check-then-write.",
       "root_cause": "Best-effort audit helper swallowed storage errors; import was not atomic; preview dict had no TTL cleanup.",
-      "fix_summary": "Trajectory import uses O_EXCL atomic create with a size bound and failure cleanup; previews have TTL and bounded pruning; pre-submit audit failure aborts without dispatch; post-result audit/storage failure returns the real result with audit_incomplete and blocks later motion; migrations are additive and exercised on a synthetic old DB.",
+      "fix_summary": "Trajectory import uses O_EXCL atomic create with a size bound and failure cleanup; previews are pruned on the wall clock (TTL) with a bounded size; pre-submit audit failure aborts without dispatch; post-result audit/storage failure returns the real result with audit_incomplete and blocks later motion; migrations are additive and exercised on a synthetic old DB.",
       "tests": "backend/tests/test_piper_replay.py::test_audit_failure_before_submit_does_not_dispatch; ::test_concurrent_import_of_the_same_id_cannot_overwrite; ::test_expired_previews_are_pruned; backend/tests/test_piper_persistence.py",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
-      "commit": "6b4517b",
+      "commit": "6b4517b/4713800",
       "external_dependency": "",
       "remaining_risk": "SQLite corruption detection and full export atomicity were not separately fault-injected."
     },
@@ -563,6 +563,24 @@
       "commit": "6b4517b",
       "external_dependency": "",
       "remaining_risk": ""
+    },
+    {
+      "id": "ST-30",
+      "severity": "P2",
+      "evidence_status": "reproduced",
+      "status": "FIXED_VERIFIED",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py"
+      ],
+      "preconditions": "At least one preview token exists while another validate runs.",
+      "reproduction": "Insert a preview with a wall-clock expiry in the past; _prune_previews compared it to time.monotonic() and never removed it.",
+      "root_cause": "Preview expiry used wall time while the prune argument used the monotonic clock.",
+      "fix_summary": "Pruning compares expires_at to time.time(); monotonic created_at is used only for bounded eviction. The test keeps a live wall-clock preview and asserts it survives.",
+      "tests": "backend/tests/test_piper_replay.py::test_expired_previews_are_pruned",
+      "test_run": "backend 317 passed after the fix.",
+      "commit": "4713800",
+      "external_dependency": "",
+      "remaining_risk": "None known; the UI still compares the ISO expiry with the browser clock, which may differ slightly."
     }
   ]
 }

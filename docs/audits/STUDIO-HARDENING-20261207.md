@@ -127,11 +127,11 @@ onwards in the ledger.
 ### 3.2 Final disposition (2026-12-08)
 
 The authoritative machine-readable ledger is
-`docs/audits/studio-hardening-findings.json` (29 findings).
+`docs/audits/studio-hardening-findings.json` (30 findings).
 
 | Status | Count | Items |
 |---|---|---|
-| `FIXED_VERIFIED` | 25 | ST-01 … ST-14, ST-17 … ST-21, ST-24 … ST-29 |
+| `FIXED_VERIFIED` | 26 | ST-01 … ST-14, ST-17 … ST-21, ST-24 … ST-30 |
 | `BLOCKED_EXTERNAL` | 2 | ST-15 (capture API stable id/quality/manifest), ST-23 (published trajectory point schema vs deployed gateway) |
 | `OPEN` | 2 | ST-16 (P2 module-size debt; persistence extracted), ST-22 (P2 full accessibility audit) |
 | `NOT_APPLICABLE_WITH_EVIDENCE` | 0 | — |
@@ -150,6 +150,9 @@ the contract pin remain in force.
 | `3de1f50` | fix(studio): fence device context and bound remote authentication | Router context, device stop, session auth, ticker, env aliases |
 | `9e6b8cc` | fix(studio): review replay preflight and fence asynchronous UI state | Frontend preflight, auth shell, polling, legacy surface retirement |
 | `4540641` | docs(studio): align terminology, versions and operational limits | README, changelog, acceptance, configuration, audit decision |
+| `f9cc2c3` | fix(studio): keep auth endpoints on the router boundary | Router auth routing + regression test |
+| `9c12985` | fix(studio): serialize replay dispatch per console | Per-console execute lock + concurrency test |
+| `4713800` | fix(studio): compare preview expiry on the wall clock | Preview TTL prune + regression test |
 
 ### 3.3 Verification actually run
 
@@ -159,7 +162,7 @@ sanitised environment (no gateway/capture/teleop/SSH/ROS variables).
 | Command | Result |
 |---|---|
 | `python -m pytest -q tests` (root) | 15 passed |
-| `python -m pytest tests -o addopts='' -q` (backend) | **315 passed**, 2 warnings (upstream FastAPI/httpx deprecations), 47.7 s |
+| `python -m pytest tests -o addopts='' -q` (backend) | **317 passed**, 2 warnings (upstream FastAPI/httpx deprecations), ~48 s |
 | `npm test` (frontend) | **14 passed** (format, context, single-flight) |
 | `npm run build` | exit 0, 88 modules, 464.5 kB |
 | `bash scripts/check_build_secret_guard.sh` | exit 0; secret-like `VITE_*` values refused; dist clean |
@@ -170,7 +173,7 @@ sanitised environment (no gateway/capture/teleop/SSH/ROS variables).
 | `bash scripts/check_studio_offline.sh` | **8 steps, exit 0** |
 
 The offline gate logs are retained under
-`~/.cache/studio-hardening-20261207/offline-run2/logs/` on the audit host; they
+`~/.cache/studio-hardening-20261207/offline-final2/logs/` on the audit host; they
 are deliberately not committed (large logs/browser traces stay out of git).
 
 ## 4. Decision
