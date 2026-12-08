@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import os
 import threading
+import uuid
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -34,7 +35,8 @@ from pydantic import BaseModel, Field
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import __version__
-from .config import DEFAULT_CONSOLES, Settings
+from .auth import AuthMiddleware, LoginThrottle, SessionStore, auth_routes
+from .config import DEFAULT_CONSOLES, Settings, _alias
 from .console_config import (
     ConsoleCatalog,
     ConsoleCatalogError,
@@ -49,6 +51,9 @@ from .main import SPAStaticFiles, create_app
 
 ROUTER_PATHS = ("/api/consoles", "/api/active-device")
 ROUTER_PREFIX = "/api/router/"
+DEVICE_HEADER = "X-Studio-Device"
+CONTEXT_HEADER = "X-Studio-Context"
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 BUSY_REASONS = {
     "LEASE_ACTIVE",
     "MOTION_ACTIVE",
@@ -61,6 +66,11 @@ BUSY_REASONS = {
 class ActiveDeviceIn(BaseModel):
     device_id: str = Field(min_length=1, max_length=64)
     confirm: bool = False
+
+
+class DeviceStopIn(BaseModel):
+    operator_id: str = Field(min_length=1, max_length=128)
+    reason: str = Field(default="operator stop from the console", max_length=500)
 
 
 def _raw_env(name: str) -> str | None:
@@ -100,6 +110,9 @@ def child_settings(base: Settings, console: ConsoleConfig) -> Settings:
         demo=False,
         legacy_motion_enabled=False,
         system_intent_enabled=False,
+        # The router is the single authentication boundary. Child apps are
+        # in-process and must not run a second, independent session table.
+        api_token=None,
         gateway_url=legacy_url if console.legacy_gateway else None,
         gateway_token=legacy_token if console.legacy_gateway else None,
         camera_gateway_url=camera_url if console.legacy_gateway else None,
@@ -196,43 +209,129 @@ class DeviceProxyMiddleware:
             future.add_done_callback(release_if_acquired)
             raise
 
+    @staticmethod
+    def _header(scope: Scope, name: str) -> str:
+        wanted = name.lower().encode("latin-1")
+        for key, value in scope.get("headers", []):
+            if key.lower() == wanted:
+                return value.decode("latin-1", "replace").strip()
+        return ""
+
+    @staticmethod
+    def _is_device_stop(path: str) -> bool:
+        parts = path.strip("/").split("/")
+        return (
+            len(parts) == 4
+            and parts[0] == "api"
+            and parts[1] == "devices"
+            and bool(parts[2])
+            and parts[3] == "stop"
+        )
+
+    async def _reject_context(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+        *,
+        code: str,
+        message: str,
+    ) -> None:
+        active = self.state["active"]
+        response = JSONResponse(
+            status_code=409,
+            content={
+                "error": {
+                    "code": code,
+                    "message": message,
+                    "details": {
+                        "active_device_id": active,
+                        "context": self.state["context"],
+                        "hint": "refresh the device catalog and retry from the "
+                        "current console; the request was not forwarded",
+                    },
+                }
+            },
+        )
+        await response(scope, receive, send)
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in {"http", "websocket"}:
             path = scope.get("path", "")
-            if path.startswith("/api") and path not in ROUTER_PATHS and not path.startswith(
-                ROUTER_PREFIX
+            is_stop = scope["type"] == "http" and self._is_device_stop(path)
+            is_auth = path.startswith("/api/auth/")
+            if (
+                path.startswith("/api")
+                and path not in ROUTER_PATHS
+                and not path.startswith(ROUTER_PREFIX)
+                and not is_stop
+                and not is_auth
             ):
-                guard = self.state.get("switch_lock")
-                if path == "/api/control/acquire" and guard is not None:
-                    # Serialize control admission with device switching so a
-                    # lease cannot land on the old device after the busy check
-                    # but before the active device is committed. Resolve the
-                    # active child only after taking the lock.
-                    await self._acquire_guard(guard)
+                if scope["type"] == "http" and scope.get("method") in UNSAFE_METHODS:
+                    # Serialize an unsafe write with device switching so the
+                    # context check, the busy check and the commit share one
+                    # order. The lock is acquired off the event loop; a slow
+                    # write holds it (the switch waits), but the explicit
+                    # device stop route never takes it.
+                    guard = self.state.get("switch_lock")
+                    locked = False
+                    if guard is not None:
+                        await self._acquire_guard(guard)
+                        locked = True
                     try:
-                        child = self.state["children"].get(self.state["active"])
+                        active = self.state["active"]
+                        context = self.state["context"]
+                        supplied_device = self._header(scope, DEVICE_HEADER)
+                        supplied_context = self._header(scope, CONTEXT_HEADER)
+                        if not supplied_device or not supplied_context:
+                            await self._reject_context(
+                                scope,
+                                receive,
+                                send,
+                                code="DEVICE_CONTEXT_REQUIRED",
+                                message=(
+                                    "this write must name its device and console "
+                                    "context; refresh the console and retry"
+                                ),
+                            )
+                            return
+                        if supplied_device != active or supplied_context != context:
+                            await self._reject_context(
+                                scope,
+                                receive,
+                                send,
+                                code="DEVICE_CONTEXT_CHANGED",
+                                message=(
+                                    "the device console changed; the stale request "
+                                    "was not forwarded to the new device"
+                                ),
+                            )
+                            return
+                        child = self.state["children"].get(supplied_device)
                         if child is not None:
                             child_scope = dict(scope)
                             child_scope["app"] = child
                             await child(child_scope, receive, send)
                             return
                     finally:
-                        guard.release()
-                child = self.state["children"].get(self.state["active"])
-                if child is not None:
-                    child_scope = dict(scope)
-                    # FastAPI routes read request.app.state; the child must see
-                    # itself as the app for the forwarded request.
-                    child_scope["app"] = child
-                    await child(child_scope, receive, send)
-                    return
+                        if locked:
+                            guard.release()
+                else:
+                    child = self.state["children"].get(self.state["active"])
+                    if child is not None:
+                        child_scope = dict(scope)
+                        child_scope["app"] = child
+                        await child(child_scope, receive, send)
+                        return
         await self.app(scope, receive, send)
 
 
 def _router_payload(
-    catalog: ConsoleCatalog, active_device_id: str
+    catalog: ConsoleCatalog, active_device_id: str, context: str
 ) -> dict[str, Any]:
-    return catalog.to_public_dict(active_device_id=active_device_id)
+    return catalog.to_public_dict(
+        active_device_id=active_device_id, context=context
+    )
 
 
 def create_router_app(
@@ -246,7 +345,7 @@ def create_router_app(
     device_catalog = load_device_catalog(base.device_catalog_path)
     path = Path(
         consoles_path
-        or os.getenv("ARMPI_CONSOLES_CONFIG")
+        or _alias("JCHENG_STUDIO_CONSOLES", "ARMPI_CONSOLES_CONFIG")
         or DEFAULT_CONSOLES
     )
     try:
@@ -256,8 +355,8 @@ def create_router_app(
 
     requested = (
         initial_device
-        or os.getenv("ARMPI_CONSOLE_DEVICE")
-        or os.getenv("ARMPI_DEVICE")
+        or _alias("JCHENG_STUDIO_CONSOLE_DEVICE", "ARMPI_CONSOLE_DEVICE")
+        or _alias("JCHENG_STUDIO_DEVICE", "ARMPI_DEVICE")
         or console_catalog.default_device
     ).strip()
     active_device = (
@@ -271,9 +370,15 @@ def create_router_app(
         for console in console_catalog.consoles
     }
     switch_lock = threading.Lock()
+    # The epoch makes the context survive a process restart: a stale tab from
+    # the previous process can never match a fresh generation that restarted
+    # from zero.
+    epoch = uuid.uuid4().hex
     state: dict[str, Any] = {
         "active": active_device,
         "generation": 0,
+        "epoch": epoch,
+        "context": f"{epoch}:0",
         "switch_lock": switch_lock,
         "consoles": {console.device_id: console for console in console_catalog.consoles},
         "children": children,
@@ -283,12 +388,14 @@ def create_router_app(
         # Read-only binding check for the child's WebSocket loops: a socket
         # opened on the old active device must stop streaming after a switch.
         child.state.console_is_active = (
-            lambda device_id=device_id, generation=None: (
+            lambda device_id=device_id, generation=None, context=None: (
                 state["active"] == device_id
                 and (generation is None or state["generation"] == generation)
+                and (context is None or state["context"] == context)
             )
         )
         child.state.console_generation = lambda: state["generation"]
+        child.state.console_context = lambda: state["context"]
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -298,7 +405,7 @@ def create_router_app(
             yield
 
     app = FastAPI(
-        title="ArmPi Debug Studio console router",
+        title="JCHENG Studio console router",
         version=__version__,
         description=(
             "One SPA, one active logical device console. The router owns no "
@@ -315,32 +422,26 @@ def create_router_app(
         allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
         allow_credentials=False,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "Idempotency-Key", "X-Armpi-Token"],
+        allow_headers=[
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Armpi-Token",
+            DEVICE_HEADER,
+            CONTEXT_HEADER,
+        ],
     )
     app.add_middleware(DeviceProxyMiddleware, state=state)
 
-    if base.api_token:
-        @app.middleware("http")
-        async def router_token_guard(request: Request, call_next):  # type: ignore[no-untyped-def]
-            if (
-                request.method != "OPTIONS"
-                and request.url.path.startswith("/api")
-                and request.url.path != "/api/health"
-            ):
-                supplied = request.headers.get("X-Armpi-Token") or (
-                    request.query_params.get("token") or ""
-                )
-                if supplied != base.api_token:
-                    return JSONResponse(
-                        status_code=401,
-                        content={
-                            "error": {
-                                "code": "UNAUTHORIZED",
-                                "message": "missing or invalid X-Armpi-Token",
-                            }
-                        },
-                    )
-            return await call_next(request)
+    sessions = SessionStore()
+    throttle = LoginThrottle()
+    app.state.auth_sessions = sessions
+    app.state.login_throttle = throttle
+    auth_routes(app)
+    app.add_middleware(
+        AuthMiddleware,
+        token=base.api_token,
+        sessions=sessions,
+    )
 
     @app.exception_handler(ServiceError)
     async def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:
@@ -358,7 +459,7 @@ def create_router_app(
     @app.get("/api/consoles")
     def consoles(request: Request) -> dict[str, Any]:
         return _router_payload(
-            request.app.state.console_catalog, state["active"]
+            request.app.state.console_catalog, state["active"], state["context"]
         )
 
     @app.post("/api/active-device")
@@ -405,10 +506,53 @@ def create_router_app(
                 )
             state["active"] = target.device_id
             state["generation"] += 1
+            state["context"] = f"{epoch}:{state['generation']}"
         return {
             "active_device_id": target.device_id,
             "previous_device_id": current_device,
+            "context": state["context"],
             "console": target.to_public_dict(active=True),
+        }
+
+    @app.post("/api/devices/{device_id}/stop")
+    def device_stop(device_id: str, body: DeviceStopIn) -> dict[str, Any]:
+        """Request the system stop of the *named* device console.
+
+        This route deliberately bypasses the active-context check: an operator
+        may need to stop the device they were just viewing after a switch. The
+        target is explicit in the path, authentication still applies, and the
+        request is forwarded to that device's own gateway. It never follows
+        the mutable active pointer.
+        """
+        child = state["children"].get(device_id)
+        if child is None:
+            raise ServiceError(
+                "CONSOLE_NOT_FOUND",
+                f"device {device_id!r} has no console entry",
+                status_code=404,
+                details={"known": list(state["children"])},
+            )
+        service = getattr(child.state, "service", None)
+        if service is None:
+            raise ServiceError(
+                "CONSOLE_NOT_READY",
+                "the device console is not ready",
+                status_code=503,
+            )
+        result = service.system_stop(
+            operator_id=body.operator_id, reason=body.reason
+        )
+        accepted = bool(result.get("accepted"))
+        return {
+            **result,
+            "device_id": device_id,
+            "stop_requested": True,
+            "physical_confirmation": "unverified",
+            "layers": {
+                "requested": True,
+                "gateway_accepted": accepted,
+                "physical_validated": False,
+            },
         }
 
     if (base.frontend_dist / "index.html").is_file():

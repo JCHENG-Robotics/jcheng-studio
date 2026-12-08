@@ -18,7 +18,7 @@ test.describe("Joint Control (mock mode)", () => {
     await expect(preview).toContainText("STEP_EXCEEDED");
   });
 
-  test("lease → preview → confirm → execute completes", async ({ page }) => {
+  test("lease and preview remain available; legacy execute is retired", async ({ page }) => {
     await page.goto("/#/devices/hiwonder.armpi-ultra");
     await expect(page.getByRole("heading", { name: "总览", level: 1 })).toBeVisible();
 
@@ -36,21 +36,18 @@ test.describe("Joint Control (mock mode)", () => {
     });
     await expect(preview.getByText("有效", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "执行（需确认）" }).click();
-    const dialog = page.getByRole("dialog", { name: "确认执行" });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "确认执行" }).click();
+    // T12-B retired the legacy transport. Preview stays read-only and the
+    // execute entry must be visibly disabled with the reason, not fail with
+    // an unexplained 410 after a confirmation dialog.
+    await expect(page.getByText(/legacy 运动与停止通道已退役/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "执行（需确认）" })).toBeDisabled();
 
-    const command = page.locator("section", {
-      has: page.getByRole("heading", { name: /命令状态/ }),
-    });
-    await expect(command).toBeVisible();
-    await expect(command.getByText("已完成", { exact: true }).first()).toBeVisible({
-      timeout: 10_000,
-    });
+    const events = await page.request.get("/api/events?limit=200");
+    const body = (await events.json()) as { items: Array<{ stage: string }> };
+    expect(body.items.some((event) => event.stage === "Dispatched")).toBe(false);
 
     // Release the lease so the next run starts clean.
-    await page.getByRole("link", { name: "总览" }).click();
+    await page.getByRole("link", { name: "总览", exact: true }).click();
     await page.getByRole("button", { name: "释放控制权" }).click();
     await expect(page.getByText("当前没有控制权")).toBeVisible();
   });

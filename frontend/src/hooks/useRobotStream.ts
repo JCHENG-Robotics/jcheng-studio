@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { api, ApiError } from "../api/client";
+import { isAbortError } from "../api/context";
+import { singleFlight } from "../api/singleFlight";
 import { useRobotStore } from "../store/robotStore";
 
 function errorMessage(error: unknown): string {
@@ -12,6 +14,11 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
+/**
+ * Live state/event subscription with single-flight polling and bounded
+ * reconnect backoff. A late or aborted read never overwrites a newer state;
+ * a disconnected socket falls back to polling without re-sending any action.
+ */
 export function useRobotStream(): void {
   useEffect(() => {
     let disposed = false;
@@ -21,23 +28,25 @@ export function useRobotStream(): void {
     let eventRetry: number | undefined;
     let pollTimer: number | undefined;
     let diagnosticsTimer: number | undefined;
+    let stateAttempt = 0;
+    let eventAttempt = 0;
 
     const store = useRobotStore.getState();
 
-    const refreshDiagnostics = async () => {
+    const refreshDiagnostics = singleFlight(async () => {
       try {
         const diagnostics = await api.diagnostics();
         if (!disposed) {
           store.setDiagnostics(diagnostics);
         }
       } catch (error) {
-        if (!disposed) {
+        if (!disposed && !isAbortError(error)) {
           store.setError(errorMessage(error));
         }
       }
-    };
+    });
 
-    const refresh = async () => {
+    const refresh = singleFlight(async () => {
       try {
         const [state, diagnostics, events] = await Promise.all([
           api.state(),
@@ -53,19 +62,18 @@ export function useRobotStream(): void {
         store.setError(null);
         store.setLoading(false);
       } catch (error) {
-        if (!disposed) {
+        if (!disposed && !isAbortError(error)) {
           store.setError(errorMessage(error));
           store.setLoading(false);
         }
       }
-    };
+    });
 
     const connectState = () => {
-      if (disposed) {
-        return;
-      }
+      if (disposed) return;
       stateWs = new WebSocket(api.wsUrl("/api/ws/state"));
       stateWs.onopen = () => {
+        stateAttempt = 0;
         store.setWsConnected(true);
       };
       stateWs.onmessage = (message) => {
@@ -81,16 +89,15 @@ export function useRobotStream(): void {
       };
       stateWs.onclose = () => {
         store.setWsConnected(false);
-        if (!disposed) {
-          stateRetry = window.setTimeout(connectState, 1500);
-        }
+        if (disposed) return;
+        const delay = Math.min(15_000, 1_500 * 2 ** Math.min(stateAttempt, 4));
+        stateAttempt += 1;
+        stateRetry = window.setTimeout(connectState, delay);
       };
     };
 
     const connectEvents = () => {
-      if (disposed) {
-        return;
-      }
+      if (disposed) return;
       eventWs = new WebSocket(api.wsUrl("/api/ws/events"));
       eventWs.onmessage = (message) => {
         try {
@@ -103,21 +110,28 @@ export function useRobotStream(): void {
         eventWs?.close();
       };
       eventWs.onclose = () => {
-        if (!disposed) {
-          eventRetry = window.setTimeout(connectEvents, 1500);
-        }
+        if (disposed) return;
+        const delay = Math.min(15_000, 1_500 * 2 ** Math.min(eventAttempt, 4));
+        eventAttempt += 1;
+        eventRetry = window.setTimeout(connectEvents, delay);
       };
+    };
+
+    const schedulePoll = () => {
+      pollTimer = window.setTimeout(async () => {
+        if (!stateWs || stateWs.readyState !== WebSocket.OPEN) {
+          await refresh();
+        }
+        if (!disposed) {
+          schedulePoll();
+        }
+      }, 3000);
     };
 
     void refresh();
     connectState();
     connectEvents();
-
-    pollTimer = window.setInterval(() => {
-      if (!stateWs || stateWs.readyState !== WebSocket.OPEN) {
-        void refresh();
-      }
-    }, 3000);
+    schedulePoll();
     diagnosticsTimer = window.setInterval(() => {
       void refreshDiagnostics();
     }, 10000);
@@ -126,7 +140,7 @@ export function useRobotStream(): void {
       disposed = true;
       if (stateRetry !== undefined) window.clearTimeout(stateRetry);
       if (eventRetry !== undefined) window.clearTimeout(eventRetry);
-      if (pollTimer !== undefined) window.clearInterval(pollTimer);
+      if (pollTimer !== undefined) window.clearTimeout(pollTimer);
       if (diagnosticsTimer !== undefined) window.clearInterval(diagnosticsTimer);
       stateWs?.close();
       eventWs?.close();

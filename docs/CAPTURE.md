@@ -130,6 +130,26 @@ asked to quit; `--no-auto-convert` keeps only the raw dataset.
   a legacy `user@host:port` is split into `ORIN_SSH_PORT` (default 22), because
   ssh rejects `192.168.5.31:22` as a hostname.
 
+## Episode identity, quality and export linkage (current limit)
+
+The capture service API v1 identifies an episode by its **list index** and
+does not publish a stable episode id, a quality report or an export manifest
+to the Studio. The Studio therefore:
+
+- labels the index as a list position, not a permanent identity, and warns
+  that a refreshed list can renumber episodes;
+- never invents a quality score: a missing upstream report is shown as
+  “未评估”, not as a passing score;
+- treats “排除” as exclusion from the next training export, not a physical
+  deletion;
+- relays only the conversion output and progress it actually receives.
+
+A stable episode id, a quality schema and an export-manifest reference are an
+external integration dependency on the operator-side capture service. Until
+that API exists, Studio-side editing by index remains the supported path and
+must be re-checked after a refresh. This is recorded as an external gap, not
+as verified quality linkage.
+
 ## Boundaries and honesty
 
 - Delete is an export-time exclusion, not an in-place rewrite of the raw

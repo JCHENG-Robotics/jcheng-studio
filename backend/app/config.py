@@ -54,6 +54,22 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _alias(primary: str, legacy: str) -> str | None:
+    """Read a canonical name with a legacy alias and reject a conflict.
+
+    The error names the variables, never their values: a token or path must
+    not leak through an exception or a log line.
+    """
+    new = (os.getenv(primary) or "").strip() or None
+    old = (os.getenv(legacy) or "").strip() or None
+    if new and old and new != old:
+        raise ValueError(
+            f"{primary} and legacy {legacy} are both set with different values; "
+            "keep one"
+        )
+    return new or old
+
+
 @dataclass(frozen=True)
 class Settings:
     mode: Mode
@@ -132,7 +148,11 @@ class Settings:
 
     @classmethod
     def from_env(cls, *, mode: str | None = None, db_path: str | None = None) -> "Settings":
-        raw_mode = (mode or os.getenv("ARMPI_MODE", "mock")).strip().lower()
+        raw_mode = (
+            mode
+            or _alias("JCHENG_STUDIO_MODE", "ARMPI_MODE")
+            or "mock"
+        ).strip().lower()
         if raw_mode not in {
             Mode.MOCK.value,
             Mode.HARDWARE.value,
@@ -145,8 +165,10 @@ class Settings:
         resolved_mode = Mode(raw_mode)
         warnings: list[str] = []
 
-        bind_host = (os.getenv("BIND_HOST", "127.0.0.1") or "127.0.0.1").strip()
-        api_token = (os.getenv("ARMPI_BACKEND_TOKEN") or "").strip() or None
+        bind_host = (
+            _alias("JCHENG_STUDIO_BIND_HOST", "BIND_HOST") or "127.0.0.1"
+        ).strip()
+        api_token = _alias("JCHENG_STUDIO_BACKEND_TOKEN", "ARMPI_BACKEND_TOKEN")
         if bind_host not in LOOPBACK_HOSTS and not api_token:
             raise ValueError(
                 f"BIND_HOST={bind_host!r} is not loopback; set "
@@ -381,8 +403,12 @@ class Settings:
             mode=resolved_mode,
             robot_id=os.getenv("ARMPI_ROBOT_ID", "armpi-ultra-01"),
             bind_host=bind_host,
-            port=int(os.getenv("PORT", "8000")),
-            db_path=Path(db_path or os.getenv("DB_PATH", str(DEFAULT_DB))),
+            port=int(_alias("JCHENG_STUDIO_PORT", "PORT") or "8000"),
+            db_path=Path(
+                db_path
+                or _alias("JCHENG_STUDIO_DB", "DB_PATH")
+                or str(DEFAULT_DB)
+            ),
             mapping_path=mapping_path,
             frontend_dist=Path(os.getenv("FRONTEND_DIST", str(PROJECT_ROOT / "frontend" / "dist"))),
             log_level=os.getenv("LOG_LEVEL", "info"),
@@ -422,9 +448,13 @@ class Settings:
             session_db_path=session_db_path,
             session_export_dir=session_export_dir,
             studio_commit=studio_commit,
-            device_id=(os.getenv("ARMPI_DEVICE") or "hiwonder.armpi-ultra").strip(),
+            device_id=(
+                _alias("JCHENG_STUDIO_DEVICE", "ARMPI_DEVICE")
+                or "hiwonder.armpi-ultra"
+            ).strip(),
             device_catalog_path=Path(
-                os.getenv("ARMPI_DEVICE_CATALOG", str(DEFAULT_DEVICE_CATALOG))
+                _alias("JCHENG_STUDIO_DEVICE_CATALOG", "ARMPI_DEVICE_CATALOG")
+                or str(DEFAULT_DEVICE_CATALOG)
             ),
         )
 

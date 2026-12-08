@@ -1,10 +1,11 @@
 {
-  "name": "armpi-debug-studio-frontend",
+  "name": "jcheng-studio-frontend",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.11.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/check-build-env.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@types/node": "^20.19.9",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

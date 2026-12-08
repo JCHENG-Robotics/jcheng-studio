@@ -1,0 +1,11 @@
+# Offline E2E console catalog. Every console is mock, so no gateway, capture
+# service, device or DDS domain is reachable from this configuration.
+schema_version: 1
+default_device: hiwonder.armpi-ultra
+consoles:
+  - device_id: hiwonder.armpi-ultra
+    mode: mock
+  - device_id: agilex.piper-x
+    mode: mock
+  - device_id: rokae.ar5
+    mode: mock

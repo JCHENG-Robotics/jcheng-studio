@@ -5,6 +5,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
-    passWithNoTests: true,
+    // A zero-test run must fail: the frontend unit gate is a required check.
+    passWithNoTests: false,
   },
 });

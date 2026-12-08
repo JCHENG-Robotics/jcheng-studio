@@ -509,8 +509,8 @@ export function TaskTakeover() {
           <h1 className="page-title">任务接管</h1>
           <p className="page-subtitle">
             G8 任务级接管：选择实测抓取形态 → 观察位定位 → 深位姿抓取 → 闭爪 →
-            抬升 → 夹持验证 → 放回。每一步仍走预览/执行与总线校验；
-            无急停，停止只是保持请求。
+            抬升 → 夹持验证 → 放回。规划与记录保留为只读；
+            无急停，系统软件停止不承诺位置保持。
           </p>
         </div>
         <div className="page-actions">
@@ -536,6 +536,13 @@ export function TaskTakeover() {
           <span>后端或网关未启用运动；任务不会执行。</span>
         </div>
       )}
+      <div className="banner banner-fault">
+        <strong>legacy 运动已退役（T12-B）。</strong>
+        <span>
+          任务规划、记录与只读诊断保留；准备、运行和停止入口不会向硬件下发。
+          真正运动只经系统层意图（例如 PiPER 回放/会话意图）。
+        </span>
+      </div>
       <div className="banner banner-warning">
         <strong>G8 任务 · 无急停 / 无自碰撞模型</strong>
         <span>
@@ -727,7 +734,12 @@ export function TaskTakeover() {
             </KeyValue>
           </div>
           <div className="button-row">
-            <Button variant="secondary" onClick={() => void prepareView()} disabled={busy || running || !viewPreset}>
+            <Button
+              variant="secondary"
+              onClick={() => void prepareView()}
+              disabled
+              title="legacy 运动已退役（T12-B）；任务执行入口只保留规划与只读诊断。"
+            >
               {busy ? "执行中…" : "准备（移动到观察位）"}
             </Button>
             <Button
@@ -747,29 +759,18 @@ export function TaskTakeover() {
             <Button
               variant="danger"
               onClick={() => setConfirmOpen(true)}
-              disabled={
-                (!plan?.valid && !requiredApproach) ||
-                running ||
-                hardwareBlocked ||
-                !safetyReady ||
-                !formRunnable
-              }
-              title={
-                !formRunnable
-                  ? `${selectedForm?.label ?? "该形态"}不能任务执行`
-                  : !plan
-                    ? "先定位并规划"
-                    : plan.valid
-                      ? "确认后连续执行任务"
-                      : requiredApproach
-                        ? "运行时会先底盘接近，再重新规划并执行"
-                        : "规划无效"
-              }
+              disabled
+              title="legacy 运动已退役（T12-B，HTTP 410）；任务不会由 Studio 直接执行。"
             >
               运行任务（需确认）
             </Button>
-            <Button variant="secondary" onClick={() => void stopTask()} disabled={!running}>
-              停止请求
+            <Button
+              variant="secondary"
+              onClick={() => void stopTask()}
+              disabled
+              title="legacy 停止已退役；目标明确的系统停止请到遥操作页。"
+            >
+              停止请求（已退役）
             </Button>
           </div>
           {requiredApproach && (

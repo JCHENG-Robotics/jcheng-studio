@@ -166,8 +166,13 @@ export function PiperTeach() {
   };
 
   const setExcluded = (episode: CaptureEpisode, excluded: boolean) => {
-    const verb = excluded ? "删除" : "恢复";
-    if (excluded && !window.confirm(`将第 ${episode.index} 集标记为删除？转换训练集时会被排除。`)) {
+    const verb = excluded ? "排除" : "恢复";
+    if (
+      excluded &&
+      !window.confirm(
+        `从下一次训练导出中排除第 ${episode.index} 集？（原始数据保留，不做物理删除）`,
+      )
+    ) {
       return;
     }
     void run(
@@ -177,7 +182,7 @@ export function PiperTeach() {
   };
 
   const convert = () => {
-    if (!window.confirm("开始把当前素材（排除已删除）转换为标准训练集？")) return;
+    if (!window.confirm("开始把当前素材（排除已标记集）转换为标准训练集？")) return;
     void run(() => api.captureConvert(), "转换已开始，进度见状态");
   };
 
@@ -302,7 +307,7 @@ export function PiperTeach() {
 
       <Card
         title="素材列表"
-        subtitle="逐集查看、修改任务标签或备注；删除只影响训练集导出，原始数据保留在数据集里。"
+        subtitle="逐集查看、修改任务标签或备注；「排除」只影响下一次训练导出，原始数据保留。上游以列表序号标识 episode，编辑前请核对任务与时间。"
         actions={
           <Button variant="ghost" onClick={() => void loadList()} disabled={busy}>
             刷新列表
@@ -369,7 +374,7 @@ export function PiperTeach() {
                       <td>
                         <StatusChip
                           tone={episode.excluded ? "fault" : "ok"}
-                          label={episode.excluded ? "已删除" : "可训练"}
+                          label={episode.excluded ? "已排除" : "可训练"}
                         />
                       </td>
                       <td>
@@ -386,7 +391,7 @@ export function PiperTeach() {
                             onClick={() => setExcluded(episode, !episode.excluded)}
                             disabled={busy}
                           >
-                            {episode.excluded ? "恢复" : "删除"}
+                            {episode.excluded ? "恢复" : "排除"}
                           </Button>
                         </div>
                       </td>
@@ -401,7 +406,7 @@ export function PiperTeach() {
 
       <Card
         title="训练集转换"
-        subtitle="把保留的素材转换成标准 LeRobot 训练集：应用任务标签、排除已删除集、重算精确统计量并写入清单。"
+        subtitle="把保留的素材转换成标准 LeRobot 训练集：应用任务标签、排除已标记集集、重算精确统计量并写入清单。"
       >
         <div className="button-row">
           <Button variant="primary" onClick={convert} disabled={busy || episodes.length === 0}>

@@ -7,7 +7,6 @@ business actions with structured validation results.
 from __future__ import annotations
 
 import asyncio
-import hmac
 from typing import Any
 
 from fastapi import (
@@ -24,7 +23,10 @@ from fastapi import (
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from .. import __version__
 from ..adapters.capture_web import CaptureWebClient, CaptureWebError
+from ..adapters.gateway_v1 import EXPECTED_CONTRACT_HASH
+from ..auth import scope_authenticated
 from ..domain.data_collection import DataCollectionError, load_inventory
 from ..domain.models import MotionTarget
 from ..domain.profile import ProfileParams
@@ -37,14 +39,16 @@ router = APIRouter(prefix="/api")
 
 
 def _ws_authorized(websocket: WebSocket) -> bool:
-    """Check the optional shared token for a WebSocket handshake."""
+    """Header token or the HttpOnly session cookie; never a query token."""
     token = websocket.app.state.settings.api_token
+    sessions = getattr(websocket.app.state, "auth_sessions", None)
     if not token:
         return True
-    supplied = websocket.query_params.get("token") or (
-        websocket.headers.get("x-armpi-token") or ""
+    if sessions is None:
+        return False
+    return scope_authenticated(
+        websocket.scope, token=token, sessions=sessions
     )
-    return hmac.compare_digest(supplied, token)
 
 
 class TargetIn(BaseModel):
@@ -189,6 +193,24 @@ def _targets(items: list[TargetIn]) -> list[MotionTarget]:
 @router.get("/health")
 def health(request: Request) -> dict[str, Any]:
     return _service(request).health()
+
+
+@router.get("/build-info")
+def build_info(request: Request) -> dict[str, Any]:
+    """Non-sensitive build identity for detecting a front/back mismatch."""
+    service = _service(request)
+    settings = service.settings
+    return {
+        "product": "JCHENG Studio",
+        "product_version": settings.studio_version,
+        "api_version": settings.api_version,
+        "schema_version": settings.schema_version,
+        "backend_package_version": __version__,
+        "studio_commit": settings.studio_commit or "unknown",
+        "source": "source-checkout",
+        "expected_contract_hash": settings.gateway_v1_contract_hash
+        or EXPECTED_CONTRACT_HASH,
+    }
 
 
 @router.get("/state")
@@ -725,9 +747,20 @@ def _console_generation(websocket: WebSocket) -> int | None:
     return None if getter is None else int(getter())
 
 
-def _console_is_active(websocket: WebSocket, generation: int | None) -> bool:
+def _console_context(websocket: WebSocket) -> str | None:
+    getter = getattr(websocket.app.state, "console_context", None)
+    return None if getter is None else str(getter())
+
+
+def _console_is_active(
+    websocket: WebSocket, generation: int | None, context: str | None
+) -> bool:
     check = getattr(websocket.app.state, "console_is_active", None)
-    return True if check is None else bool(check(generation=generation))
+    return (
+        True
+        if check is None
+        else bool(check(generation=generation, context=context))
+    )
 
 
 @router.websocket("/ws/state")
@@ -736,11 +769,21 @@ async def ws_state(websocket: WebSocket) -> None:
         await websocket.close(code=1008)
         return
     service: RobotService = websocket.app.state.service
-    await websocket.accept()
     generation = _console_generation(websocket)
+    # A browser tab stamps its device context on the socket. A socket opened
+    # for an old context must not keep streaming after a switch; a socket with
+    # no context (a direct child backend or a headless probe) keeps working.
+    requested_context = websocket.query_params.get("context") or None
+    expected_context = _console_context(websocket)
+    if requested_context is not None and expected_context is not None:
+        if requested_context != expected_context:
+            await websocket.close(code=1008)
+            return
+    context = expected_context if requested_context is not None else None
+    await websocket.accept()
     try:
         while True:
-            if not _console_is_active(websocket, generation):
+            if not _console_is_active(websocket, generation, context):
                 await websocket.close(code=1008)
                 return
             await websocket.send_json(service.get_state())
@@ -768,15 +811,22 @@ async def ws_events(websocket: WebSocket) -> None:
         after = 0
     await websocket.accept()
     generation = _console_generation(websocket)
+    requested_context = websocket.query_params.get("context") or None
+    expected_context = _console_context(websocket)
+    if requested_context is not None and expected_context is not None:
+        if requested_context != expected_context:
+            await websocket.close(code=1008)
+            return
+    context = expected_context if requested_context is not None else None
     try:
         while True:
-            if not _console_is_active(websocket, generation):
+            if not _console_is_active(websocket, generation, context):
                 await websocket.close(code=1008)
                 return
             payload = service.events(after_seq=after, limit=100)
             items = sorted(payload["items"], key=lambda item: item["seq"])
             for item in items:
-                if not _console_is_active(websocket, generation):
+                if not _console_is_active(websocket, generation, context):
                     await websocket.close(code=1008)
                     return
                 await websocket.send_json(item)
@@ -952,6 +1002,13 @@ class PiperReplayExecuteIn(PiperReplayValidateIn):
     confirm: str = Field(min_length=1, max_length=200)
 
 
+class PiperOperationRecoverIn(BaseModel):
+    operator: str = Field(min_length=1, max_length=128)
+    note: str = Field(min_length=1, max_length=1000)
+    evidence: str = Field(min_length=1, max_length=500)
+    resolution: str = Field(min_length=1, max_length=64)
+
+
 @router.get("/piper/replay/status")
 def piper_replay_status(request: Request) -> dict[str, Any]:
     """Gateway health, live state and safety for the replay surface."""
@@ -1011,3 +1068,33 @@ def piper_replay_execute(
         preview_token=body.preview_token,
         confirm=body.confirm,
     )
+
+
+@router.get("/piper/replay/operations")
+def piper_replay_operations(
+    request: Request, limit: int = Query(default=50, ge=1, le=200)
+) -> dict[str, Any]:
+    """Recent replay operations, including unresolved UNKNOWN outcomes."""
+    return _service(request).piper_replay_operations(limit)
+
+
+@router.post("/piper/replay/operations/{operation_id}/recover")
+def piper_replay_recover(
+    operation_id: str, body: PiperOperationRecoverIn, request: Request
+) -> dict[str, Any]:
+    """Record an operator-verified recovery; never changes System safety."""
+    return _service(request).piper_replay_recover(
+        operation_id,
+        operator=body.operator,
+        note=body.note,
+        evidence=body.evidence,
+        resolution=body.resolution,
+    )
+
+
+@router.post("/piper/replay/operations/{operation_id}/release-lease")
+def piper_replay_release_lease(
+    operation_id: str, request: Request
+) -> dict[str, Any]:
+    """Explicitly release the held lease of a resolved operation."""
+    return _service(request).piper_replay_release_lease(operation_id)

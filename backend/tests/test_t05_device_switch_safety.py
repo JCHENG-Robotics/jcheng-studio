@@ -193,11 +193,13 @@ def test_std002_switch_and_acquire_are_serialized(tmp_path, monkeypatch) -> None
         return result
 
     monkeypatch.setattr(router_mod, "_busy_reason", paused)
-    with TestClient(app):
+    with TestClient(app) as client:
         current_child = app.state.router["children"]["agilex.piper-x"]
         _healthy_idle(monkeypatch, current_child)
         old_service = current_child.state.service
         new_service = app.state.router["children"]["rokae.ar5"].state.service
+        old_device = client.get("/api/consoles").json()["active_device_id"]
+        old_context = client.get("/api/consoles").json()["context"]
 
         async def scenario() -> tuple[int, int]:
             transport = httpx.ASGITransport(app=app)
@@ -215,6 +217,10 @@ def test_std002_switch_and_acquire_are_serialized(tmp_path, monkeypatch) -> None
                     client.post(
                         "/api/control/acquire",
                         json={"session_id": "concurrent-operator"},
+                        headers={
+                            "X-Studio-Device": old_device,
+                            "X-Studio-Context": old_context,
+                        },
                     )
                 )
                 await asyncio.sleep(0.2)
@@ -231,10 +237,13 @@ def test_std002_switch_and_acquire_are_serialized(tmp_path, monkeypatch) -> None
             release_switch.set()
 
     assert switch_status == 200
-    assert acquire_status == 200
+    # The acquire was admitted for the old context while the switch was still
+    # in flight. After the switch commits it must be rejected, never replayed
+    # onto the new active device.
+    assert acquire_status == 409
     assert app.state.router["active"] == "rokae.ar5"
     assert old_service.leases.owner() is None
-    assert new_service.leases.owner() == "concurrent-operator"
+    assert new_service.leases.owner() is None
 
 
 def test_std002_old_websocket_closes_after_switch(tmp_path, monkeypatch) -> None:
@@ -321,8 +330,14 @@ def test_b3qa01_lease_lands_on_new_active_device(tmp_path, monkeypatch) -> None:
     with TestClient(app) as client:
         _healthy_idle(monkeypatch, app.state.router["children"]["agilex.piper-x"])
         assert _switch(client, "rokae.ar5").status_code == 200
+        consoles = client.get("/api/consoles").json()
         acquired = client.post(
-            "/api/control/acquire", json={"session_id": "new-active"}
+            "/api/control/acquire",
+            json={"session_id": "new-active"},
+            headers={
+                "X-Studio-Device": consoles["active_device_id"],
+                "X-Studio-Context": consoles["context"],
+            },
         )
         assert acquired.status_code == 200
         new_service = app.state.router["children"]["rokae.ar5"].state.service
@@ -354,8 +369,13 @@ def test_b3qa01_cancelled_acquire_does_not_leak_lock(tmp_path, monkeypatch) -> N
         return result
 
     monkeypatch.setattr(router_mod, "_busy_reason", paused)
-    with TestClient(app):
+    with TestClient(app) as client:
         _healthy_idle(monkeypatch, app.state.router["children"]["agilex.piper-x"])
+        old_console = client.get("/api/consoles").json()
+        old_headers = {
+            "X-Studio-Device": old_console["active_device_id"],
+            "X-Studio-Context": old_console["context"],
+        }
 
         async def scenario() -> tuple[int, int]:
             transport = httpx.ASGITransport(app=app)
@@ -373,6 +393,7 @@ def test_b3qa01_cancelled_acquire_does_not_leak_lock(tmp_path, monkeypatch) -> N
                     client.post(
                         "/api/control/acquire",
                         json={"session_id": "cancelled-request"},
+                        headers=old_headers,
                     )
                 )
                 await asyncio.sleep(0.1)
@@ -383,8 +404,16 @@ def test_b3qa01_cancelled_acquire_does_not_leak_lock(tmp_path, monkeypatch) -> N
                     pass
                 release_switch.set()
                 switch_response = await switch_task
+                new_console = (
+                    await client.get("/api/consoles")
+                ).json()
                 retry = await client.post(
-                    "/api/control/acquire", json={"session_id": "after-cancel"}
+                    "/api/control/acquire",
+                    json={"session_id": "after-cancel"},
+                    headers={
+                        "X-Studio-Device": new_console["active_device_id"],
+                        "X-Studio-Context": new_console["context"],
+                    },
                 )
                 return switch_response.status_code, retry.status_code
 

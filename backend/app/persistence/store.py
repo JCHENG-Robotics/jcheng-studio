@@ -15,7 +15,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from ..domain.models import CommandRecord, Event, jsonable
+from ..domain.models import CommandRecord, Event, jsonable, utc_now_iso
 from ..errors import StorageError
 
 
@@ -160,6 +160,39 @@ class EventStore:
                     );
                     CREATE INDEX IF NOT EXISTS idx_camera_references_created
                         ON camera_references(created_at);
+                    CREATE TABLE IF NOT EXISTS schema_migrations (
+                        version INTEGER PRIMARY KEY,
+                        applied_at TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS piper_operations (
+                        operation_id TEXT PRIMARY KEY,
+                        device_id TEXT NOT NULL,
+                        trajectory_id TEXT NOT NULL,
+                        points_sha256 TEXT NOT NULL,
+                        contract_hash TEXT NOT NULL,
+                        profile_hash TEXT NOT NULL,
+                        intent_id TEXT NOT NULL,
+                        idempotency_key TEXT NOT NULL UNIQUE,
+                        preview_token_hash TEXT NOT NULL,
+                        lease_id TEXT,
+                        holder TEXT,
+                        lease_auto INTEGER NOT NULL,
+                        state TEXT NOT NULL,
+                        reason_code TEXT,
+                        message TEXT,
+                        result_json TEXT,
+                        recovery_json TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_piper_operations_device_state
+                        ON piper_operations(device_id, state);
+                    CREATE UNIQUE INDEX IF NOT EXISTS idx_piper_operations_preview
+                        ON piper_operations(preview_token_hash);
+                    INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                        VALUES (1, strftime('%Y-%m-%dT%H:%M:%SZ','now'));
+                    INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                        VALUES (2, strftime('%Y-%m-%dT%H:%M:%SZ','now'));
                     """
                 )
                 self._conn.commit()
@@ -594,6 +627,192 @@ class EventStore:
             except sqlite3.Error as exc:
                 raise StorageError(f"failed to list camera references: {exc}") from exc
         return [dict(row) for row in rows]
+
+    # ------------------------------------------------------- PiPER operations
+    @staticmethod
+    def _operation_row(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["lease_auto"] = bool(item["lease_auto"])
+        item["result"] = json.loads(item["result_json"]) if item["result_json"] else None
+        item["recovery"] = json.loads(item["recovery_json"] or "{}")
+        item.pop("result_json", None)
+        item.pop("recovery_json", None)
+        return item
+
+    def insert_piper_operation(
+        self,
+        *,
+        operation_id: str,
+        device_id: str,
+        trajectory_id: str,
+        points_sha256: str,
+        contract_hash: str,
+        profile_hash: str,
+        intent_id: str,
+        idempotency_key: str,
+        preview_token_hash: str,
+        lease_id: str | None,
+        holder: str,
+        lease_auto: bool,
+        state: str,
+        created_at: str,
+    ) -> bool:
+        """Insert one operation before a side effect. False means it already exists."""
+        with self._lock:
+            try:
+                cur = self._conn.execute(
+                    """
+                    INSERT OR IGNORE INTO piper_operations(
+                        operation_id, device_id, trajectory_id, points_sha256,
+                        contract_hash, profile_hash, intent_id, idempotency_key,
+                        preview_token_hash, lease_id, holder, lease_auto, state,
+                        reason_code, message, result_json, recovery_json,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL,
+                              NULL, '{}', ?, ?)
+                    """,
+                    (
+                        operation_id,
+                        device_id,
+                        trajectory_id,
+                        points_sha256,
+                        contract_hash,
+                        profile_hash,
+                        intent_id,
+                        idempotency_key,
+                        preview_token_hash,
+                        lease_id,
+                        holder,
+                        1 if lease_auto else 0,
+                        state,
+                        created_at,
+                        created_at,
+                    ),
+                )
+                self._conn.commit()
+                return cur.rowcount > 0
+            except sqlite3.Error as exc:
+                self._conn.rollback()
+                raise StorageError(f"failed to insert operation: {exc}") from exc
+
+    def update_piper_operation(
+        self,
+        operation_id: str,
+        *,
+        state: str,
+        reason_code: str | None = None,
+        message: str | None = None,
+        result: dict[str, Any] | None = None,
+        lease_id: str | None = None,
+        recovery: dict[str, Any] | None = None,
+    ) -> bool:
+        with self._lock:
+            try:
+                cur = self._conn.execute(
+                    """
+                    UPDATE piper_operations
+                    SET state = ?,
+                        reason_code = COALESCE(?, reason_code),
+                        message = COALESCE(?, message),
+                        result_json = COALESCE(?, result_json),
+                        lease_id = COALESCE(?, lease_id),
+                        recovery_json = COALESCE(?, recovery_json),
+                        updated_at = ?
+                    WHERE operation_id = ?
+                    """,
+                    (
+                        state,
+                        reason_code,
+                        message,
+                        json.dumps(jsonable(result), sort_keys=True)
+                        if result is not None
+                        else None,
+                        lease_id,
+                        json.dumps(jsonable(recovery), sort_keys=True)
+                        if recovery is not None
+                        else None,
+                        utc_now_iso(),
+                        operation_id,
+                    ),
+                )
+                self._conn.commit()
+                return cur.rowcount > 0
+            except sqlite3.Error as exc:
+                self._conn.rollback()
+                raise StorageError(f"failed to update operation: {exc}") from exc
+
+    def get_piper_operation(self, operation_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            try:
+                row = self._conn.execute(
+                    "SELECT * FROM piper_operations WHERE operation_id = ?",
+                    (operation_id,),
+                ).fetchone()
+            except sqlite3.Error as exc:
+                raise StorageError(f"failed to read operation: {exc}") from exc
+        return self._operation_row(row) if row is not None else None
+
+    def find_piper_operation_by_preview(self, preview_token_hash: str) -> dict[str, Any] | None:
+        with self._lock:
+            try:
+                row = self._conn.execute(
+                    "SELECT * FROM piper_operations WHERE preview_token_hash = ?",
+                    (preview_token_hash,),
+                ).fetchone()
+            except sqlite3.Error as exc:
+                raise StorageError(f"failed to read operation: {exc}") from exc
+        return self._operation_row(row) if row is not None else None
+
+    def unresolved_piper_operations(self, device_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            try:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM piper_operations
+                    WHERE device_id = ? AND state IN ('SUBMITTING', 'RUNNING', 'OUTCOME_UNKNOWN')
+                    ORDER BY created_at DESC, operation_id DESC
+                    """,
+                    (device_id,),
+                ).fetchall()
+            except sqlite3.Error as exc:
+                raise StorageError(f"failed to list operations: {exc}") from exc
+        return [self._operation_row(row) for row in rows]
+
+    def list_piper_operations(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock:
+            try:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM piper_operations
+                    ORDER BY created_at DESC, operation_id DESC
+                    LIMIT ?
+                    """,
+                    (max(1, min(limit, 200)),),
+                ).fetchall()
+            except sqlite3.Error as exc:
+                raise StorageError(f"failed to list operations: {exc}") from exc
+        return [self._operation_row(row) for row in rows]
+
+    def mark_interrupted_piper_operations(self) -> int:
+        """A restart cannot prove the outcome: never turn it into idle."""
+        with self._lock:
+            try:
+                cur = self._conn.execute(
+                    """
+                    UPDATE piper_operations
+                    SET state = 'OUTCOME_UNKNOWN',
+                        reason_code = 'STUDIO_RESTART',
+                        message = 'the Studio restarted before the terminal result was recorded; verify the arm and the System evidence',
+                        updated_at = ?
+                    WHERE state IN ('SUBMITTING', 'RUNNING')
+                    """,
+                    (utc_now_iso(),),
+                )
+                self._conn.commit()
+                return cur.rowcount
+            except sqlite3.Error as exc:
+                self._conn.rollback()
+                raise StorageError(f"failed to mark interrupted operations: {exc}") from exc
 
     # ------------------------------------------------------------------ reads
     def list_events(

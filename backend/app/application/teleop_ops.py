@@ -72,5 +72,20 @@ class TeleopOperations:
                 )
             )
         except ServiceError as exc:
+            # The stop request already left the Studio. Never turn an audit
+            # failure into "not stopped": keep the real transport result and
+            # report the audit gap separately.
             storage_error = exc.details
-        return {**result, "storage_error": storage_error}
+        accepted = bool(result.get("accepted"))
+        return {
+            **result,
+            "stop_requested": True,
+            "physical_confirmation": "unverified",
+            "layers": {
+                "requested": True,
+                "gateway_accepted": accepted,
+                "physical_validated": False,
+            },
+            "storage_error": storage_error,
+            "audit_incomplete": storage_error is not None,
+        }
