@@ -13,7 +13,7 @@
 | Review start SHA (task document) | `0e78ff96a05b587a5fed7abc781eaf55f2740401` |
 | `BASE_SHA` used for this work | `0e78ff96a05b587a5fed7abc781eaf55f2740401` (`origin/main`, fetched 2026-12-08) |
 | Work branch | `fix/studio-hardening-20261207` |
-| Worktree | `/home/jerichocheng/01_Projects/jcheng-robotics/.worktrees/studio-hardening-20261207` |
+| Worktree | `~/01_Projects/jcheng-robotics/.worktrees/studio-hardening-20261207` (host-local, not a repository path) |
 | Open PRs at start | #49 `docs: sync progress through 2026-12-07` (docs only) |
 | Required check | `studio-gate` (branch protection, `enforce_admins=true`) |
 | Rulesets | `merge-queue` (SQUASH, ALLGREEN) |
