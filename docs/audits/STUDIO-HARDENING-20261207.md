@@ -257,6 +257,18 @@ array with the round-1 fix, the reopened gap and the round-2 reclosure.
 | Auth origins | cookie missing/invalid/foreign Origin and cross-site metadata rejected; same-origin and explicit proxy origin accepted; header scripts unaffected; cookie WS origins enforced |
 | Dependency upgrade (PR #51 branch) | 14 unit, build, 15 E2E, `npm audit` 0 vulnerabilities |
 
+Remote CI for this round:
+
+| PR | Head | Workflow run | Result |
+|---|---|---|---|
+| #52 round-2 hardening | `b51e774` | `47970149227` | success: repo-hygiene, backend-tests, frontend-tests, frontend-build, mock-e2e, consistency, studio-gate |
+| #51 dependency upgrade | `a057e45` | `47969507224` | success: all 7 jobs |
+
+Both PRs are **draft**; `mergeable_state=blocked` is expected from the draft
+state and the required code-owner review. No merge, enqueue, release or deploy
+was performed. `merge_group` for these heads was therefore not exercised; the
+same six jobs feed `studio-gate` for `merge_group`.
+
 The r2 code does **not** make replay executable against the deployed gateway:
 the published schema and the actual command disagree, so execution is
 deliberately refused until the contract owners decide (ST-23). This is a

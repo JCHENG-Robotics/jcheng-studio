@@ -615,7 +615,7 @@
       "root_cause": "The pinned frontend toolchain (react-router 6, zod 3, vite 5, vitest 2, esbuild 0.21) is older than the first patched versions for several advisories; the patches are major-version upgrades.",
       "fix_summary": "A separate draft PR #51 upgrades react-router-dom 7.18.7, zod 4.6.6, vite 6.4.6, vitest 4.1.12 and the Vite 6 toolchain (esbuild 0.25.12; tinypool removed). The isolated branch reports npm audit 0 vulnerabilities and passes unit/build/E2E. It is not merged or deployed, so the default-branch alerts remain until review.",
       "tests": "frontend/SECURITY-UPGRADE-20261208.md; npm test; npm run build; npx playwright test; npm audit",
-      "test_run": "PR #51 branch: 14 unit tests, build exit 0, 15 E2E, npm audit 0 vulnerabilities.",
+      "test_run": "PR #51 branch: 14 unit tests, build exit 0, 15 E2E, npm audit 0; remote CI run 47969507224 all 7 jobs success.",
       "commit": "a057e45 (PR #51 branch, not merged)",
       "external_dependency": "Review and merge of draft PR #51; no auto-deploy or release.",
       "remaining_risk": "Default-branch lockfile still has the 20 alerts until PR #51 is reviewed and merged; no forced audit fix used."
