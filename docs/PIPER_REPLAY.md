@@ -1,11 +1,24 @@
 # PiPER X replay (P3c)
 
-> Status: **Partially verified**, 2026-11-29 (updated 2026-11-30). The Studio
-> relay, local
-> trajectory store, preview token and mock-gateway tests are implemented. On
-> 2026-11-30 the owner removed the operator-facing confirmation phrase and
-> checklist: one **执行回放** click now runs `validate` and then `execute`, and
-> the replay panel merged into the joints surface (`/execute` redirects there).
+> Status: **Partially verified**, 2026-11-29 (updated 2026-12-08). The Studio
+> relay, local trajectory store, preview token and mock-gateway tests are
+> implemented.
+>
+> **2026-12-08 current behavior:** replay is **select → preflight → explicit
+> execute**, not one click. The command must validate against the published
+> `jcheng-interfaces` v0.9.0 schema before any lease/dispatch; the current
+> command does not (it omits per-point velocities/accelerations and carries a
+> non-contract `holder` field), so `validate`/`execute` refuse with
+> `REPLAY_CONTRACT_INVALID` until the contract owners reconcile the shape
+> (ST-23). Do not add zero velocities or change motion semantics in the Studio.
+> Capture absence (`NOT_CONFIGURED`) also blocks by default; only an explicit
+> deployment sole-writer attestation may allow it. The 2026-11-30 one-click
+> description below is **historical**.
+>
+> On 2026-11-30 the owner removed the historical operator-facing confirmation
+> phrase and checklist: one **执行回放** click ran `validate` and then
+> `execute`, and the replay panel merged into the joints surface (`/execute`
+> redirects there).
 > A physical e-stop is planned but not installed. A
 > first supervised hardware replay through the Studio completed one 8 s smoke
 > and aborted one in-flight replay on a system stop. On the same day the first
@@ -38,11 +51,13 @@
 
 The PiPER X workspace exposes the replay panel on the joints surface at
 `/devices/agilex.piper-x/joints` (merged 2026-11-30; the old `/execute` route
-redirects there and keeps `?trajectory=`). It validates and executes one bounded
-`JOINT_TRAJECTORY` through the system layer's single motion entry
-(`POST /v1/motion/validate` + `POST /v1/motion/execute`). The Studio is an
-intent forwarder: it holds no lease authority, never opens CAN or DDS, and
-never executes motion locally. Since 2026-11-30 it requests a **short-lived
+redirects there and keeps `?trajectory=`). It exposes a bounded
+`JOINT_TRAJECTORY` preflight and execution through the system layer's single
+motion entry (`POST /v1/motion/validate` + `POST /v1/motion/execute`). Since
+2026-12-08 the Studio refuses a command that fails the pinned v0.9.0 schema;
+the actual builder currently fails, so execution is unavailable until ST-23 is
+resolved. The Studio is an intent forwarder: it holds no lease authority,
+never opens CAN or DDS, and never executes motion locally. Since 2026-11-30 it requests a **short-lived
 arm lease per validate/execute call** from the system gateway when the operator
 supplies none, and releases it immediately afterwards, so the surface is
 usable without copying a lease id. The system still issues and validates the
@@ -52,11 +67,14 @@ lease, the deadman, the limits and the stop latch.
 
 The PiPER surface is a child of the console router (`configs/consoles.yaml`).
 The PiPER console carries both the capture relay and the replay client; the
-picker can switch consoles without restarting the backend. The replay status
-exposes `capture_connected`, sets `ready=false` while the capture service is
-connected, and `execute` refuses with `REPLAY_CAPTURE_CONNECTED`. The capture
-service and the system gateway are separate external writers of the same CAN
-channel, so the operator must stop/disconnect capture before a replay.
+picker can switch consoles without restarting the backend. The replay status exposes `capture_state` and `ready`; `CONNECTED` and
+`UNKNOWN` block, and `execute` refuses with `REPLAY_CAPTURE_CONNECTED` or
+`REPLAY_CAPTURE_UNKNOWN`. `NOT_CONFIGURED` is not proof of a sole writer and
+blocks by default with `REPLAY_CAPTURE_UNCONFIGURED`; only
+`JCHENG_CAPTURE_ABSENCE_POLICY=attested_sole_writer` plus a written attestation
+may allow it. The capture service and the system gateway are separate external
+writers of the same CAN channel, so the operator must stop/disconnect capture
+before a replay.
 
 The router owns no device, lease or motion path. A console switch is refused
 while the current console has a local UI lease, active motion or a latched
@@ -153,11 +171,14 @@ explicitly.
    `session.py lease` at priority 100 makes the Studio request fail with
    `LEASE_CONFLICT` instead of preempting it; release it first.
 5. Generate a smoke trajectory from the live pose or import an exported
-   episode, clear the cell, and press **执行回放**. The Studio calls the system
+   episode, clear the cell, and press **预检**. Review the preflight summary
+   (device, trajectory hash, contract/profile, duration, confirmation phrase),
+   then acknowledge and press **执行回放**. The Studio calls the system
    `validate` first and only on approval submits `execute`; a rejected
-   validation moves nothing. Since 2026-11-30 the surface is one click (owner
-   decision): the confirmation phrase and checklist are gone, so the physical
-   power cutoff and the stop must already be in place before the click.
+   validation moves nothing. Since 2026-12-08 the command contract gate can
+   still refuse with `REPLAY_CONTRACT_INVALID` (the current command does); that
+   is a fail-closed boundary, not a transient error. The physical power cutoff
+   and the stop must already be in place before any click.
 6. **系统停止** calls the existing `POST /v1/motion/stop` proxy (latches the
    system stop; no lease). On `UNKNOWN`, do not retry: inspect the arm, the
    gateway evidence and the bus, then reset/disarm explicitly.
@@ -189,8 +210,10 @@ measured pose within 0.09 rad of it and never pulls the arm to the start.
   makes the executor's per-frame gate abort the motion and take the
   no-feedback quick stop, which can leave the unbraked arm outside the
   envelope. The executor refreshes the deadman per frame, so the bounded
-  trajectory can finish; the lease expires by TTL, and the next Studio execute
-  releases it before acquiring a new one. It never arms, resets or revokes a
+  trajectory can finish; the lease expires by TTL. An operator must record the
+  recovery and use the explicit release endpoint
+  (`POST /api/piper/replay/operations/{id}/release-lease`); there is no
+  automatic release before the next execute. It never arms, resets or revokes a
   lease; `/v1/safety/arm` and `/v1/safety/reset` remain operator CLI actions. The preview token binds the
   trajectory hash and holder to the execute call; it is a UI guard, not an
   authority. The one-click flow calls validate and execute back to back and

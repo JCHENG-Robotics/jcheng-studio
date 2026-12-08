@@ -11,8 +11,8 @@
 |---|---|
 | `LICENSE` file | none |
 | Code in v0.7.0 | ported backend, UI, configs, tools, tests, the read-only `/v1` REST/WS clients, the M2a session store, the M2b intent client, the M3 replay analysis and a shell gate |
-| Runtime dependencies | FastAPI, uvicorn, pydantic, PyYAML, numpy, websockets; React, React Router, Zod, Zustand, Vite |
-| Test dependencies | `pytest`, `httpx`, `playwright` |
+| Runtime dependencies | FastAPI, uvicorn, pydantic, PyYAML, numpy, websockets, jsonschema; React, React Router, Zod, Zustand, Vite |
+| Test dependencies | `pytest`, `httpx`, `playwright`; `jsonschema` is runtime because the replay gate validates the published contract before dispatch |
 | Existing Studio code | ported from the frozen `jcheng-manipulation` baseline (MIT) at `a08b8b6`; port record in [`docs/MIGRATION.md`](docs/MIGRATION.md) |
 | Vendor code or weights | none copied; the vendor-derived URDF/xacro and meshes were deliberately excluded. The test fixture is a minimal project-authored kinematic file with no vendor mesh data. |
 | Session records | outside the repository; each carries its own handling rule |

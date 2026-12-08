@@ -150,6 +150,12 @@ class RobotService(
         self._pose_gate: PoseGate | None = None
         self._last_task_plan: dict[str, Any] | None = None
         self._lock = threading.RLock()
+        # Replay coordination is initialized eagerly for every service path
+        # (direct backend, router child, unit construction). A lazy getattr
+        # could create two locks under a concurrent first call.
+        self._piper_execute_lock = threading.Lock()
+        self._piper_operation_lock = threading.RLock()
+        self._piper_preview_lock = threading.RLock()
         self._storage_error: str | None = None
         self._tick_error: str | None = None
         # A process restart cannot prove a submitted replay's outcome. Mark

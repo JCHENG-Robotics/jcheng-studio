@@ -210,3 +210,77 @@ Remaining blockers and their release conditions:
 3. **Hardware acceptance** — replay preflight/execute, stop layers, recovery
    and the PiPER surfaces remain offline/mock verified only. A separate
    per-session operator authorization is required for any real motion.
+
+## 5. Round 2 (2026-12-08)
+
+### 5.1 Baseline re-verified
+
+| Item | Result |
+|---|---|
+| `origin/main` at start | `6649030214312166ba9d6fbe5a12fd30def0eb55` (`fix(studio): harden replay admission… (#50)`) |
+| PR #50 | merged; head `e8dedff`, merge commit `6649030` |
+| Merge-queue run | `47961816034` — all 7 jobs success |
+| main push run | `47962057662` — all 7 jobs success |
+| Required check | `studio-gate`; 1 code-owner review; `enforce_admins=true` |
+| Open PR at start | #49 only (docs sync) |
+| Round-2 branch | `fix/studio-hardening-r2-20261208` off `origin/main` |
+| Round-2 backend commit | `2a68d75` — capture/contract/operation-state hardening |
+| Security upgrade branch | `chore/frontend-security-20261208`, commit `a057e45`, draft PR #51 |
+
+### 5.2 Round-2 findings
+
+| ID | Status | Subject |
+|---|---|---|
+| ST-32 | `FIXED_VERIFIED` | `NOT_CONFIGURED` capture admitted replay; absence was not proof of a sole writer. Now default-block, explicit attestation only. |
+| ST-33 | `FIXED_VERIFIED` | `recover` could rewrite `SUBMITTING`/`RUNNING` to `RESOLVED_*` and bypass release's running check; transitions were not atomic. Now active operations are not recoverable/releasable; SQL CAS + per-service locks. |
+| ST-34 | `FIXED_VERIFIED` | The real `MotionCommand` was never validated against the published schema; it omits velocities/accelerations and carries `holder`. Now the exact v0.9.0 schema is vendored/checked and execution refuses `REPLAY_CONTRACT_INVALID`. |
+| ST-35 | `FIXED_VERIFIED` | Preview TTL used wall-clock time; clock jumps could extend/expire it. Now monotonic TTL with a ±86400 s jump test. |
+| ST-09 | reopened → `FIXED_VERIFIED` | Cookie writes/WS accepted missing/invalid Origin; header and cookie credentials were not distinguished. Now cookie writes/WS require same-origin or an explicit allowed proxy origin; header scripts keep working. |
+| ST-31 | `OPEN` (separate PR #51) | 20 Dependabot alerts. Isolated upgrade branch passes `npm audit` 0, tests/build/E2E; not merged/deployed. |
+| ST-23 | `BLOCKED_EXTERNAL` | Cross-repo contract decision + hardware acceptance. Studio side now refuses the incompatible command. |
+
+Round-1 findings keep their original evidence. ST-09 carries a `history`
+array with the round-1 fix, the reopened gap and the round-2 reclosure.
+
+### 5.3 Round-2 verification
+
+| Command | Result |
+|---|---|
+| `python -m pytest tests -o addopts='' -q` (backend) | **335 passed**, exit 0, ~55 s |
+| `npm test` (frontend) | 14 passed |
+| `npm run build` | exit 0 |
+| `npx playwright test` (mock, 3 servers) | 15 passed |
+| `bash scripts/check_studio_offline.sh` | **8/8 steps, exit 0** |
+| Schema validation | vendored v0.9.0 file hash matches; a contract-shaped command passes; the actual Studio command is rejected with `holder`/`velocities`/`accelerations` errors and no gateway motion call |
+| Capture admission | default `NOT_CONFIGURED` blocks; attested sole-writer allows; unrecognized state blocks |
+| Operation concurrency | active recover/release refused; duplicate recovery refused; concurrent release releases once; late result does not overwrite a changed state |
+| Auth origins | cookie missing/invalid/foreign Origin and cross-site metadata rejected; same-origin and explicit proxy origin accepted; header scripts unaffected; cookie WS origins enforced |
+| Dependency upgrade (PR #51 branch) | 14 unit, build, 15 E2E, `npm audit` 0 vulnerabilities |
+
+Remote CI for this round:
+
+| PR | Head | Workflow run | Result |
+|---|---|---|---|
+| #52 round-2 hardening | `b51e774` | `47970149227` | success: repo-hygiene, backend-tests, frontend-tests, frontend-build, mock-e2e, consistency, studio-gate |
+| #51 dependency upgrade | `a057e45` | `47969507224` | success: all 7 jobs |
+
+Both PRs are **draft**; `mergeable_state=blocked` is expected from the draft
+state and the required code-owner review. No merge, enqueue, release or deploy
+was performed. `merge_group` for these heads was therefore not exercised; the
+same six jobs feed `studio-gate` for `merge_group`.
+
+The r2 code does **not** make replay executable against the deployed gateway:
+the published schema and the actual command disagree, so execution is
+deliberately refused until the contract owners decide (ST-23). This is a
+fail-closed outcome, not a release of the replay feature.
+
+### 5.4 Round-2 decision
+
+- Studio-side P1 gaps found in this review are closed (ST-32, ST-33, ST-34,
+  ST-09 reclosure).
+- ST-23 remains the cross-repo/hardware blocker; ST-15 remains the capture API
+  blocker; ST-16/ST-22 remain P2 `OPEN`.
+- ST-31 is fixed and verified on a separate draft PR #51, but not merged or
+  deployed, so the default-branch alerts remain until review.
+- No real robot, CAN/serial/DDS, SSH or tunnel was used. No production lock,
+  deployed contract, tag, release, merge or deployment was changed.

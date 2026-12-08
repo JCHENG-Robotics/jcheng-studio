@@ -378,3 +378,25 @@ Task `STUDIO-HARDENING-20261207` (offline only; no robot, CAN, DDS or SSH).
 - **Verification level**: offline/mock only. The replay, stop, lease and
   hardware boundaries remain **not hardware-verified** in this task; no
   physical safety claim is made or upgraded.
+
+## Round-2 addendum (2026-12-08)
+
+Offline only; no robot, CAN, DDS or SSH.
+
+- Capture absence is no longer treated as a sole-writer proof. `NOT_CONFIGURED`
+  blocks a replay unless a deployment explicitly records an
+  `attested_sole_writer` policy and attestation.
+- Active operations cannot be recovered/released; recover/release/execute use
+  SQL compare-and-set and a per-service operation lock. Duplicate recovery,
+  concurrent release and late results have regression tests.
+- Cookie writes and WebSockets require a valid same-origin (or explicit proxy)
+  Origin; header-authenticated scripts remain supported.
+- The actual replay command is validated against the exact vendored
+  `jcheng-interfaces` v0.9.0 schema. It currently fails (missing velocities/
+  accelerations; extra `holder`), so replay execution is **refused** with
+  `REPLAY_CONTRACT_INVALID` until ST-23 is resolved. This is fail-closed and
+  is not a hardware or deployment claim.
+- The 20 frontend Dependabot alerts have a separate verified upgrade in draft
+  PR #51 (`npm audit` 0, unit/build/E2E pass), not merged or deployed.
+- Verification: backend 335 passed, frontend 14, mock E2E 15, offline gate
+  8/8. Hardware acceptance remains pending and separately authorized.

@@ -16,6 +16,9 @@ prints their values. Identical values are accepted.
 | `JCHENG_STUDIO_CONSOLES` | `ARMPI_CONSOLES_CONFIG` | `configs/consoles.yaml` | Router-only |
 | `JCHENG_STUDIO_DB` | `DB_PATH` | `~/.local/state/armpi-studio/studio.db` | Outside the repository |
 | `JCHENG_STUDIO_DEVICE_CATALOG` | `ARMPI_DEVICE_CATALOG` | `configs/devices/catalog.yaml` | Read-only presentation projection |
+| `JCHENG_STUDIO_ALLOWED_ORIGINS` | `ARMPI_ALLOWED_ORIGINS` | empty | Explicit `http(s)://host[:port]` origins trusted for cookie writes/WS behind a proxy; no wildcard |
+| `JCHENG_CAPTURE_ABSENCE_POLICY` | `ARMPI_CAPTURE_ABSENCE_POLICY` | `block` | `block` or `attested_sole_writer`; absence is not proof of a sole hardware writer |
+| `JCHENG_CAPTURE_ABSENCE_ATTESTATION` | `ARMPI_CAPTURE_ABSENCE_ATTESTATION` | unset | Required non-empty text for `attested_sole_writer`; not returned by the API |
 
 These names are already canonical and have no `ARMPI_*` alias:
 

@@ -621,6 +621,8 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
               <p className="hint">
                 Studio 只在执行时申请一条短租约并在调用后释放；系统层仍是唯一租约权威。
                 取消浏览器请求不等于撤销机器人动作；结果未知时不会自动重试。
+                命令还必须通过与 <span className="mono">jcheng-interfaces v0.9.0</span>{" "}
+                发布 schema 的校验；不兼容时 Studio 拒绝执行，不会补零或改运动语义。
               </p>
             </div>
           )}

@@ -183,6 +183,7 @@ def create_app(
         AuthMiddleware,
         token=resolved.api_token,
         sessions=sessions,
+        allowed_origins=resolved.allowed_origins,
     )
 
     app.include_router(router)

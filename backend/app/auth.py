@@ -113,28 +113,59 @@ def _cookie_token(headers: dict[str, str]) -> str | None:
     return morsel.value if morsel is not None else None
 
 
-def scope_authenticated(scope: Scope, *, token: str | None, sessions: SessionStore) -> bool:
+def auth_method(
+    scope: Scope, *, token: str | None, sessions: SessionStore
+) -> str | None:
+    """Return 'header', 'cookie' or None.
+
+    The two mechanisms have different CSRF properties: a custom header cannot
+    be set by a cross-site form, while a cookie is attached automatically.
+    The caller must apply the cookie Origin rule only to cookie-authenticated
+    requests so a legitimate script using the header is not broken.
+    """
     if not token:
-        return True
+        return "none"
     headers = _headers(scope)
     supplied = headers.get(TOKEN_HEADER, "")
     if supplied and hmac.compare_digest(supplied, token):
-        return True
-    return sessions.validate(_cookie_token(headers))
+        return "header"
+    if sessions.validate(_cookie_token(headers)):
+        return "cookie"
+    return None
 
 
-def _same_origin(scope: Scope, headers: dict[str, str]) -> bool:
+def scope_authenticated(scope: Scope, *, token: str | None, sessions: SessionStore) -> bool:
+    return auth_method(scope, token=token, sessions=sessions) is not None
+
+
+def _origin_allowed(
+    scope: Scope, headers: dict[str, str], allowed_origins: tuple[str, ...]
+) -> bool:
+    """Require a syntactically valid same-origin (or explicitly trusted)
+    Origin for cookie-authenticated unsafe requests and WebSockets.
+
+    No Origin is not accepted for a cookie credential: it would let a
+    non-browser client silently rely on a browser cookie. Header-authenticated
+    requests are exempt because a cross-site page cannot set that header.
+    """
     origin = headers.get("origin")
     if not origin:
-        return True
-    host = headers.get("host", "")
-    if not host:
         return False
     try:
         parsed = urlsplit(origin)
     except ValueError:
         return False
-    return parsed.netloc.lower() == host.lower()
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return False
+    candidate = f"{parsed.scheme}://{parsed.netloc}".lower()
+    if candidate in allowed_origins:
+        return True
+    host = headers.get("host", "").lower()
+    if host and parsed.netloc.lower() == host:
+        if headers.get("sec-fetch-site", "").lower() == "cross-site":
+            return False
+        return True
+    return False
 
 
 class AuthMiddleware:
@@ -146,10 +177,12 @@ class AuthMiddleware:
         *,
         token: str | None,
         sessions: SessionStore,
+        allowed_origins: tuple[str, ...] = (),
     ) -> None:
         self.app = app
         self.token = token
         self.sessions = sessions
+        self.allowed_origins = tuple(origin.lower() for origin in allowed_origins)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in {"http", "websocket"} or not self.token:
@@ -163,28 +196,39 @@ class AuthMiddleware:
         if scope["type"] == "http" and scope.get("method") == "OPTIONS":
             await self.app(scope, receive, send)
             return
+        method = auth_method(
+            scope, token=self.token, sessions=self.sessions
+        )
         if scope["type"] == "http" and scope.get("method") in {
             "POST",
             "PUT",
             "PATCH",
             "DELETE",
         }:
-            # A cross-site form cannot read the response, but it can still
-            # submit a write with the browser's cookie. Reject a foreign
-            # Origin before it reaches a handler.
-            if not _same_origin(scope, headers):
+            # Only a cookie is attached automatically by the browser. A
+            # header-authenticated script is not a CSRF target and keeps
+            # working from a foreign or missing Origin. A cookie write needs
+            # a valid same-origin (or explicitly trusted proxy) Origin.
+            if method == "cookie" and not _origin_allowed(
+                scope, headers, self.allowed_origins
+            ):
                 response = JSONResponse(
                     status_code=403,
                     content={
                         "error": {
                             "code": "CSRF_REJECTED",
-                            "message": "cross-site request rejected",
+                            "message": "cookie-authenticated write requires a "
+                            "same-origin Origin",
                         }
                     },
                 )
                 await response(scope, receive, send)
                 return
-        if scope_authenticated(scope, token=self.token, sessions=self.sessions):
+        if method is not None:
+            if scope["type"] == "websocket" and method == "cookie":
+                if not _origin_allowed(scope, headers, self.allowed_origins):
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
             await self.app(scope, receive, send)
             return
         if scope["type"] == "websocket":

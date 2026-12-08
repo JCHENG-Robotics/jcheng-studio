@@ -6,6 +6,7 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .domain.enums import Mode
 from .domain.mapping import MappingConfig, load_mapping
@@ -115,6 +116,16 @@ class Settings:
     capture_url: str | None = None
     capture_token: str | None = None
     capture_timeout_s: float = 2.0
+    # A replay requires proof that no other process may write the same CAN
+    # bus. "No capture client configured" is not proof. The default blocks;
+    # an explicit deployment attestation may allow the absence, with the
+    # assumption recorded in the status and the audit log.
+    capture_absence_policy: str = "block"
+    capture_absence_attestation: str | None = None
+    # Additional browser origins trusted for cookie-authenticated writes and
+    # WebSockets (a protected reverse proxy may present this origin). No
+    # wildcard is accepted; Host-preserving proxies need no entry.
+    allowed_origins: tuple[str, ...] = ()
     # Deprecated legacy motion (frozen pre-ecosystem gateway). The double
     # switch ARMPI_MODE=legacy + ARMPI_ENABLE_LEGACY_MOTION=1 is the only way
     # to set this; the default runtime never dispatches or stops motion
@@ -237,6 +248,42 @@ class Settings:
             raise ValueError("JCHENG_CAPTURE_TIMEOUT_S must be a number") from exc
         if capture_timeout_s <= 0:
             raise ValueError("JCHENG_CAPTURE_TIMEOUT_S must be positive")
+        capture_absence_policy = (
+            _alias("JCHENG_CAPTURE_ABSENCE_POLICY", "ARMPI_CAPTURE_ABSENCE_POLICY")
+            or "block"
+        ).strip().lower()
+        if capture_absence_policy not in {"block", "attested_sole_writer"}:
+            raise ValueError(
+                "JCHENG_CAPTURE_ABSENCE_POLICY must be 'block' or "
+                "'attested_sole_writer'"
+            )
+        capture_absence_attestation = (
+            _alias(
+                "JCHENG_CAPTURE_ABSENCE_ATTESTATION",
+                "ARMPI_CAPTURE_ABSENCE_ATTESTATION",
+            )
+            or ""
+        ).strip() or None
+        if capture_absence_policy == "attested_sole_writer" and not capture_absence_attestation:
+            raise ValueError(
+                "JCHENG_CAPTURE_ABSENCE_POLICY=attested_sole_writer requires "
+                "JCHENG_CAPTURE_ABSENCE_ATTESTATION"
+            )
+        raw_origins = (
+            _alias("JCHENG_STUDIO_ALLOWED_ORIGINS", "ARMPI_ALLOWED_ORIGINS") or ""
+        )
+        allowed_origins: list[str] = []
+        for item in raw_origins.split(","):
+            origin = item.strip().rstrip("/")
+            if not origin:
+                continue
+            parsed = urlsplit(origin)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc or "*" in origin:
+                raise ValueError(
+                    "JCHENG_STUDIO_ALLOWED_ORIGINS must contain explicit "
+                    "http(s) origins, never a wildcard"
+                )
+            allowed_origins.append(f"{parsed.scheme}://{parsed.netloc}".lower())
 
         # A mock process must never reach a real system gateway. Clear the /v1
         # coordinates (and therefore the system stop and intent transport) and
@@ -435,6 +482,9 @@ class Settings:
             capture_url=capture_url,
             capture_token=capture_token,
             capture_timeout_s=capture_timeout_s,
+            capture_absence_policy=capture_absence_policy,
+            capture_absence_attestation=capture_absence_attestation,
+            allowed_origins=tuple(allowed_origins),
             legacy_motion_enabled=legacy_motion_enabled,
             system_intent_enabled=system_intent_enabled,
             system_intent_lease_holder=system_intent_lease_holder,

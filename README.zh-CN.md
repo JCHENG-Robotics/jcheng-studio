@@ -289,4 +289,13 @@ tools/studio/start_studio.sh --demo
 > 需显式恢复；写请求绑定设备上下文；离线门禁汇总仓库、后端、前端、构建、mock E2E
 > 与一致性检查。详见
 > [`docs/audits/STUDIO-HARDENING-20261207.md`](docs/audits/STUDIO-HARDENING-20261207.md)。
+>
+> 2026-12-08 第二轮：未配置采集服务（`NOT_CONFIGURED`）默认拒绝回放，只有部署方
+> 写下明确的唯一写者声明才允许；进行中的 `SUBMITTING`/`RUNNING` 操作不能被恢复或
+> 释放（SQL CAS + 操作锁）；Cookie 写请求和 WebSocket 要求合法同源（或显式允许的
+> 反向代理源），脚本请求头认证不受影响；预览 TTL 使用单调时钟。实际回放命令按
+> `jcheng-interfaces` v0.9.0 精确 schema 校验，当前因缺少逐点 velocities/accelerations
+> 且带有契约外的 `holder` 字段而被拒绝（`REPLAY_CONTRACT_INVALID`）。在契约负责人
+> 与部署网关达成一致（ST-23）前，回放执行保持不可用；Studio 不补零、不改运动语义。
+> 20 条前端 Dependabot 告警已在独立草稿 PR #51 完成验证性升级，未合并、未部署。
 > English canonical; the Chinese README is a translation.
