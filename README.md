@@ -62,8 +62,18 @@
 > velocities/accelerations and carries a non-contract `holder` field. Replay
 > execution stays unavailable until the contract owners reconcile it (ST-23);
 > no zero filling or motion-semantic change was made. The 20 frontend
-> Dependabot alerts have a separate verified upgrade in draft PR #51, not
-> merged or deployed.
+> Dependabot alerts were resolved by PR #51 (merged as `2e6c8bb`); a post-merge
+> re-read shows 0 open Dependabot alerts and 0 npm audit vulnerabilities.
+>
+> 2026-12-08 targeted closure: replay `validate` now performs the local
+> command-shape check **before** any lease write; an invalid command makes no
+> `POST/DELETE /v1/leases` and no motion call. Origin comparison is a full
+> `(scheme, host, effective port)` check with default-port and WS/WSS
+> normalization; path/query/fragment/userinfo and cross-site metadata are
+> rejected, while header-token scripts remain supported. Replay tests use an
+> explicit contract-valid fixture for the state machine; the real builder is
+> tested separately and still refused. ST-23 decision material is in
+> [`docs/operations/ST-23-CONTRACT-DECISION.md`](docs/operations/ST-23-CONTRACT-DECISION.md).
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the

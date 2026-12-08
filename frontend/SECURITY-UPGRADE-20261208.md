@@ -5,6 +5,12 @@ upgrades the frontend toolchain and two runtime libraries to resolve the
 Dependabot alerts on the default-branch lockfile. It does not change the
 Studio's motion, device or authentication semantics.
 
+**Current status (2026-12-08): merged as `2e6c8bb` (PR #51).** The combined
+merge-queue run `47971251294` and main run `47971529639` succeeded. A post-merge
+re-read of the GitHub Dependabot API (`state=open`) returned **0 alerts**, and
+`npm audit --package-lock-only` returned **0 vulnerabilities** on `main`. The
+upgrade is merged but not deployed.
+
 ## Alerts verified
 
 Source: GitHub Dependabot alert API, `JCHENG-Robotics/jcheng-studio`,
@@ -75,6 +81,6 @@ advisory rows per package/path; the package-level set is covered above.
 | `npx playwright test` (mock, 3 servers) | 15 passed |
 | `npm audit` | 0 vulnerabilities |
 
-This branch is **not merged, released or deployed**. It is a separate draft PR
-so the security upgrade can be reviewed independently from the replay/state
-machine hardening.
+This change is merged but **not released or deployed**. It remains independent
+from the replay/state-machine hardening so its review and rollback are
+separate.

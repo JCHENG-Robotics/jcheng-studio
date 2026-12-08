@@ -170,10 +170,10 @@
       "preconditions": "A remote deployment is configured with ARMPI_BACKEND_TOKEN.",
       "reproduction": "Build the frontend with a VITE_API_TOKEN value; the token is embedded in dist and appended to WS/MJPEG URLs.",
       "root_cause": "Vite VITE_* values are public build inputs; the client appended the token as a query parameter.",
-      "fix_summary": "Round 1 removed VITE/query tokens and introduced the HttpOnly SameSite=Strict session cookie. Round 2 distinguishes cookie from header credentials: cookie-authenticated writes and WebSockets require a syntactically valid same-origin (or explicitly allowlisted proxy) Origin; missing, malformed and foreign Origins are rejected; header-authenticated scripts are exempt from the cookie CSRF rule. Allowed origins are explicit and wildcards are rejected.",
-      "tests": "backend/tests/test_auth.py (14 cases: header, cookie, missing/invalid/foreign Origin, Sec-Fetch-Site, trusted proxy, WS origins, throttling, query-token rejection); scripts/check_build_secret_guard.sh; frontend/e2e/auth.spec.ts",
-      "test_run": "Round 2: backend 335 passed; auth 14 passed; offline gate 8/8; E2E 15 passed.",
-      "commit": "3de1f50 + 2a68d75",
+      "fix_summary": "Round 1 removed VITE/query tokens and introduced the session cookie. Round 2 separated cookie and header credentials and required an Origin for cookie writes/WS. Round 3 makes the comparison a full normalized (scheme, host, effective port) tuple: scheme mismatch, non-default port mismatch, path/query/fragment/userinfo and cross-site metadata are rejected; default ports and WS/WSS requests normalize correctly. Header-token scripts remain exempt.",
+      "tests": "backend/tests/test_origin.py (11 cases); backend/tests/test_auth.py (20 cases); scripts/check_build_secret_guard.sh; frontend/e2e/auth.spec.ts",
+      "test_run": "Round 3: origin+auth 44 passed; full backend 366 passed; offline gate 8/8; E2E 15 passed.",
+      "commit": "3de1f50 + 2a68d75 + a5a12e7",
       "external_dependency": "",
       "remaining_risk": "",
       "history": [
@@ -194,6 +194,18 @@
           "round": 2,
           "status": "FIXED_VERIFIED",
           "evidence": "auth_method split; cookie writes/WS require same-origin or explicit allowlist; header scripts keep working; 14 auth tests"
+        },
+        {
+          "date": "2026-12-08",
+          "round": 3,
+          "status": "REOPENED",
+          "reason": "Origin comparison used netloc == Host only: scheme, default/effective port, path/query/fragment/userinfo and WS/WSS normalization were not checked; an allowlisted origin could also bypass a cross-site fetch signal"
+        },
+        {
+          "date": "2026-12-08",
+          "round": 3,
+          "status": "FIXED_VERIFIED",
+          "evidence": "strict origin.py tuple comparison; cross-site veto; path/query/userinfo rejected; default port and WS/WSS tests; backend/tests/test_origin.py + test_auth.py"
         }
       ]
     },
@@ -464,11 +476,11 @@
       "preconditions": "The system gateway strictly validates MotionCommand against the published schema.",
       "reproduction": "The Studio sends trajectory points with positions and time_from_start only; JointTrajectoryPoint requires velocities and accelerations.",
       "root_cause": "The command builder targets the deployed gateway's looser accepted shape, not the published schema.",
-      "fix_summary": "The Studio now validates its actual MotionCommand against the published jcheng-interfaces v0.9.0 messages schema (vendored byte-for-byte, SHA-256 checked) before any gateway call. The current command is not contract-valid: it omits per-point velocities/accelerations and carries a non-contract holder field. The Studio refuses it with REPLAY_CONTRACT_INVALID; it does not add zero velocities or change motion semantics. The cross-repo contract decision and hardware acceptance remain blocked.",
-      "tests": "backend/tests/test_contract_schema.py (hash, valid command, actual command errors); backend/tests/test_piper_replay.py::test_real_command_is_refused_by_the_published_contract",
-      "test_run": "Round 2 offline: schema tests 3 passed; refusal test passes with no gateway motion call; full backend 335 passed.",
-      "commit": "2a68d75",
-      "external_dependency": "jcheng-interfaces contract review and the deployed gateway's accepted command shape.",
+      "fix_summary": "The Studio validates its actual MotionCommand against the vendored jcheng-interfaces v0.9.0 schema and refuses the current command. Read-only offline decision material now explains the schema/Studio/System drift for velocities, accelerations and holder, with a compatibility matrix, four options, migration impact and a minimal cross-repo test list. Replay remains refused; no contract or motion change was made.",
+      "tests": "backend/tests/test_contract_schema.py; backend/tests/test_piper_replay.py::test_real_command_is_refused_before_any_lease_or_motion; ::test_execute_also_refuses_the_real_command_before_lease_or_motion; docs/operations/ST-23-CONTRACT-DECISION.md",
+      "test_run": "Round 3: schema tests 3 passed; validate/execute refusal tests prove no lease POST/DELETE and no motion call; full backend 366 passed.",
+      "commit": "2a68d75 + a5a12e7",
+      "external_dependency": "jcheng-interfaces contract decision and a deployed System/gateway review; hardware acceptance separate.",
       "remaining_risk": "Replay execution is intentionally unavailable until the contract and deployed gateway are reconciled; no hardware claim."
     },
     {
@@ -606,19 +618,33 @@
       "id": "ST-31",
       "severity": "P2",
       "evidence_status": "audit_confirmed",
-      "status": "OPEN",
+      "status": "FIXED_VERIFIED",
       "affected_paths": [
         "frontend/package-lock.json"
       ],
       "preconditions": "GitHub Dependabot scans the default branch lockfile.",
       "reproduction": "The repository reports 20 open Dependabot alerts (3 critical, 3 high, 13 moderate, 1 low) on the default branch, queried 2026-12-08.",
       "root_cause": "The pinned frontend toolchain (react-router 6, zod 3, vite 5, vitest 2, esbuild 0.21) is older than the first patched versions for several advisories; the patches are major-version upgrades.",
-      "fix_summary": "A separate draft PR #51 upgrades react-router-dom 7.18.7, zod 4.6.6, vite 6.4.6, vitest 4.1.12 and the Vite 6 toolchain (esbuild 0.25.12; tinypool removed). The isolated branch reports npm audit 0 vulnerabilities and passes unit/build/E2E. It is not merged or deployed, so the default-branch alerts remain until review.",
+      "fix_summary": "PR #51 merged as 2e6c8bb: react-router-dom 7.18.7, zod 4.6.6, vite 6.4.6, vitest 4.1.12, esbuild 0.25.12 via Vite 6, tinypool removed via Vitest 4. Post-merge GitHub Dependabot API re-read: 0 open alerts; npm audit --package-lock-only: 0 vulnerabilities. Not deployed.",
       "tests": "frontend/SECURITY-UPGRADE-20261208.md; npm test; npm run build; npx playwright test; npm audit",
-      "test_run": "PR #51 branch: 14 unit tests, build exit 0, 15 E2E, npm audit 0; remote CI run 47969507224 all 7 jobs success.",
-      "commit": "a057e45 (PR #51 branch, not merged)",
-      "external_dependency": "Review and merge of draft PR #51; no auto-deploy or release.",
-      "remaining_risk": "Default-branch lockfile still has the 20 alerts until PR #51 is reviewed and merged; no forced audit fix used."
+      "test_run": "PR #51 CI run 47969507224: 7/7 jobs success. Post-merge 2026-12-08: Dependabot open=0; npm audit total=0.",
+      "commit": "a057e45 merged as 2e6c8bb",
+      "external_dependency": "",
+      "remaining_risk": "A future advisory can reappear; the scheduled Dependabot/npm audit scan remains the monitor. No deployment claim.",
+      "history": [
+        {
+          "date": "2026-12-08",
+          "round": 2,
+          "status": "OPEN",
+          "evidence": "20 alerts; separate draft PR #51 with isolated upgrade and 0 audit findings"
+        },
+        {
+          "date": "2026-12-08",
+          "round": 3,
+          "status": "FIXED_VERIFIED",
+          "evidence": "PR #51 merged 2e6c8bb; combined merge_group/main CI success; 0 open Dependabot alerts; npm audit 0"
+        }
+      ]
     },
     {
       "id": "ST-32",
@@ -676,9 +702,9 @@
       "reproduction": "The real command omits velocities/accelerations and includes holder; a loose hand-written check would accept it. The published v0.9.0 schema rejects it.",
       "root_cause": "No schema validation against the published contract was performed before dispatch.",
       "fix_summary": "The exact jcheng-interfaces v0.9.0 messages schema is vendored with SHA-256 provenance and validated with jsonschema draft 2020-12 before any lease/dispatch. The real command is refused with REPLAY_CONTRACT_INVALID and specific errors; no zero filling or motion-semantic change. ST-23 remains the cross-repo/hardware blocker.",
-      "tests": "backend/tests/test_contract_schema.py (3 cases); backend/tests/test_piper_replay.py::test_real_command_is_refused_by_the_published_contract",
-      "test_run": "Schema tests 3 passed; refusal test passes and no gateway motion call occurs.",
-      "commit": "2a68d75",
+      "tests": "backend/tests/test_contract_schema.py (3 cases); backend/tests/test_piper_replay.py::test_real_command_is_refused_before_any_lease_or_motion; ::test_execute_also_refuses_the_real_command_before_lease_or_motion",
+      "test_run": "Round 3: refusal happens before any lease POST/DELETE or motion call; full backend 366 passed.",
+      "commit": "2a68d75 + a5a12e7",
       "external_dependency": "Contract owners and deployed gateway must reconcile the command shape; hardware acceptance separate.",
       "remaining_risk": ""
     },
@@ -700,6 +726,44 @@
       "commit": "2a68d75",
       "external_dependency": "",
       "remaining_risk": ""
+    },
+    {
+      "id": "ST-36",
+      "severity": "P1",
+      "evidence_status": "reproduced",
+      "status": "FIXED_VERIFIED",
+      "affected_paths": [
+        "backend/app/application/piper_replay_ops.py",
+        "backend/tests/test_piper_replay.py"
+      ],
+      "preconditions": "Replay enabled; validate with an auto lease and a command that fails the published schema.",
+      "reproduction": "Before the fix, piper_replay_validate acquired the short-lived lease first and only then validated the command shape, so an invalid command still POSTed /v1/leases and DELETEd it.",
+      "root_cause": "The local shape check was placed after lease acquisition; explicit and auto-lease paths were not ordered consistently with execute.",
+      "fix_summary": "The local shape is built with a placeholder lease and validated before any lease write; only then is the auto lease acquired and the final command re-validated. Execute uses the same local-first rule. Tests use the real builder and assert no lease POST/DELETE and no motion call.",
+      "tests": "backend/tests/test_piper_replay.py::test_real_command_is_refused_before_any_lease_or_motion; ::test_execute_also_refuses_the_real_command_before_lease_or_motion",
+      "test_run": "Round 3: both tests pass; no lease or motion requests occur; full backend 366 passed.",
+      "commit": "a5a12e7",
+      "external_dependency": "",
+      "remaining_risk": ""
+    },
+    {
+      "id": "ST-37",
+      "severity": "P2",
+      "evidence_status": "audit_confirmed",
+      "status": "FIXED_VERIFIED",
+      "affected_paths": [
+        "backend/tests/test_piper_replay.py",
+        "backend/tests/test_contract_schema.py"
+      ],
+      "preconditions": "A test that exercises the real command builder runs in the same module as an autouse command double.",
+      "reproduction": "The autouse fixture replaced trajectory_command for every test in the module, so a future test could accidentally verify the double instead of the production builder.",
+      "root_cause": "The state-machine tests needed a schema-valid command, and an autouse fixture made every test use it silently.",
+      "fix_summary": "The double is an explicit schema_valid_command fixture requested by state-machine tests only. Real-builder tests (validate/execute refusal) and the pure schema tests do not request it. The three evidence classes are documented: valid-double state machine, real command refused, and real command passing the full adapter chain (not established).",
+      "tests": "backend/tests/test_piper_replay.py (explicit fixture); backend/tests/test_contract_schema.py; docs/audits/STUDIO-HARDENING-20261207.md round 3",
+      "test_run": "Round 3: replay tests 39 passed; real-builder refusal tests execute the unmodified builder.",
+      "commit": "a5a12e7",
+      "external_dependency": "",
+      "remaining_risk": "The third conclusion (real command through the full adapter chain) remains not established and is not claimed."
     }
   ]
 }
