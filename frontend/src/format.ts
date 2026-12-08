@@ -4,7 +4,8 @@ import type { DisplayUnit, TimeMode } from "./store/robotStore";
 const RAD_TO_DEG = 180 / Math.PI;
 
 export function formatNumber(value: number | null | undefined, decimals = 3): string {
-  if (value === null || value === undefined || Number.isNaN(value)) {
+  // Missing, NaN and ±Infinity are unknown values, not zero.
+  if (value === null || value === undefined || !Number.isFinite(value)) {
     return "—";
   }
   return value.toFixed(decimals);
@@ -15,7 +16,7 @@ export function formatAngle(
   unit: DisplayUnit,
   decimals = 3,
 ): string {
-  if (value === null || value === undefined || Number.isNaN(value)) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
     return "不可用";
   }
   const converted = unit === "deg" ? value * RAD_TO_DEG : value;
@@ -23,7 +24,7 @@ export function formatAngle(
 }
 
 export function formatAge(ageMs: number | null | undefined): string {
-  if (ageMs === null || ageMs === undefined) {
+  if (ageMs === null || ageMs === undefined || !Number.isFinite(ageMs)) {
     return "不可用";
   }
   if (ageMs < 1000) {

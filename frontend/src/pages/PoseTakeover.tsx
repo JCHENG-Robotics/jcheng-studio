@@ -154,8 +154,12 @@ export function PoseTakeover() {
   const hardwareBlocked = robot.mode === "hardware" && !robot.capabilities.hardware_motion;
   const safetyReady = diagnostics.safety.ready;
   const previewExpired = preview?.expires_at ? new Date(preview.expires_at).getTime() <= now : false;
+  // T12-B retired the local legacy transport: preview/planning stays readable,
+  // but no Studio control may dispatch it.
+  const legacyMotionRetired = true;
   const canExecuteBase = Boolean(
-    preview?.valid &&
+    !legacyMotionRetired &&
+      preview?.valid &&
       preview.preview_token &&
       lease &&
       !hardwareBlocked &&
@@ -168,6 +172,9 @@ export function PoseTakeover() {
   const canExecuteGrip = canExecuteBase && previewKind === "grip";
 
   const disabledReason = (() => {
+    if (legacyMotionRetired) {
+      return "legacy 运动与停止通道已退役（T12-B，HTTP 410）；本页只保留只读预览。";
+    }
     if (hardwareBlocked) return "硬件运动未启用（后端或网关已关闭运动）";
     if (!preview) return "先完成预览";
     if (!preview.valid) return "预览未通过，检查错误与姿态门禁";
@@ -591,7 +598,7 @@ export function PoseTakeover() {
               执行姿态（需确认）
             </Button>
             <Button variant="secondary" onClick={() => void handleStop()} disabled={busy}>
-              停止请求
+              停止请求（已退役）
             </Button>
             {!lease && (
               <Button variant="ghost" onClick={() => void handleAcquire()} disabled={busy}>

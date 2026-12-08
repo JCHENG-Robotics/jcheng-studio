@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, Outlet, useParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { Button, ErrorBanner, StatusChip } from "../../components/ui";
+import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { useDeviceCatalog, useDevice } from "../../devices/DeviceCatalog";
 import {
   DataStatusChip,
@@ -116,7 +117,11 @@ export function DeviceWorkspace() {
         </div>
       )}
 
-      <Outlet />
+      {/* Remount the surface when the device console context changes: old
+          forms, previews and subscriptions must not survive a switch. */}
+      <ErrorBoundary key={`${device.id}:${consoles?.context ?? "direct"}`}>
+        <Outlet />
+      </ErrorBoundary>
     </div>
   );
 }

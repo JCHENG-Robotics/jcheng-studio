@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useMatch } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { StopResult } from "../api/types";
+import type { BuildInfo, SystemStopResult } from "../api/types";
+import { useAuth } from "./AuthGate";
 import { useDeviceCatalog } from "../devices/DeviceCatalog";
 import { DeviceStatusChip } from "../devices/ui";
 import { formatAge, formatClock, highestFaultLevel, maxFeedbackAge } from "../format";
-import { connectionLabel, modeLabel, severityLabel, stopStateLabel } from "../labels";
+import { connectionLabel, modeLabel, severityLabel } from "../labels";
 import { usePreferences, useRobotStore } from "../store/robotStore";
 import { getSessionId } from "../session";
 import { Button, SourceBadge, StatusChip } from "./ui";
@@ -28,11 +29,39 @@ export function AppShell() {
   const error = useRobotStore((store) => store.error);
   const setLease = useRobotStore((store) => store.setLease);
   const preferences = usePreferences();
-  const { catalog } = useDeviceCatalog();
-  const [stopResult, setStopResult] = useState<StopResult | null>(null);
+  const { catalog, consoles, contextError, dismissContextError } = useDeviceCatalog();
+  const auth = useAuth();
+  const [stopResult, setStopResult] = useState<SystemStopResult | null>(null);
   const [stopBusy, setStopBusy] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
+  const [buildInfo, setBuildInfo] = useState<BuildInfo | null>(null);
   const sessionId = getSessionId();
+  const activeConsole = consoles?.consoles.find((item) => item.active) ?? null;
+  // Only a console registered with a system gateway has a known stop target.
+  // The legacy ArmPi stop path is retired; the button must not pretend a
+  // local adapter stop exists.
+  const stopConfigured = Boolean(
+    activeConsole && (activeConsole.gateway_v1 || activeConsole.piper_replay),
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .buildInfo()
+      .then((payload) => {
+        if (!cancelled) setBuildInfo(payload);
+      })
+      .catch(() => {
+        // Build identity is diagnostic; a missing endpoint must not block the
+        // console. The footer then shows the UI version only.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const versionMismatch =
+    buildInfo != null && buildInfo.product_version !== __STUDIO_UI_VERSION__;
 
   const surfaceMatch = useMatch("/devices/:deviceId/*");
   const exactMatch = useMatch("/devices/:deviceId");
@@ -64,9 +93,10 @@ export function AppShell() {
     setStopBusy(true);
     setStopError(null);
     try {
-      const result = await api.stop({
-        sessionId,
-        leaseId: lease?.lease_id,
+      const result = await api.systemStop({
+        operatorId: "jcheng-studio",
+        reason: "operator stop from the console",
+        deviceId: catalog?.active_device_id,
       });
       setStopResult(result);
     } catch (caught) {
@@ -236,15 +266,20 @@ export function AppShell() {
           <Button
             variant="danger"
             onClick={() => void handleStop()}
-            disabled={stopBusy}
-            title="软件停止请求，作用于本后端的本地适配器；非急停，物理断电是最终防护"
+            disabled={stopBusy || !stopConfigured}
+            title={
+              stopConfigured
+                ? "向当前设备的 System 请求停止/锁存；HTTP 成功不等于物理停止确认。Studio 不是硬件急停，不承诺位置保持。"
+                : "该设备没有已登记的系统停止通道；legacy 停止已退役。请按现场规程处置。"
+            }
           >
-            {stopBusy
-              ? "停止请求中…"
-              : armPiActive
-                ? "停止请求"
-                : "停止本后端"}
+            {stopBusy ? "停止请求中…" : "系统软件停止"}
           </Button>
+          {auth.required && (
+            <Button variant="ghost" onClick={() => void auth.logout()}>
+              退出登录
+            </Button>
+          )}
         </div>
       </header>
 
@@ -253,7 +288,21 @@ export function AppShell() {
           状态 WebSocket 未连接；页面会使用 HTTP 轮询回退。请检查后端是否运行。
         </div>
       )}
+      {versionMismatch && (
+        <div className="ws-banner">
+          前后端构建版本不一致：界面 {__STUDIO_UI_VERSION__}，后端{" "}
+          {buildInfo?.product_version}。请确认部署的是同一构建。
+        </div>
+      )}
       {error && <div className="global-error">{error}</div>}
+      {contextError && (
+        <div className="error-banner">
+          <span>{contextError}</span>
+          <button type="button" className="link-button" onClick={dismissContextError}>
+            关闭
+          </button>
+        </div>
+      )}
       {stopError && (
         <div className="error-banner">
           <span>停止请求失败：{stopError}</span>
@@ -265,17 +314,19 @@ export function AppShell() {
       {stopResult && (
         <div className="stop-banner">
           <StatusChip
-            tone={
-              stopResult.state === "StopObserved"
-                ? "ok"
-                : stopResult.state === "StopUnknown"
-                  ? "fault"
-                  : "warning"
+            tone={stopResult.accepted ? "warning" : "fault"}
+            label={
+              stopResult.accepted
+                ? "STOP_REQUESTED · 网关已接受"
+                : "STOP_REQUESTED · 网关未接受"
             }
-            label={stopStateLabel(stopResult.state)}
+            detail={stopResult.device_id}
           />
-          <span>{stopResult.detail}</span>
-          <span className="muted">{stopResult.evidence}</span>
+          <span>
+            目标 {stopResult.device_id ?? catalog?.active_device_id ?? "—"}；
+            物理停止未确认（{stopResult.physical_confirmation ?? "unverified"}）。
+            HTTP 成功不等于物理停止；Studio 不是硬件急停。
+          </span>
           <button type="button" className="link-button" onClick={() => setStopResult(null)}>
             关闭
           </button>
@@ -307,7 +358,11 @@ export function AppShell() {
             ? formatClock(lastEvent.wall_time, preferences.timeMode)
             : "—"}
         </span>
-        <span>后端：{String(diagnostics?.environment.backend_version ?? "—")}</span>
+        <span>
+          产品：{buildInfo?.product_version ?? "—"} · 前端：{__STUDIO_UI_VERSION__}
+          {" · "}API：{buildInfo?.api_version ?? "—"}
+        </span>
+        <span>源码：{buildInfo?.studio_commit?.slice(0, 12) ?? "unknown"}</span>
         <span>时钟：{preferences.timeMode === "utc" ? "UTC" : "本地"}</span>
       </footer>
     </div>

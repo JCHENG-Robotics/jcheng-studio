@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { AuthGate } from "./components/AuthGate";
 import { DeviceCatalogProvider } from "./devices/DeviceCatalog";
 import { useRobotStream } from "./hooks/useRobotStream";
 import { DevicePicker } from "./pages/devices/DevicePicker";
@@ -9,7 +10,7 @@ import { DataCollection } from "./pages/DataCollection";
 
 const ARMPI = "hiwonder.armpi-ultra";
 
-export default function App() {
+function StudioRoutes() {
   useRobotStream();
   return (
     <DeviceCatalogProvider>
@@ -68,5 +69,13 @@ export default function App() {
         </Route>
       </Routes>
     </DeviceCatalogProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthGate>
+      <StudioRoutes />
+    </AuthGate>
   );
 }
