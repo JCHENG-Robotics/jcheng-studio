@@ -3,6 +3,7 @@ import { api, ApiError } from "../../api/client";
 import type { DeviceEntry, GatewayV1Status } from "../../api/types";
 import { Button, Card, KeyValue, StatusChip } from "../../components/ui";
 import { DeviceStatusChip } from "../../devices/ui";
+import { KicEvidence } from "./KicEvidence";
 
 export function PiperDiagnostics({ device }: { device: DeviceEntry }) {
   const [probe, setProbe] = useState<GatewayV1Status | null>(null);
@@ -25,6 +26,7 @@ export function PiperDiagnostics({ device }: { device: DeviceEntry }) {
 
   return (
     <div className="page">
+      <KicEvidence />
       <div className="grid grid-2">
         <Card title="接入与传输" subtitle="Studio 的边界：HTTP 只读，无设备句柄">
           <div className="kv-list">

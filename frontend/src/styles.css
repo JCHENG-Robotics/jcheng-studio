@@ -2448,6 +2448,60 @@ select:focus-visible {
   word-break: break-all;
 }
 
+.kic-evidence {
+  min-width: 0;
+}
+
+.kic-evidence-picker {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-bottom: 12px;
+}
+
+.kic-evidence-picker button {
+  min-height: 40px;
+}
+
+.kic-evidence-picker p {
+  margin: 0;
+}
+
+.kic-evidence .key-value-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kic-evidence-token {
+  overflow-wrap: anywhere;
+}
+
+span.kic-evidence-token {
+  display: block;
+  margin-top: 4px;
+}
+
+.kic-evidence-heading {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+
+.kic-evidence-details {
+  margin-top: 12px;
+}
+
+.kic-evidence-details summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+@media (max-width: 580px) {
+  .kic-evidence .key-value {
+    display: grid;
+    grid-template-columns: minmax(76px, 35%) minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 980px) {
   .device-header {
     flex-direction: column;
