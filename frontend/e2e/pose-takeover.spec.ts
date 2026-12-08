@@ -28,21 +28,15 @@ test.describe("Pose Takeover (mock pose scope)", () => {
     await expect(preview).toContainText("目标 TCP");
     await expect(preview).toContainText("桌面余量");
 
-    await page.getByRole("button", { name: "执行姿态（需确认）" }).click();
-    const dialog = page.getByRole("dialog", { name: "确认姿态命令" });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "确认执行" }).click();
-
-    const command = page.locator("section", {
-      has: page.getByRole("heading", { name: /命令状态/ }),
-    });
-    await expect(command).toBeVisible();
-    await expect(command.getByText("已完成", { exact: true }).first()).toBeVisible({
-      timeout: 15_000,
-    });
+    // T12-B retired the legacy transport: the plan is readable, execution is
+    // visibly disabled and nothing is dispatched.
+    await expect(page.getByText(/legacy 运动与停止通道已退役/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "执行姿态（需确认）" }),
+    ).toBeDisabled();
 
     // Release the lease so the next run starts clean.
-    await page.getByRole("link", { name: "总览" }).click();
+    await page.getByRole("link", { name: "总览", exact: true }).click();
     await page.getByRole("button", { name: "释放控制权" }).click();
     await expect(page.getByText("当前没有控制权")).toBeVisible();
   });
