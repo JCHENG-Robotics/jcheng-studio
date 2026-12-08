@@ -33,6 +33,10 @@
 > `evidence/20261129_piper_teach_replay/`; the registered-pose arrival is in
 > `evidence/20261130_piper_pose_arrival/`.
 
+## Offline PiPER X diagnostics (2026-12-08)
+
+The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) reports a successful production build, 14 frontend unit tests, 366 backend tests and 16 mock browser tests. The viewer displays recorded evidence and adds no hardware or calibration acceptance.
+
 ## Main branch (2026-12-07)
 
 Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.yaml](capability.yaml) ([#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48), 2026-12-07). The repository CI passed on the updated main commit. The dated evidence below retains its original contract version and scope. The read-only `/data-collection` page and `GET /api/data-collection` expose the learning-side inventory ([#47](https://github.com/JCHENG-Robotics/jcheng-studio/pull/47)). The merged change records 15 backend tests passing and a successful frontend build.

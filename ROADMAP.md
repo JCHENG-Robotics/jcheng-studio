@@ -32,6 +32,10 @@
 > The deployed gateway used in the 2026-12-01 M4 evidence was still
 > v0.5.0; the Studio main branch targets v0.9.0, so migrate or set an explicit hash.
 
+## Offline PiPER X diagnostics (2026-12-08)
+
+The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway. Keep the diagnostic import read-only. Physical calibration and live gateway operation are evaluated separately.
+
 ## Main branch (2026-12-07)
 
 Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.yaml](capability.yaml) ([#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48), 2026-12-07). Existing release and hardware evidence keeps its original scope. The read-only `/data-collection` page and `GET /api/data-collection` expose the learning-side inventory ([#47](https://github.com/JCHENG-Robotics/jcheng-studio/pull/47)).

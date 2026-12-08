@@ -84,6 +84,10 @@ and experiment records. It reaches the robot only through a
 and never executes motion locally. Every action it proposes is validated and
 executed — or rejected — by the system layer.
 
+## Offline PiPER X diagnostics (2026-12-08)
+
+The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway.
+
 ## Device-first console (2026-11-28)
 
 The console opens on `/` with a device picker. Each registered device has its
