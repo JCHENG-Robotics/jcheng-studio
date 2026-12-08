@@ -354,3 +354,27 @@
 
 None. When produced, reports must validate against
 `jcheng-interfaces/schemas/acceptance-report.v1.schema.json`.
+
+## Hardening addendum (2026-12-08)
+
+Task `STUDIO-HARDENING-20261207` (offline only; no robot, CAN, DDS or SSH).
+
+- **Offline gate**: `scripts/check_studio_offline.sh` runs the repository gate,
+  backend tests, frontend unit tests, production build, build-secret guard,
+  consistency checks and the mock browser E2E (single-device, router and
+  token-auth servers). CI aggregates every necessary job into the required
+  `studio-gate`; a failure, cancellation, skip or missing result fails it.
+- **Replay safety**: capture uncertainty (`UNKNOWN`), contract/profile
+  mismatch, non-`ARMED_IDLE` safety state and unresolved operations refuse a
+  new replay before any gateway execute call. Unknown outcomes are persisted
+  in `piper_operations`, survive a restart and require an operator recovery
+  record plus an explicit lease release.
+- **Device context**: router writes carry a device and restart-safe context;
+  a stale tab receives `409 DEVICE_CONTEXT_CHANGED` and is never re-targeted.
+  The explicit device stop uses the named console.
+- **Authentication**: the remote token is exchanged for an HttpOnly
+  SameSite=Strict session cookie; query tokens and `VITE_*` secrets are
+  rejected. Loopback with no token remains the default.
+- **Verification level**: offline/mock only. The replay, stop, lease and
+  hardware boundaries remain **not hardware-verified** in this task; no
+  physical safety claim is made or upgraded.

@@ -124,8 +124,69 @@ risk). This section is updated after the verification stage.
 New findings from the full-repository review are recorded from `ST-23`
 onwards in the ledger.
 
+### 3.2 Final disposition (2026-12-08)
+
+The authoritative machine-readable ledger is
+`docs/audits/studio-hardening-findings.json` (29 findings).
+
+| Status | Count | Items |
+|---|---|---|
+| `FIXED_VERIFIED` | 25 | ST-01 … ST-14, ST-17 … ST-21, ST-24 … ST-29 |
+| `BLOCKED_EXTERNAL` | 2 | ST-15 (capture API stable id/quality/manifest), ST-23 (published trajectory point schema vs deployed gateway) |
+| `OPEN` | 2 | ST-16 (P2 module-size debt; persistence extracted), ST-22 (P2 full accessibility audit) |
+| `NOT_APPLICABLE_WITH_EVIDENCE` | 0 | — |
+
+No item was closed by deleting a test, lowering an assertion or changing only
+copy. The legacy 410 invariants, the no-hardware scan, the repository gate and
+the contract pin remain in force.
+
+### 3.3 Verification actually run
+
+All commands below were run in this worktree with an isolated venv and a
+sanitised environment (no gateway/capture/teleop/SSH/ROS variables).
+
+| Command | Result |
+|---|---|
+| `python -m pytest -q tests` (root) | 15 passed |
+| `python -m pytest tests -o addopts='' -q` (backend) | **315 passed**, 2 warnings (upstream FastAPI/httpx deprecations), 47.7 s |
+| `npm test` (frontend) | **14 passed** (format, context, single-flight) |
+| `npm run build` | exit 0, 88 modules, 464.5 kB |
+| `bash scripts/check_build_secret_guard.sh` | exit 0; secret-like `VITE_*` values refused; dist clean |
+| `python3 scripts/check_studio_consistency.py` | exit 0 |
+| `bash scripts/check_gate_logic.sh` | exit 0; failure/cancelled/skipped/missing all fail |
+| `npx playwright test` (default mock, 3 servers) | **15 passed** |
+| `E2E_POSE=1 npx playwright test` | **4 passed** |
+| `bash scripts/check_studio_offline.sh` | **8 steps, exit 0** |
+
+The offline gate logs are retained under
+`~/.cache/studio-hardening-20261207/offline-run2/logs/` on the audit host; they
+are deliberately not committed (large logs/browser traces stay out of git).
+
 ## 4. Decision
 
-Pending completion of the fix and verification stages. This section will list
-the final disposition counts, the actual commands and results, and the
-remaining external/hardware blockers.
+**Offline code/test work is complete for the authorized scope; the product is
+not released, not deployed and not hardware-verified by this task.**
+
+- P1 Studio-side items: closed with code and regression tests (ST-01 … ST-09,
+  ST-17, ST-18). ST-08's *remote* CI is verified when the draft PR runs; the
+  aggregation logic itself is exercised locally.
+- P2 items: ST-10 … ST-14, ST-19 … ST-21, ST-24, ST-25 closed; ST-15 and ST-23
+  are external blockers; ST-16 and ST-22 stay `OPEN` as honest P2 debt.
+- No real robot, CAN/serial device, DDS domain, SSH session or tunnel was used.
+  No production lock, deployed contract, calibration, dataset or user database
+  was modified. No merge, tag, release or deploy was performed.
+- The ecosystem Agent Activity Registry CLI is not on `jcheng-ops` `main` in
+  this workspace (only unmerged feature worktrees), so no activity record was
+  written; this audit is the task record.
+
+Remaining blockers and their release conditions:
+
+1. **ST-15** — capture service must expose a stable episode id, a quality
+   report and an export-manifest reference; then the Studio adapter/UI can
+   link edits to quality and exports.
+2. **ST-23** — contract owners and the deployed gateway must agree whether
+   trajectory points include `velocities`/`accelerations`; any change needs a
+   new contract tag and supervised hardware acceptance.
+3. **Hardware acceptance** — replay preflight/execute, stop layers, recovery
+   and the PiPER surfaces remain offline/mock verified only. A separate
+   per-session operator authorization is required for any real motion.
