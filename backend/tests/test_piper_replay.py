@@ -994,6 +994,8 @@ def test_concurrent_import_of_the_same_id_cannot_overwrite(
 
 
 def test_expired_previews_are_pruned(settings, mapping, clock, gateway) -> None:
+    import time as time_module
+
     service = _service(settings, mapping, clock, gateway)
     try:
         service.piper_replay_import(TRAJECTORY)
@@ -1004,10 +1006,20 @@ def test_expired_previews_are_pruned(settings, mapping, clock, gateway) -> None:
             "holder": "t",
             "auto_lease": True,
             "created_at": 0.0,
-            "expires_at": 1.0,
+            "expires_at": time_module.time() - 1.0,
+        }
+        service._previews()["live"] = {
+            "trajectory_id": "smoke",
+            "points_sha256": "x",
+            "lease_id": "",
+            "holder": "t",
+            "auto_lease": True,
+            "created_at": time_module.monotonic(),
+            "expires_at": time_module.time() + 300.0,
         }
         _preview(service)
         assert "expired" not in service._previews()
+        assert "live" in service._previews()
         assert len(service._previews()) <= 64
     finally:
         service.close()

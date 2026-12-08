@@ -515,10 +515,13 @@ class PiperReplayOperations:
             self._piper_execute_lock = lock
         return lock
 
-    def _prune_previews(self, now: float) -> None:
+    def _prune_previews(self) -> None:
         previews = self._previews()
+        # expires_at is wall-clock; created_at is monotonic and only orders
+        # eviction. Mixing the two clocks would make every preview immortal.
+        wall_now = time.time()
         for token, item in list(previews.items()):
-            if float(item.get("expires_at", 0.0)) <= now:
+            if float(item.get("expires_at", 0.0)) <= wall_now:
                 previews.pop(token, None)
         if len(previews) > MAX_PREVIEWS:
             ordered = sorted(
@@ -1195,7 +1198,7 @@ class PiperReplayOperations:
         now = time.monotonic()
         expires_at = time.time() + PREVIEW_TTL_S
         with self._preview_lock():
-            self._prune_previews(now)
+            self._prune_previews()
             self._previews()[token] = {
                 "device_id": self.settings.device_id,
                 "trajectory_id": trajectory_id,
