@@ -19,12 +19,13 @@ import time
 from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
 from typing import Any
-from urllib.parse import urlsplit
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from fastapi import APIRouter, Request
+
+from .origin import Origin, normalize_origin, origin_matches
 from fastapi.responses import JSONResponse as FastJSONResponse
 from pydantic import BaseModel, Field
 
@@ -139,33 +140,33 @@ def scope_authenticated(scope: Scope, *, token: str | None, sessions: SessionSto
 
 
 def _origin_allowed(
-    scope: Scope, headers: dict[str, str], allowed_origins: tuple[str, ...]
+    scope: Scope, headers: dict[str, str], allowed_origins: tuple[Origin, ...]
 ) -> bool:
     """Require a syntactically valid same-origin (or explicitly trusted)
     Origin for cookie-authenticated unsafe requests and WebSockets.
 
-    No Origin is not accepted for a cookie credential: it would let a
-    non-browser client silently rely on a browser cookie. Header-authenticated
+    Policy: ``Sec-Fetch-Site: cross-site`` is an unconditional veto, even when
+    the Origin is explicitly allowlisted; a browser that declares a cross-site
+    request should never authenticate with a cookie. Otherwise the Origin is
+    compared as a full (scheme, host, effective port) tuple; an allowlist entry
+    is an explicit reverse-proxy trust decision. Missing, malformed, path/
+    query/fragment/userinfo-bearing and scheme-mismatched Origins are rejected.
+    No Origin is not accepted for a cookie credential. Header-authenticated
     requests are exempt because a cross-site page cannot set that header.
     """
-    origin = headers.get("origin")
-    if not origin:
+    if headers.get("sec-fetch-site", "").lower() == "cross-site":
         return False
-    try:
-        parsed = urlsplit(origin)
-    except ValueError:
+    origin = normalize_origin(headers.get("origin"), allow_ws=True)
+    if origin is None:
         return False
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        return False
-    candidate = f"{parsed.scheme}://{parsed.netloc}".lower()
-    if candidate in allowed_origins:
+    if origin in allowed_origins:
         return True
-    host = headers.get("host", "").lower()
-    if host and parsed.netloc.lower() == host:
-        if headers.get("sec-fetch-site", "").lower() == "cross-site":
-            return False
-        return True
-    return False
+    return origin_matches(
+        headers.get("origin"),
+        scheme=str(scope.get("scheme", "http")),
+        host_header=headers.get("host", ""),
+        allow_ws=True,
+    )
 
 
 class AuthMiddleware:
@@ -182,7 +183,15 @@ class AuthMiddleware:
         self.app = app
         self.token = token
         self.sessions = sessions
-        self.allowed_origins = tuple(origin.lower() for origin in allowed_origins)
+        parsed: list[Origin] = []
+        for value in allowed_origins:
+            origin = normalize_origin(value, allow_ws=False)
+            if origin is None:
+                raise ValueError(
+                    f"invalid allowed origin {value!r}; use scheme://host[:port]"
+                )
+            parsed.append(origin)
+        self.allowed_origins = tuple(dict.fromkeys(parsed))
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in {"http", "websocket"} or not self.token:

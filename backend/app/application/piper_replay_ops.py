@@ -1213,6 +1213,9 @@ class PiperReplayOperations:
         acquired: dict[str, Any] | None = None
         auto_lease = explicit_lease is None
         try:
+            # Contract identity is a read-only GET. Shape validation must be
+            # purely local and must happen before any lease write: an invalid
+            # command must never POST /v1/leases or DELETE /v1/leases/{id}.
             contract_payload = client.contract()
             contract = contract_payload["contract"]
             profile_hash = str(contract_payload.get("profile_hash") or "")
@@ -1220,6 +1223,22 @@ class PiperReplayOperations:
                 lease_id, holder = explicit_lease
             else:
                 holder = self._lease_holder()
+            intent_id = f"intent-{secrets.token_hex(6)}"
+            idempotency_key = f"idem-{secrets.token_hex(8)}"
+            shape_command = trajectory_command(
+                contract=contract,
+                trajectory=trajectory,
+                # The schema only requires a non-empty lease id; a placeholder
+                # lets the shape be checked before the Studio requests one.
+                lease_id=lease_id or "pending-lease",
+                holder=holder,
+                source="jcheng-studio:piper-replay",
+                intent_id=intent_id,
+                idempotency_key=idempotency_key,
+                profile_hash=profile_hash,
+            )
+            self._assert_command_contract(shape_command)
+            if explicit_lease is None:
                 acquired = client.acquire_lease(
                     contract=contract,
                     holder=holder,
@@ -1227,17 +1246,20 @@ class PiperReplayOperations:
                     deadman_ms=VALIDATE_LEASE_DEADMAN_MS,
                 )
                 lease_id = str(acquired.get("lease_id", ""))
-            command = trajectory_command(
-                contract=contract,
-                trajectory=trajectory,
-                lease_id=lease_id,
-                holder=holder,
-                source="jcheng-studio:piper-replay",
-                intent_id=f"intent-{secrets.token_hex(6)}",
-                idempotency_key=f"idem-{secrets.token_hex(8)}",
-                profile_hash=profile_hash,
-            )
-            self._assert_command_contract(command)
+                command = trajectory_command(
+                    contract=contract,
+                    trajectory=trajectory,
+                    lease_id=lease_id,
+                    holder=holder,
+                    source="jcheng-studio:piper-replay",
+                    intent_id=intent_id,
+                    idempotency_key=idempotency_key,
+                    profile_hash=profile_hash,
+                )
+                # Re-check the final command with the real lease id.
+                self._assert_command_contract(command)
+            else:
+                command = shape_command
             validation = client.validate(command)
         except PiperReplayError as exc:
             raise self._piper_error(exc) from exc

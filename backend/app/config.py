@@ -6,10 +6,10 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from .domain.enums import Mode
 from .domain.mapping import MappingConfig, load_mapping
+from .origin import canonical_origin, normalize_origin
 from .domain.motion import SUPERVISED_MOTION_ACK
 from .domain.takeover import TAKEOVER_ACK, load_takeover_config
 
@@ -274,16 +274,17 @@ class Settings:
         )
         allowed_origins: list[str] = []
         for item in raw_origins.split(","):
-            origin = item.strip().rstrip("/")
+            origin = item.strip()
             if not origin:
                 continue
-            parsed = urlsplit(origin)
-            if parsed.scheme not in {"http", "https"} or not parsed.netloc or "*" in origin:
+            parsed = normalize_origin(origin, allow_ws=False)
+            if parsed is None:
                 raise ValueError(
                     "JCHENG_STUDIO_ALLOWED_ORIGINS must contain explicit "
-                    "http(s) origins, never a wildcard"
+                    "http(s) origins (scheme://host[:port]) with no path, "
+                    "query, fragment, userinfo or wildcard"
                 )
-            allowed_origins.append(f"{parsed.scheme}://{parsed.netloc}".lower())
+            allowed_origins.append(canonical_origin(parsed))
 
         # A mock process must never reach a real system gateway. Clear the /v1
         # coordinates (and therefore the system stop and intent transport) and
