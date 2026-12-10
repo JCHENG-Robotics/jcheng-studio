@@ -6,6 +6,13 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2026-12-10.** Documentation and verification sync. No code change after the
+  2026-12-09 docs sync. Re-ran offline gates: repo gate, 15 root/contract tests,
+  366 backend tests, 14 frontend unit tests, production build and the
+  consistency/build-secret/gate-logic checks pass. Mock browser E2E is
+  inconclusive here (no Playwright Chromium; 13/16 specs aborted at launch).
+  Replay remains refused (`REPLAY_CONTRACT_INVALID`, ST-23).
+
 - **2026-12-08.** The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway.
 
 ### Security
