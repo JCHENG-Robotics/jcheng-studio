@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-12-08. Product version 0.11.0 (the
+> Status: **Experimental** as of 2026-12-10. Product version 0.11.0 (the
 > single source is `VERSION`), on `jcheng-interfaces` v0.9.0
 > (`sha256:e2688e93…`). A deployed PiPER gateway may still report an older
 > contract; the Studio verifies the actual `/v1/contract` hash and refuses
@@ -87,6 +87,20 @@ executed — or rejected — by the system layer.
 ## Offline PiPER X diagnostics (2026-12-08)
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway.
+
+## Progress through 2026-12-10
+
+No commit landed after the 2026-12-09 documentation sync (`ac14599`). The
+offline gates were re-run on 2026-12-10: repository gate OK (document set,
+manifest, no secrets, links resolve), 15 root/contract tests, 366 backend tests,
+14 frontend unit tests and a successful production build (562.72 kB JS,
+166.36 kB gzip). The consistency, build-secret and gate-logic checks pass. The
+mock browser E2E suite could not run in this environment: Playwright's Chromium
+binary is not installed and its download failed, so 13 of 16 specs failed at
+browser launch and 3 passed. That is an environment gap, not a product result,
+and the earlier "16 mock browser tests" record is not re-confirmed. Replay
+execution remains refused (`REPLAY_CONTRACT_INVALID`, ST-23) and no hardware,
+device or real gateway was opened.
 
 ## Device-first console (2026-11-28)
 

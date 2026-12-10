@@ -36,6 +36,18 @@
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway. Keep the diagnostic import read-only. Physical calibration and live gateway operation are evaluated separately.
 
+## Progress through 2026-12-10
+
+No commit after the 2026-12-09 docs sync. Offline gates re-ran 2026-12-10: repo
+gate OK, 15 root/contract tests, 366 backend tests, 14 frontend unit tests,
+production build OK, consistency/build-secret/gate-logic checks OK. The mock
+browser E2E suite is **blocked in this environment** (no Playwright Chromium;
+13/16 specs failed at launch, 3 passed), so it is not counted as a pass this
+round. Replay execution stays refused under ST-23 (`REPLAY_CONTRACT_INVALID`).
+No hardware, device or real gateway was used; the supervised PiPER records keep
+their earlier, partially verified status, and motion/drift remain out of scope
+for this repository.
+
 ## Main branch (2026-12-07)
 
 Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.yaml](capability.yaml) ([#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48), 2026-12-07). Existing release and hardware evidence keeps its original scope. The read-only `/data-collection` page and `GET /api/data-collection` expose the learning-side inventory ([#47](https://github.com/JCHENG-Robotics/jcheng-studio/pull/47)).

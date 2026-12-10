@@ -37,6 +37,20 @@
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) reports a successful production build, 14 frontend unit tests, 366 backend tests and 16 mock browser tests. The viewer displays recorded evidence and adds no hardware or calibration acceptance.
 
+## Verification re-run (2026-12-10)
+
+No commit after the 2026-12-09 docs sync. Locally re-run on 2026-12-10:
+repository gate OK; 15 root/contract tests; 366 backend tests; 14 frontend unit
+tests; production build succeeded (JS 562.72 kB / 166.36 kB gzip);
+consistency, build-secret and gate-logic checks OK. The 16-spec mock browser
+E2E suite is **Inconclusive** in this environment: Playwright's Chromium is
+absent and the download failed, so 13 specs aborted at browser launch and 3
+passed. It is therefore not counted as a pass here and the 2026-12-08 "16 mock
+browser tests" line should be read as that PR's remote-CI result, not as a
+2026-12-10 local result. Replay execution remains refused
+(`REPLAY_CONTRACT_INVALID`, ST-23). No hardware, device or gateway was opened,
+and no calibration or motion claim changes.
+
 ## Main branch (2026-12-07)
 
 Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.yaml](capability.yaml) ([#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48), 2026-12-07). The repository CI passed on the updated main commit. The dated evidence below retains its original contract version and scope. The read-only `/data-collection` page and `GET /api/data-collection` expose the learning-side inventory ([#47](https://github.com/JCHENG-Robotics/jcheng-studio/pull/47)). The merged change records 15 backend tests passing and a successful frontend build.
