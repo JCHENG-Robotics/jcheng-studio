@@ -4,20 +4,35 @@ import {
   effectiveVerdict, episodeLabel, localReviewSchema, localReviewsSchema,
   verdictLabels, videoTime, type Episode, type LocalReview, type QcSnapshot, type Verdict,
 } from "./model";
+import { DispatchSummary, OperationsPanel, type OpsPage } from "./OperationsPanel";
+import { loadOperations, now, reasonCodes, type Operations } from "./operations";
+import { LocalClip } from "./LocalClip";
 import "./workspace.css";
 
-type Page = "overview" | "batches" | "episodes" | "history";
+type Page = "overview" | "batches" | "episodes" | "records" | OpsPage;
 type Filter = "all" | Verdict;
 type Camera = "top" | "wrist";
 
 const navigation: { id: Page; label: string; icon: IconName }[] = [
-  { id: "overview", label: "质检总览", icon: "home" },
-  { id: "batches", label: "采集批次", icon: "collection" },
-  { id: "episodes", label: "回合审核", icon: "list" },
-  { id: "history", label: "审核记录", icon: "clock" },
+  { id: "overview", label: "工作台", icon: "home" },
+  { id: "database", label: "数据总库", icon: "database" },
+  { id: "types", label: "任务类型管理", icon: "collection" },
+  { id: "pool", label: "人工质检入口", icon: "video" },
+  { id: "history", label: "历史审计", icon: "clock" },
+  { id: "training", label: "训练数据集", icon: "layers" },
+  { id: "accounts", label: "账号管理", icon: "shield" },
+];
+const utilityNavigation: typeof navigation = [
+  { id: "mine", label: "个人看板", icon: "list" },
+  { id: "approvals", label: "复审审批", icon: "check" },
+  { id: "issues", label: "问题管理", icon: "alert" },
+  { id: "settings", label: "设置", icon: "edit" },
 ];
 const pageTitles: Record<Page, string> = {
-  overview: "数据质检工作台", batches: "采集批次", episodes: "回合审核", history: "审核记录",
+  overview: "数据质检工作台", batches: "采集批次", episodes: "回合审核", records: "本机审核记录",
+  dispatch: "批次派发", database: "数据总库", types: "任务类型管理", pool: "人工质检入口",
+  history: "历史审计", training: "训练数据集", accounts: "账号管理", mine: "个人看板",
+  approvals: "复审审批", issues: "问题管理", settings: "设置",
 };
 const filters: { id: Filter; label: string }[] = [
   { id: "all", label: "全部" }, { id: "pending", label: "待确认" },
@@ -61,9 +76,10 @@ function Dialog({ label, close, children }: { label: string; close: () => void; 
   );
 }
 
-function ReviewForm({ episode, previous, save, close }: {
+function ReviewForm({ episode, previous, reviewer, save, close }: {
   episode: Episode;
   previous?: LocalReview;
+  reviewer?: string;
   save: (review: LocalReview) => boolean;
   close: () => void;
 }) {
@@ -74,10 +90,10 @@ function ReviewForm({ episode, previous, save, close }: {
     const fields = new FormData(event.currentTarget);
     const result = localReviewSchema.safeParse({
       episodeId: episode.id, verdict, reviewer: fields.get("reviewer"),
-      note: fields.get("note"), savedAt: new Date().toISOString(),
+      note: fields.get("note"), reason: String(fields.get("reason") || "") || undefined, savedAt: new Date().toISOString(),
     });
-    if (!result.success) {
-      setError("请填写审核人及有效的审核依据。");
+    if (!result.success || verdict === "fail" && !result.data.reason) {
+      setError("请填写审核人和审核依据，失败判定需要选择原因。");
       return;
     }
     if (!save(result.data)) setError("浏览器无法保存记录。请检查本地存储权限后重试。");
@@ -97,7 +113,10 @@ function ReviewForm({ episode, previous, save, close }: {
             ))}
           </div>
         </fieldset>
-        <label>审核人<input name="reviewer" required maxLength={80} defaultValue={previous?.reviewer} /></label>
+        <label>审核人<input name="reviewer" required maxLength={80} defaultValue={previous?.reviewer ?? reviewer} /></label>
+        <label>原因码<select name="reason" required={verdict==="fail"} defaultValue={previous?.reason ?? ""}>
+          <option value="">请选择</option>{reasonCodes.map((reason) => <option key={reason}>{reason}</option>)}
+        </select></label>
         <label>审核依据<textarea name="note" rows={4} required maxLength={1000} defaultValue={previous?.note}
           placeholder="记录观察到的动作、对应视角和原片时间。" /></label>
         <p className="qc-form-note">记录保存在当前浏览器。正式训练资格由 Learning 核验。</p>
@@ -111,12 +130,13 @@ function ReviewForm({ episode, previous, save, close }: {
   );
 }
 
-function EpisodeDetail({ episode, batch, review, onReview, setNotice }: {
+function EpisodeDetail({ episode, batch, review, onReview, setNotice, playback }: {
   episode?: Episode;
   batch?: { name: string; timeLabel: string };
   review?: LocalReview;
   onReview: () => void;
   setNotice: (notice: string) => void;
+  playback: boolean;
 }) {
   const [camera, setCamera] = useState<Camera>("top");
   if (!episode) return <aside id="qc-episode-detail" className="qc-panel qc-detail"><h2>回合详情</h2><p>当前没有回合。</p></aside>;
@@ -165,6 +185,7 @@ function EpisodeDetail({ episode, batch, review, onReview, setNotice }: {
             <div className="qc-timeline" aria-hidden="true" />
             <div className="qc-video-times"><span>{videoTime(video.start)}</span><span>{videoTime(video.end)}</span></div>
             <button type="button" className="qc-copy" onClick={() => void copyLocation()}><Icon name="copy" size={15} />复制视频定位</button>
+            {playback && <LocalClip key={camera} video={video} />}
           </div>
         ) : <p className="qc-no-media">当前快照没有此视角的录像定位。</p>}
       </section>
@@ -264,6 +285,8 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
   const { dataset, batches, episodes } = snapshot;
   const storageKey = `studio.qc-preview:${JSON.stringify([dataset.id, dataset.revision])}`;
   const [stored, setStored] = useState(() => loadReviews(storageKey));
+  const opsKey = `${storageKey}:operations`;
+  const [ops, setOps] = useState(() => loadOperations(opsKey, dataset.title));
   const [page, setPage] = useState<Page>("overview");
   const [filter, setFilter] = useState<Filter>("all");
   const [batchId, setBatchId] = useState("");
@@ -289,6 +312,19 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
     const batchName = batches.find((batch) => batch.id === episode.batchId)?.name ?? "";
     return !term || `${episodeLabel(episode.id)} ${batchName} ${reviews.get(episode.id)?.note ?? episode.note}`.toLowerCase().includes(term);
   });
+
+  function saveOperations(next: Operations, event: string, detail = "") {
+    const current = { ...next, audit: [...next.audit, { event, detail, time: now() }] };
+    try {
+      localStorage.setItem(opsKey, JSON.stringify(current));
+      setOps(current);
+      setNotice(detail ? `${event} · ${detail}` : event);
+      return true;
+    } catch {
+      setNotice("浏览器无法保存操作记录。");
+      return false;
+    }
+  }
 
   function navigate(target: Page) {
     setPage(target);
@@ -320,6 +356,10 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
       return false;
     }
     setStored({ reviews: next, error: false });
+    if (review.verdict !== "pending") {
+      const active = ops.tasks.find((task) => task.episode === review.episodeId && task.status === "active" && task.reviewer === review.reviewer);
+      if (active) saveOperations({ ...ops, tasks: ops.tasks.map((task) => task.id === active.id ? {...task, status:"done"} : task) }, "完成审核任务", episodeLabel(review.episodeId));
+    }
     setDialog(null);
     setNotice(`回合 ${episodeLabel(review.episodeId)} 的审核已保存。`);
     return true;
@@ -348,6 +388,14 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
     setNotice(`已导出 ${entries.length} 条回合记录。`);
   }
 
+  const opsProps = {
+    snapshot, state: ops, save: saveOperations, reviews, navigate,
+    openEpisode: (id: number) => { clearFilters(); setQuery(episodeLabel(id)); setSelectedId(id); navigate("episodes"); },
+    openBatch: (id: string) => {
+      clearFilters(); setBatchId(id); setSelectedId(sorted.find((episode) => episode.batchId === id)?.id); navigate("episodes");
+    },
+  };
+
   return (
     <div className="qc-workspace">
       <a className="qc-skip" href="#qc-main">跳到数据质检内容</a>
@@ -358,13 +406,17 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
           {navigation.map(({ id, label, icon }) => (
             <button key={id} type="button" aria-current={id === page ? "page" : undefined} onClick={() => navigate(id)}>
               <Icon name={icon} /><span>{label}</span>
-              {id === "episodes" && totals.pending > 0 && <span className="qc-nav-count">{totals.pending}</span>}
+              {id === "pool" && totals.pending > 0 && <span className="qc-nav-count">{totals.pending}</span>}
             </button>
           ))}
         </nav>
+        <nav className="qc-nav qc-utility-nav" aria-label="管理与设置">
+          {utilityNavigation.map(({id,label,icon}) => <button key={id} type="button"
+            aria-current={id===page?"page":undefined} onClick={()=>navigate(id)}><Icon name={icon}/><span>{label}</span></button>)}
+        </nav>
         <div className="qc-sidebar-footer">
           <div className="qc-sidebar-disk"><Icon name="database" /></div>
-          <div><strong>本地质检快照</strong><span>{dataset.sample ? "示例数据" : "当前数据集快照"}</span></div>
+          <div><strong>数据源与存储</strong><span>{dataset.sample ? "示例数据" : ops.settings.source}</span></div>
         </div>
       </aside>
 
@@ -373,6 +425,8 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
           <div className="qc-breadcrumb"><span>Studio</span><Icon name="chevron" size={13}/><span>数据质检</span></div>
           <div className="qc-topbar-actions">
             <span className="qc-local-label"><i />{dataset.sample ? "示例模式" : "离线快照"}</span>
+            <button type="button" className="qc-button qc-top-secondary" onClick={() => navigate("issues")}>问题反馈</button>
+            <button type="button" className="qc-button qc-top-secondary" onClick={() => navigate("dispatch")}>派发任务</button>
             <button type="button" className="qc-button" onClick={() => setDialog("export")}><Icon name="download" size={17}/>导出清单</button>
           </div>
         </header>
@@ -424,6 +478,19 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
             </>
           )}
 
+          {page === "overview" && <div className="qc-dispatch-overview">
+            <DispatchSummary {...opsProps} />
+            <section className="qc-panel qc-ops-panel">
+              <div className="qc-ops-heading"><h2>派发工作区</h2></div>
+              <div className="qc-ops-body qc-ops-integration">
+                <p><strong>{ops.tasks.filter((task) => task.assignedAt && new Date(task.assignedAt).toDateString() === new Date().toDateString()).length}</strong> 条今日派发</p>
+                <p>{ops.tasks.filter((task) => task.status === "queued").length} 条待派发任务</p>
+                <p>{ops.people.filter((person) => person.active && person.role === "审核员").length} 位可选审核员</p>
+                <button type="button" className="qc-button qc-primary" onClick={()=>navigate("dispatch")}>配置派发</button>
+              </div>
+            </section>
+          </div>}
+
           {(page === "overview" || page === "episodes") && (
             <div className="qc-workbench">
               <Queue episodes={filtered} totals={totals} batches={batches} filter={filter}
@@ -433,7 +500,7 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
                 selectedId={selectedId} setSelectedId={openEpisode} pageNumber={pageNumber} setPageNumber={setPageNumber}
                 reviews={reviews} clear={clearFilters} />
               <EpisodeDetail key={selectedId} episode={selected} batch={batches.find((batch) => batch.id === selected?.batchId)}
-                review={selected ? reviews.get(selected.id) : undefined} onReview={() => setDialog("review")} setNotice={setNotice} />
+                review={selected ? reviews.get(selected.id) : undefined} playback={page === "episodes"} onReview={() => setDialog("review")} setNotice={setNotice} />
             </div>
           )}
 
@@ -459,7 +526,7 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
             </section>
           )}
 
-          {page === "history" && (
+          {page === "records" && (
             <section className="qc-panel qc-history" aria-label="本机审核记录">
               <div className="qc-queue-heading"><div><h2>本机审核记录</h2><p>此列表显示从当前浏览器保存的追加记录。</p></div></div>
               {stored.reviews.length ? [...stored.reviews].reverse().map((review, index) => (
@@ -472,6 +539,10 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
             </section>
           )}
 
+          {page === "history" && <button className="qc-button qc-history-jump" onClick={()=>navigate("records")}>查看本机审核记录</button>}
+          {page !== "overview" && page !== "episodes" && page !== "batches" && page !== "records" &&
+            <OperationsPanel key={page} page={page} {...opsProps} />}
+
           <div className="qc-boundary">
             <Icon name="shield" size={17} />
             <span>训练资格 {dataset.training === "pending" ? "待核验" : "已核验"}</span>
@@ -481,6 +552,7 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
       </div>
 
       {dialog === "review" && selected && <ReviewForm episode={selected} previous={reviews.get(selected.id)}
+        reviewer={ops.tasks.find((task) => task.episode === selected.id && task.status === "active")?.reviewer}
         save={saveReview} close={() => setDialog(null)} />}
       {dialog === "export" && (
         <Dialog label="导出质检清单" close={() => setDialog(null)}>

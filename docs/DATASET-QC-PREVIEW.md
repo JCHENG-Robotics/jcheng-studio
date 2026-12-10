@@ -18,11 +18,23 @@ a dataset revision, a batch catalog, and episode structure, video references,
 and visual review state. Media references contain a path and a bounded time
 range. Malformed snapshots show a recovery message.
 
-The workspace supports batch navigation, filtering, paging, video time
-references, local review history, and JSON exports. Manual review records are
-stored by dataset ID and revision in the browser. They retain reviewer, verdict,
-note and timestamp. A candidate export includes episodes with both technical
-and visual pass states.
+## Workspace modules
+
+| Area | Preview behavior |
+| --- | --- |
+| Workspace and dispatch | Batch progress, staged task generation, reviewer assignment, and daily assignment counts |
+| Data library | Episode, batch and task asset views, filters, and local manifest inspection |
+| Task type management | Create and edit task types, enable or disable them, and assign batches |
+| Manual review and personal queue | Claim work, switch camera references, play a chosen local source file inside the episode interval, and record a verdict and reason |
+| Review history | Batch summaries, reason and reviewer breakdowns, local event log, and JSON records |
+| Training datasets | Preview batch failure thresholds, freeze candidate ID lists, and download JSON or CSV |
+| Accounts, re-review, issues, settings | Local reviewer roster and roles, re-review request and approval, issue status, and workflow defaults |
+
+Browser records are scoped by dataset ID and revision. A manually selected
+video is read in the browser. The user must select the matching camera source.
+Candidate lists capture episode IDs and the snapshot revision. An episode must
+pass both structural and visual checks to enter a candidate list. Formal
+training admission is supplied separately.
 
 ## Studio integration
 

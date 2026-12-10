@@ -1,0 +1,450 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Icon } from "./Icons";
+import { downloadJson, downloadText, localId, now, roles, shortDate, taskStatus, type Operations } from "./operations";
+import { episodeLabel, effectiveVerdict, verdictLabels, type LocalReview, type QcSnapshot } from "./model";
+
+export type OpsPage = "dispatch" | "database" | "types" | "pool" | "history" | "training" | "accounts" | "mine" | "approvals" | "issues" | "settings";
+type Save = (next: Operations, event: string, detail?: string) => boolean;
+
+type SharedProps = {
+  snapshot: QcSnapshot;
+  state: Operations;
+  save: Save;
+  reviews: Map<number, LocalReview>;
+  openEpisode: (id: number) => void;
+  openBatch: (batch: string) => void;
+  navigate: (page: OpsPage | "episodes") => void;
+};
+
+function Panel({ title, action, children }: {title: string; action?: ReactNode; children: ReactNode}) {
+  return <section className="qc-panel qc-ops-panel">
+    <div className="qc-ops-heading"><h2>{title}</h2>{action}</div>{children}
+  </section>;
+}
+
+function Table({ columns, rows, empty = "暂无记录" }: { columns: string[]; rows: ReactNode[][]; empty?: string }) {
+  return <div className="qc-ops-table-wrap" tabIndex={0} role="region" aria-label={`${columns[0]}记录表`}>
+    <table className="qc-ops-table">
+      <thead><tr>{columns.map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+      <tbody>{rows.length ? rows.map((cells, index) => <tr key={index}>
+        {cells.map((cell, col) => <td key={columns[col]}>{cell}</td>)}
+      </tr>) : <tr><td colSpan={columns.length} className="qc-ops-empty">{empty}</td></tr>}</tbody>
+    </table>
+  </div>;
+}
+
+function Action({ label, onClick }: {label: string; onClick: () => void}) {
+  return <button type="button" className="qc-ops-link" onClick={onClick}>{label}</button>;
+}
+
+function Submit({ children, disabled }: {children: string; disabled?: boolean}) {
+  return <button type="submit" className="qc-button qc-primary" disabled={disabled}>{children}</button>;
+}
+
+function form(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  return new FormData(event.currentTarget);
+}
+
+function text(data: FormData, field: string) { return String(data.get(field) ?? "").trim(); }
+
+function batchRows({ snapshot, state, reviews }: SharedProps) {
+  return snapshot.batches.map((batch) => {
+    const episodes = snapshot.episodes.filter((e) => e.batchId === batch.id);
+    const tasks = state.tasks.filter((t) => t.batch === batch.id);
+    const counts = { queued: 0, assigned: 0, active: 0, done: 0 };
+    tasks.forEach((task) => counts[task.status]++);
+    const pass = episodes.filter((e) => effectiveVerdict(e, reviews) === "pass");
+    const fail = episodes.filter((e) => effectiveVerdict(e, reviews) === "fail");
+    const duration = episodes.reduce((n, e) => n + (e.views.top ? e.views.top.end - e.views.top.start : 0), 0);
+    const reasons = fail.map((episode) => reviews.get(episode.id)?.reason).filter(Boolean);
+    return { batch, episodes, tasks, counts, pass, fail, duration, reason: reasons[0] ?? "—",
+      type: state.types.find((item) => item.id === (state.links[batch.id] ?? "default"))?.name ?? "待分类" };
+  });
+}
+
+export function DispatchSummary(props: SharedProps) {
+  const { openBatch, navigate } = props;
+  const rows = batchRows(props);
+  return <Panel title="批次派发总览" action={<button className="qc-button" onClick={() => navigate("database")}>查看数据总库</button>}>
+    <Table columns={["批次", "总量", "派发模式", "待派发", "已派发", "进行中", "已完成", "样本完成", "状态", "失败原因"]}
+      rows={rows.map(({ batch, episodes, tasks, counts, reason }) => [
+        <Action label={batch.name} onClick={() => openBatch(batch.id)}/>, episodes.length,
+        tasks[0] ? (tasks.some((task) => task.mode === "full") ? "全量包含" : "抽检") : "未配置",
+        counts.queued, counts.assigned, counts.active, counts.done, `${counts.done} / ${tasks.length}`,
+        !tasks.length ? "未派发" : counts.done === tasks.length ? "已完成" : "处理中", reason,
+      ])} />
+  </Panel>;
+}
+
+const batchOptions = (snapshot: QcSnapshot) => snapshot.batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.name}</option>);
+
+function Dispatch({ snapshot, state, save, reviews, navigate }: SharedProps) {
+  const [batch, setBatch] = useState(snapshot.batches[0]?.id ?? "");
+  const reviewers = state.people.filter((p) => p.active && (p.role === "审核员" || p.role === "质检主管"));
+  const queued = state.tasks.filter((t) => t.batch === batch && t.status === "queued");
+  function plan(event: FormEvent<HTMLFormElement>) {
+    const data = form(event);
+    const full = text(data, "mode") === "full";
+    const unchecked = text(data, "scope") === "pending";
+    const existing = new Set(state.tasks.filter((task) => task.batch === batch && task.status !== "done").map((task) => task.episode));
+    const eligible = snapshot.episodes.filter((e) => e.batchId === batch && !existing.has(e.id) &&
+      (!unchecked || effectiveVerdict(e, reviews) === "pending")).sort((a,b) => a.id - b.id);
+    const count = full ? eligible.length : Math.min(eligible.length, Number(data.get("count")));
+    if (!count) { save(state, "未生成任务", "所选范围暂无可派发回合。"); return; }
+    const selected = Array.from({length: count}, (_, i) => eligible[Math.floor((i + .5) * eligible.length / count)]);
+    const version = state.tasks.reduce((latest, task) => Math.max(latest, task.version), 0) + 1;
+    const tasks: Operations["tasks"] = selected.map((episode) => ({
+      id: localId(), episode: episode.id, batch, type: state.links[batch] ?? "default",
+      mode: full ? "full" : "sample", version, status: "queued", reviewer: "", note: "", created: now(),
+    }));
+    save({...state, tasks: [...state.tasks, ...tasks]}, "生成派发计划", `${tasks.length} 条 · 批次 ${batch}`);
+  }
+  function assign(event: FormEvent<HTMLFormElement>) {
+    const data = form(event), reviewer = text(data, "reviewer");
+    const chosen = reviewers.find((p) => p.name === reviewer);
+    if (!queued.length || !chosen && reviewer !== "*") return;
+    const assignments = new Map(queued.map((task, i) => [task.id, chosen?.name ?? reviewers[i % reviewers.length].name]));
+    save({...state, tasks: state.tasks.map((task) => assignments.has(task.id)
+      ? { ...task, status: "assigned", reviewer: assignments.get(task.id)!, assignedAt: now() } : task)}, "确认派发", `${queued.length} 条 · ${chosen?.name ?? "平均派发"}`);
+  }
+  return <Panel title="派发工作区" action={<button className="qc-button" onClick={() => navigate("pool")}>打开任务池</button>}>
+    <div className="qc-ops-body">
+      <label className="qc-ops-field">采集批次<select aria-label="采集批次" value={batch} onChange={(e) => setBatch(e.target.value)}>{batchOptions(snapshot)}</select></label>
+      <div className="qc-ops-columns">
+        <form className="qc-ops-form" onSubmit={plan}>
+          <h3>生成待派发任务</h3>
+          <label>派发模式<select aria-label="派发模式" name="mode"><option value="sample">抽样派发</option><option value="full">全量派发</option></select></label>
+          <label>回合范围<select aria-label="回合范围" name="scope"><option value="pending">仅待确认回合</option><option value="all">批次全部回合</option></select></label>
+          <label>抽样数量<input required name="count" type="number" min={1} max={5000} defaultValue={state.settings.sample}/></label>
+          <Submit disabled={!batch}>生成待派发任务</Submit>
+        </form>
+        <form className="qc-ops-form" onSubmit={assign}>
+          <h3>批量派发</h3><p>{queued.length} 条任务等待派发</p>
+          <label>审核员<select aria-label="审核员" name="reviewer" required disabled={!reviewers.length}><option value="">请选择</option>
+            <option value="*">平均派发</option>{reviewers.map((person) => <option key={person.name}>{person.name}</option>)}
+          </select></label>
+          {!reviewers.length && <Action label="在账号管理添加审核员" onClick={() => navigate("accounts")} />}
+          <Submit disabled={!queued.length || !reviewers.length}>确认派发</Submit>
+        </form>
+      </div>
+    </div>
+  </Panel>;
+}
+
+function Database(props: SharedProps) {
+  const { snapshot, state, reviews, openEpisode, openBatch, save, navigate } = props;
+  const [tab, setTab] = useState("回合资产");
+  const [query, setQuery] = useState("");
+  const [batch, setBatch] = useState("");
+  const [verdict, setVerdict] = useState("");
+  const [limit, setLimit] = useState(15);
+  const batches = batchRows(props);
+  const episodes = snapshot.episodes.filter((e) => (!batch || e.batchId === batch) &&
+    (!verdict || effectiveVerdict(e, reviews) === verdict) &&
+    (!query.trim() || episodeLabel(e.id).includes(query.trim()) || e.note.includes(query.trim())));
+  return <>
+    <Panel title="数据入库与存储" action={<button className="qc-button" onClick={() => navigate("settings")}>查看存储设置</button>}>
+      <div className="qc-ops-toolbar">
+        <span className="qc-info-chip">{state.settings.source}</span><span>{snapshot.episodes.length} 条已载入</span>
+        <button className="qc-button" onClick={() => save(state, "检查本地快照", `已核对 ${snapshot.batches.length} 个批次、${snapshot.episodes.length} 个回合的索引关系。`)}>检查当前快照</button>
+      </div>
+      <p className="qc-ops-note">MinIO 扫描作业待接入。此处检查已载入的快照索引。</p>
+    </Panel>
+    <Panel title="资产明细">
+      <div className="qc-ops-toolbar qc-filters">
+        {["回合资产","批次资产","任务资产"].map((label) => <button key={label} aria-pressed={tab===label} onClick={() => setTab(label)}>{label}</button>)}
+      </div>
+      {tab === "回合资产" && <>
+        <div className="qc-ops-toolbar qc-ops-fields">
+          <input aria-label="搜索资产" placeholder="搜索回合或备注" value={query} onChange={(e) => {setQuery(e.target.value); setLimit(15);}}/>
+          <select aria-label="资产批次" value={batch} onChange={(e) => {setBatch(e.target.value); setLimit(15);}}><option value="">全部批次</option>{batchOptions(snapshot)}</select>
+          <select aria-label="资产录像判定" value={verdict} onChange={(e) => {setVerdict(e.target.value); setLimit(15);}}><option value="">全部判定</option><option value="pass">通过</option><option value="pending">待确认</option><option value="fail">失败</option></select>
+        </div>
+        <Table columns={["回合","任务类型","批次","时长（秒）","帧数","最终状态","判定来源","人工质检","原因码","审核员","更新时间","操作"]}
+          rows={episodes.slice(0,limit).map((e) => {
+            const local = reviews.get(e.id);
+            return [episodeLabel(e.id), batches.find((b) => b.batch.id === e.batchId)?.type, batches.find((b) => b.batch.id === e.batchId)?.batch.name,
+              e.views.top ? (e.views.top.end-e.views.top.start).toFixed(1) : "—", e.frames,
+              snapshot.dataset.training === "pending" ? "待核验" : "已核验", local ? "本机判定" : "录像快照",
+              verdictLabels[effectiveVerdict(e,reviews)], local?.reason ?? "—", local?.reviewer ?? "—", local ? shortDate(local.savedAt) : "—",
+              <Action label="审核详情" onClick={() => openEpisode(e.id)}/>];
+          })}/>
+        <div className="qc-ops-toolbar"><span>显示 {Math.min(limit,episodes.length)} / {episodes.length} 条</span>
+          {limit < episodes.length && <button className="qc-button" onClick={() => setLimit(limit+15)}>加载更多</button>}</div>
+      </>}
+      {tab === "批次资产" && <Table columns={["批次","任务类型","回合数","总时长（秒）","总帧数","录像进度","最终判定","流程状态","操作"]}
+        rows={batches.map(({batch, type, episodes, duration, pass, fail, counts}) => [batch.name,type,episodes.length,duration.toFixed(1),
+          episodes.reduce((n,e)=>n+e.frames,0),`${pass.length+fail.length} / ${episodes.length}`,"待核验",counts.active ? "审核中" : "查看派发总览",<Action label="查看回合" onClick={()=>openBatch(batch.id)}/>])}/>}
+      {tab === "任务资产" && <Table columns={["任务类型","批次数","回合数","初审通过","初审失败","待确认","最终可用","操作"]}
+        rows={state.types.map((type) => {
+          const matching=batches.filter(b=>b.type===type.name);
+          const count=matching.reduce((n,b)=>n+b.episodes.length,0), ok=matching.reduce((n,b)=>n+b.pass.length,0), fail=matching.reduce((n,b)=>n+b.fail.length,0);
+          return [type.name,matching.length,count,ok,fail,count-ok-fail,"待准入",<Action label="管理任务类型" onClick={()=>navigate("types")}/>];
+        })}/>}
+    </Panel>
+  </>;
+}
+
+function Types({ snapshot, state, save }: SharedProps) {
+  const [editing,setEditing] = useState<string>();
+  const item=state.types.find((type)=>type.id===editing);
+  return <div className="qc-ops-columns">
+    <Panel title="任务类型管理">
+      <Table columns={["名称","手臂模式","状态","批次数","操作"]} rows={state.types.map((type)=>[type.name,type.arm,type.enabled?"启用":"停用",
+        snapshot.batches.filter((b)=>(state.links[b.id]??"default")===type.id).length,
+        <span className="qc-inline-actions"><Action label="编辑" onClick={()=>setEditing(type.id)}/>
+          <Action label={type.enabled?"停用":"启用"} onClick={()=>save({...state, types:state.types.map(t=>t.id===type.id?{...t,enabled:!t.enabled}:t)},"修改任务类型状态",type.name)}/></span>])}/>
+      <form className="qc-ops-form qc-ops-body" onSubmit={event=>{
+        const d=form(event), batch=text(d,"batch"), type=text(d,"type");
+        if (batch && type) save({...state,links:{...state.links,[batch]:type}},"绑定采集批次",batch);
+      }}>
+        <h3>批次归类</h3><label>采集批次<select aria-label="采集批次" name="batch" required>{batchOptions(snapshot)}</select></label>
+        <label>任务类型<select aria-label="任务类型" name="type" required>{state.types.filter((type)=>type.enabled).map((type)=><option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
+        <Submit>保存归类</Submit>
+      </form>
+    </Panel>
+    <Panel title={item ? "编辑任务类型" : "新增任务类型"}>
+      <form key={editing ?? "new"} className="qc-ops-body qc-ops-form" onSubmit={event=>{
+        const d=form(event), name=text(d,"name");
+        if (!name || state.types.some(type=>type.name===name && type.id!==editing)) return;
+        const next={id:item?.id??localId(),name,description:text(d,"description"),arm:text(d,"arm"),enabled:item?.enabled??true};
+        if(save({...state,types:item?state.types.map(type=>type.id===item.id?next:type):[...state.types,next]},"保存任务类型",name)) {
+          event.currentTarget.reset();setEditing(undefined);
+        }
+      }}>
+        <label>名称<input name="name" required maxLength={60} defaultValue={item?.name}/></label>
+        <label>描述<textarea name="description" rows={3} maxLength={600} defaultValue={item?.description}/></label>
+        <label>手臂模式<select aria-label="手臂模式" name="arm" defaultValue={item?.arm??"单臂"}><option>单臂</option><option>双臂</option><option>其他</option></select></label>
+        <Submit>保存任务类型</Submit>
+        {item && <button type="button" className="qc-button" onClick={()=>setEditing(undefined)}>取消编辑</button>}
+      </form>
+    </Panel>
+  </div>;
+}
+
+function Pool({ snapshot, state, save, openEpisode, navigate, mine }: SharedProps & {mine:boolean}) {
+  const [person,setPerson]=useState("");
+  const [filter,setFilter]=useState("");
+  const visible=state.tasks.filter(task=>(!person || task.reviewer===person) && (!filter || task.status===filter));
+  const start=(task:Operations["tasks"][number])=>{
+    const reviewer=task.reviewer || person;
+    if (!reviewer || !state.people.some(p=>p.name===reviewer && p.active)) return;
+    if (save({...state,tasks:state.tasks.map(t=>t.id===task.id?{...t,reviewer,status:"active"}:t)},"认领回合",episodeLabel(task.episode))) openEpisode(task.episode);
+  };
+  return <Panel title={mine?"个人质检看板":"人工质检任务池"} action={<button type="button" className="qc-button" onClick={()=>navigate("episodes")}>打开回合审核</button>}>
+    <div className="qc-ops-toolbar qc-ops-fields">
+      <select aria-label="审核员视角" value={person} onChange={e=>setPerson(e.target.value)}><option value="">全部审核员</option>
+        {state.people.filter(p=>p.active).map(p=><option key={p.name}>{p.name}</option>)}</select>
+      <select aria-label="任务状态" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">全部状态</option>
+        {Object.entries(taskStatus).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
+      {mine && <span>{visible.filter(t=>t.status==="done").length} / {visible.length} 条已完成</span>}
+    </div>
+    <Table columns={["任务编号","回合","任务类型","批次","版本","派发模式","审核员","状态","审核锁","创建时间","操作"]} empty="暂无任务。可从派发工作区生成任务，也可直接查看回合。"
+      rows={visible.map(task=>[
+        task.id.slice(0,8), episodeLabel(task.episode), state.types.find(t=>t.id===task.type)?.name,
+        snapshot.batches.find(b=>b.id===task.batch)?.name, `#${task.version}`, task.mode==="full"?"全量":"抽样",
+        task.reviewer || "—", taskStatus[task.status], task.status==="active"?"本机认领":"—",shortDate(task.created),
+        task.status==="assigned" || task.status==="queued" && person
+          ? <Action label="认领并审核" onClick={()=>start(task)}/>
+          : <Action label="打开回合" onClick={()=>openEpisode(task.episode)}/>,
+      ])}/>
+    <p className="qc-ops-note">认领记录保存在当前浏览器。多人锁定待接入 Studio 服务。</p>
+  </Panel>;
+}
+
+function History(props: SharedProps) {
+  const { state, reviews, snapshot, openEpisode, navigate }=props;
+  const [batch,setBatch]=useState("");
+  const summaries=batchRows(props).filter(r=>!batch || r.batch.id===batch);
+  const reasons=new Map<string,number>();
+  for (const review of reviews.values()) {
+    if (review.verdict==="fail" && review.reason && (!batch || snapshot.episodes.some(e=>e.id===review.episodeId && e.batchId===batch))) reasons.set(review.reason,(reasons.get(review.reason)??0)+1);
+  }
+  const reviewerNames=Array.from(new Set([...reviews.values()].map(review=>review.reviewer)));
+  return <>
+    <Panel title="批次质检报告" action={<button className="qc-button" onClick={()=>downloadJson("qc-audit.json",{dataset:snapshot.dataset, events:state.audit, reviews:[...reviews.values()]})}>导出历史记录</button>}>
+      <div className="qc-ops-toolbar qc-ops-fields"><select aria-label="审计批次" value={batch} onChange={e=>setBatch(e.target.value)}><option value="">全部批次</option>{batchOptions(snapshot)}</select></div>
+      <Table columns={["批次","派发模式","总数","抽检任务","已完成","录像通过率","失败原因","审核人","最近活动"]}
+        rows={summaries.map(r=>[r.batch.name,r.tasks[0]?.mode==="full"?"全量":r.tasks.length?"抽检":"—",r.episodes.length,r.tasks.length,r.counts.done,
+          `${(r.pass.length/Math.max(1,r.episodes.length)*100).toFixed(1)}%`,r.reason,new Set(r.tasks.map(t=>t.reviewer).filter(Boolean)).size,
+          r.tasks.length?shortDate(r.tasks.at(-1)!.created):"—"])}/>
+    </Panel>
+    <div className="qc-ops-columns">
+      <Panel title="失败原因分布"><Table columns={["原因码","次数"]} rows={Array.from(reasons,([key,value])=>[key,value])}/></Panel>
+      <Panel title="审核员统计"><Table columns={["审核人","已确认","录像通过"]} rows={reviewerNames.map(name=>{
+        const own=[...reviews.values()].filter(r=>r.reviewer===name); return [name,own.length,own.filter(r=>r.verdict==="pass").length];
+      })}/></Panel>
+    </div>
+    <Panel title="审核与操作日志" action={<button className="qc-button" onClick={()=>navigate("approvals")}>复审审批</button>}>
+      <Table columns={["时间","操作","记录"]} rows={[...state.audit].reverse().map(event=>[shortDate(event.time),event.event,event.detail])}/>
+      <Table columns={["回合","审核人","录像判定","原因码","备注"]} rows={[...reviews.values()].reverse().map(review=>[
+        <Action label={episodeLabel(review.episodeId)} onClick={()=>openEpisode(review.episodeId)}/>,review.reviewer,verdictLabels[review.verdict],review.reason??"—",review.note,
+      ])}/>
+    </Panel>
+  </>;
+}
+
+function Training(props: SharedProps) {
+  const { snapshot, state, save, openBatch }=props;
+  const [scope,setScope]=useState("");
+  const all=batchRows(props).filter(r=>!scope || r.batch.id===scope);
+  const cutoff=state.settings.threshold;
+  const candidates=all.flatMap(r=>{
+    const reviewed=r.pass.length+r.fail.length;
+    if (!reviewed || r.fail.length*100>cutoff*reviewed) return [];
+    return r.pass.filter(e=>e.technical==="pass").map(e=>e.id);
+  });
+  return <>
+    <Panel title="训练数据候选">
+      <div className="qc-ops-toolbar qc-ops-fields">
+        <select aria-label="候选批次" value={scope} onChange={e=>setScope(e.target.value)}><option value="">全部批次</option>{batchOptions(snapshot)}</select>
+        <span>{candidates.length} 条候选</span><span>训练准入 {snapshot.dataset.training==="pending"?"待核验":"已核验"}</span>
+      </div>
+      <Table columns={["批次","总数","抽检任务","已质检","录像失败","失败率","批次判定","可用候选","操作"]} rows={all.map(r=>{
+        const reviewed=r.pass.length+r.fail.length, failPct=reviewed?r.fail.length*100/reviewed:0;
+        return [r.batch.name,r.episodes.length,r.tasks.length,reviewed,r.fail.length,reviewed?`${failPct.toFixed(1)}%`:"—",
+          !reviewed?"待判定":failPct>cutoff?"超失败阈值":"可选已通过回合",
+          reviewed && failPct<=cutoff?r.pass.filter(e=>e.technical==="pass").length:0,
+          <Action label="查看回合" onClick={()=>openBatch(r.batch.id)}/>];
+      })}/>
+      <p className="qc-ops-note">本地候选规则只纳入录像判定与结构检查均通过的回合。正式准入仍以 Learning 的检查为准。</p>
+    </Panel>
+    <Panel title="候选清单与导出记录">
+      <form className="qc-ops-toolbar qc-ops-fields" onSubmit={event=>{
+        const d=form(event),name=text(d,"name");if (!name || !candidates.length) return;
+        const list={id:localId(),name,ids:candidates,time:now()};
+        if (save({...state,exports:[...state.exports,list]},"创建候选清单",`${name} · ${candidates.length} 条`)) event.currentTarget.reset();
+      }}>
+        <input aria-label="清单名称" name="name" required maxLength={80} placeholder="候选清单名称"/>
+        <Submit disabled={!candidates.length}>创建候选清单</Submit>
+      </form>
+      <Table columns={["清单名称","格式","回合数量","创建时间","操作"]} rows={[...state.exports].reverse().map(list=>[
+        list.name,"JSON / CSV",list.ids.length,shortDate(list.time),
+        <span className="qc-inline-actions">
+          <Action label="下载清单" onClick={()=>{downloadJson("qc-candidate-list.json",{dataset:snapshot.dataset,scope:"visual-candidates",...list});save(state,"导出候选清单",list.name);}}/>
+          <Action label="导出 CSV" onClick={()=>{
+            const rows = list.ids.map((episodeId)=>`${episodeId},visual_candidate`);
+            downloadText("qc-candidate-list.csv", "episode_id,scope\n" + rows.join("\n") + "\n", "text/csv;charset=utf-8");
+            save(state,"导出 CSV 清单",list.name);
+          }}/>
+        </span>,
+      ])}/>
+    </Panel>
+  </>;
+}
+
+function Accounts({state,save}:SharedProps) {
+  return <div className="qc-ops-columns">
+    <Panel title="本机人员名录">
+      <Table columns={["审核人","角色","状态","操作"]} rows={state.people.map(person=>[
+        person.name,person.role,person.active?"启用":"停用",
+        <Action label={person.active?"停用":"启用"} onClick={()=>save({...state,people:state.people.map(p=>p.name===person.name?{...p,active:!p.active}:p)},"更新审核人员",person.name)}/>,
+      ])}/>
+      <p className="qc-ops-note">本地人员名录用于演示派发。登录、密码和服务端权限由 Studio 提供。</p>
+    </Panel>
+    <Panel title="添加审核人员">
+      <form className="qc-ops-body qc-ops-form" onSubmit={event=>{
+        const d=form(event),name=text(d,"name"),role=roles.find(r=>r===text(d,"role"));
+        if (name && role && !state.people.some(p=>p.name===name) && save({...state,people:[...state.people,{name,role,active:true}]},"添加审核人员",name)) event.currentTarget.reset();
+      }}>
+        <label>账号或审核人标识<input name="name" required maxLength={80}/></label>
+        <label>角色<select aria-label="角色" name="role" defaultValue="审核员">{roles.map(role=><option key={role}>{role}</option>)}</select></label>
+        <Submit>添加审核人员</Submit>
+      </form>
+    </Panel>
+  </div>;
+}
+
+function Approvals({snapshot,state,save,openEpisode}:SharedProps) {
+  return <div className="qc-ops-columns">
+    <Panel title="复审审批">
+      <Table columns={["申请人","回合","申请原因","状态","申请时间","操作"]} rows={state.requests.map(request=>[
+        request.requester,<Action label={episodeLabel(request.episode)} onClick={()=>openEpisode(request.episode)}/>,request.note,request.status,shortDate(request.time),
+        request.status==="待审批" ? <span className="qc-inline-actions">{(["已同意","已驳回"] as const).map(status=><Action key={status} label={status==="已同意"?"同意":"驳回"} onClick={()=>{
+          const episode=snapshot.episodes.find(e=>e.id===request.episode);
+          const existing=state.tasks.some(t=>t.episode===request.episode && t.status!=="done");
+          const next:Operations["tasks"]=status==="已同意" && episode && !existing?[...state.tasks,{
+            id:localId(),episode:episode.id,batch:episode.batchId,type:state.links[episode.batchId]??"default",mode:"sample",
+            version:state.tasks.reduce((n,t)=>Math.max(n,t.version),0)+1,status:"queued",reviewer:"",note:"复审申请",created:now(),
+          }]:state.tasks;
+          save({...state,tasks:next,requests:state.requests.map(r=>r.id===request.id?{...r,status}:r)},"处理复审申请",`${episodeLabel(request.episode)} · ${status}`);
+        }}/>)}</span>:"—",
+      ])}/>
+    </Panel>
+    <Panel title="申请重新质检">
+      <form className="qc-ops-body qc-ops-form" onSubmit={event=>{
+        const d=form(event),episode=Number(d.get("episode")),requester=text(d,"requester"),note=text(d,"note");
+        if (snapshot.episodes.some(e=>e.id===episode) && requester && note && !state.requests.some(r=>r.episode===episode&&r.status==="待审批")
+            && save({...state,requests:[...state.requests,{id:localId(),episode,requester,note,status:"待审批",time:now()}]},"提交复审申请",episodeLabel(episode))) event.currentTarget.reset();
+      }}>
+        <label>回合<select aria-label="回合" name="episode" required>{snapshot.episodes.map(e=><option key={e.id} value={e.id}>{episodeLabel(e.id)}</option>)}</select></label>
+        <label>申请人<input name="requester" required maxLength={80}/></label>
+        <label>申请原因<textarea name="note" required rows={3} maxLength={600}/></label>
+        <Submit disabled={!snapshot.episodes.length}>提交申请</Submit>
+      </form>
+    </Panel>
+  </div>;
+}
+
+function Issues({state,save}:SharedProps) {
+  return <div className="qc-ops-columns">
+    <Panel title="问题列表">
+      <Table columns={["问题","描述","时间","状态","操作"]} rows={[...state.issues].reverse().map(issue=>[
+        issue.title,issue.note,shortDate(issue.time),issue.status,
+        <Action label={issue.status==="待处理"?"标记已处理":"重新打开"} onClick={()=>save({...state,issues:state.issues.map(t=>t.id===issue.id?{...t,status:t.status==="待处理"?"已处理":"待处理"}:t)},"更新问题状态",issue.title)}/>,
+      ])}/>
+    </Panel>
+    <Panel title="记录问题">
+      <form className="qc-ops-body qc-ops-form" onSubmit={event=>{
+        const d=form(event),title=text(d,"title"),note=text(d,"note");
+        if (title&&note&&save({...state,issues:[...state.issues,{id:localId(),title,note,status:"待处理",time:now()}]},"记录问题",title)) event.currentTarget.reset();
+      }}>
+        <label>标题<input name="title" required maxLength={100}/></label>
+        <label>描述<textarea name="note" required rows={4} maxLength={1000}/></label>
+        <Submit>保存到本机</Submit>
+      </form>
+    </Panel>
+  </div>;
+}
+
+function Settings({snapshot,state,save}:SharedProps) {
+  return <div className="qc-ops-columns">
+    <Panel title="通用设置">
+      <form className="qc-ops-body qc-ops-form" onSubmit={event=>{
+        const d=form(event),source=text(d,"source"),sample=Number(d.get("sample")),threshold=Number(d.get("threshold"));
+        if (source && Number.isInteger(sample) && sample>0 && threshold>=0 && threshold<=100)
+          save({...state,settings:{source,sample,threshold}},"保存工作台设置");
+      }}>
+        <label>存储显示名称<input name="source" required maxLength={80} defaultValue={state.settings.source}/></label>
+        <label>默认抽样数量<input name="sample" type="number" required min={1} max={5000} defaultValue={state.settings.sample}/></label>
+        <label>批次失败阈值（%）<input name="threshold" type="number" required min={0} max={100} step={0.1} defaultValue={state.settings.threshold}/></label>
+        <Submit>保存设置</Submit>
+      </form>
+    </Panel>
+    <Panel title="数据接入与指标">
+      <div className="qc-ops-body qc-ops-integration">
+        <p><Icon name="database"/> 数据来源 · {snapshot.dataset.id}</p>
+        <p>MinIO 扫描 · 待接入</p>
+        <p>L3 自动评分与指标参数 · 待接入 Learning</p>
+        <p>双路媒体服务 · 支持定位及打开本地原片</p>
+      </div>
+    </Panel>
+  </div>;
+}
+
+export function OperationsPanel({page,...props}:SharedProps & {page:OpsPage}) {
+  switch(page) {
+    case "dispatch": return <><DispatchSummary {...props}/><Dispatch {...props}/></>;
+    case "database": return <Database {...props}/>;
+    case "types": return <Types {...props}/>;
+    case "pool": return <Pool {...props} mine={false}/>;
+    case "mine": return <Pool {...props} mine={true}/>;
+    case "history": return <History {...props}/>;
+    case "training": return <Training {...props}/>;
+    case "accounts": return <Accounts {...props}/>;
+    case "approvals": return <Approvals {...props}/>;
+    case "issues": return <Issues {...props}/>;
+    case "settings": return <Settings {...props}/>;
+  }
+}

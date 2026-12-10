@@ -53,6 +53,7 @@ export const localReviewSchema = z.object({
   reviewer: z.string().trim().min(1).max(80),
   note: z.string().trim().min(1).max(1000),
   savedAt: z.string().datetime(),
+  reason: z.string().max(80).optional(),
 });
 
 export type LocalReview = z.infer<typeof localReviewSchema>;
