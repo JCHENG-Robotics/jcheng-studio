@@ -180,7 +180,9 @@ function Database(props: SharedProps) {
       {allBatches.length > 0 && !task && <p className="qc-ops-note">先选择场景，再选择任务查看数据。</p>}
     </Panel>
     {task && <Panel title="资产明细">
-      <p className="qc-ops-note">{scenario} / {task} / {snapshot.dataset.title}</p>
+      <p className="qc-ops-note">{scenario}{scenario === snapshot.dataset.scenario && snapshot.dataset.scenarioId ? `（${snapshot.dataset.scenarioId}）` : ""}
+        {" / "}{task}{task === snapshot.dataset.title && snapshot.dataset.taskId ? `（${snapshot.dataset.taskId}）` : ""}
+        {" / "}{snapshot.dataset.id}</p>
       <div className="qc-ops-toolbar qc-filters">
         {["回合资产","批次资产","任务资产"].map((label) => <button key={label} aria-pressed={tab===label} onClick={() => setTab(label)}>{label}</button>)}
       </div>
