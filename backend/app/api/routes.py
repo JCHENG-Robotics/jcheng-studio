@@ -899,6 +899,17 @@ def _capture_call(call: Any) -> dict[str, Any]:
         ) from exc
 
 
+@router.get("/agx/operator-status")
+def agx_operator_status(request: Request) -> dict[str, Any]:
+    client = request.app.state.agx_operator
+    if client is None:
+        raise ServiceError("AGX_OPERATOR_UNCONFIGURED", "钛虎 AGX 的 Operator 状态接口尚未配置。", status_code=503)
+    try:
+        return client.status()
+    except (OSError, ValueError) as exc:
+        raise ServiceError("AGX_OPERATOR_UNAVAILABLE", "无法读取钛虎 AGX 的 Operator 状态。", status_code=502) from exc
+
+
 @router.get("/agx/nrp-status")
 def agx_nrp_status(request: Request) -> dict[str, Any]:
     client = request.app.state.agx_nrp

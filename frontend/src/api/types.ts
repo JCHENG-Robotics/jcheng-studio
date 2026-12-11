@@ -1396,6 +1396,13 @@ export interface CaptureProgress {
 
 export type CaptureDatasetKind = "observation" | "dual";
 
+export interface AgxOperatorStatus {
+  native_available: boolean;
+  reported_manual_ready: boolean | null;
+  physical_estop: boolean | null;
+  domains: Record<string, string | null>;
+}
+
 export interface AgxNrpStatus {
   workbench_url: string;
   connected: boolean;

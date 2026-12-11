@@ -565,6 +565,10 @@ export const api = {
       body: JSON.stringify({ note }),
     });
   },
+  async agxOperatorStatus() {
+    return request<import("./types").AgxOperatorStatus>("/api/agx/operator-status");
+  },
+
   async agxNrpStatus() {
     return request<import("./types").AgxNrpStatus>("/api/agx/nrp-status");
   },

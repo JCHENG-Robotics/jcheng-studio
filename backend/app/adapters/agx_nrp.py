@@ -4,36 +4,22 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
+from urllib.request import ProxyHandler, build_opener
 
-from .loopback import require_loopback
+from .loopback import NoRedirect, require_loopback_origin
 
 
 CLOCK_SKEW_BUDGET_MS = 100
 
 
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 class AgxNrpClient:
     def __init__(self, url: str, timeout_s: float = 2.0, *, operator_url: str | None = None) -> None:
-        base = self._origin(url, "JCHENG_AGX_NRP_URL")
-        operator = self._origin(operator_url, "JCHENG_AGX_NRP_OPERATOR_URL") if operator_url else base
+        base = require_loopback_origin(url, "JCHENG_AGX_NRP_URL")
+        operator = require_loopback_origin(operator_url, "JCHENG_AGX_NRP_OPERATOR_URL") if operator_url else base
         self.workbench_url = f"{operator}/nrp/"
         self.url = f"{base}/nrp/api/v1/mirror/ercs"
         self.timeout_s = timeout_s
-        self.opener = build_opener(ProxyHandler({}), _NoRedirect())
-
-    @staticmethod
-    def _origin(url: str, label: str) -> str:
-        base = require_loopback(url, label)
-        parts = urlsplit(base)
-        if parts.username or parts.password or parts.path or parts.query or parts.fragment:
-            raise ValueError(f"{label} must be a loopback origin")
-        return base
+        self.opener = build_opener(ProxyHandler({}), NoRedirect())
 
     @staticmethod
     def _flag(value: object) -> bool | None:

@@ -8,6 +8,7 @@ configuration error, not a feature.
 from __future__ import annotations
 
 from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -21,3 +22,16 @@ def require_loopback(url: str, label: str) -> str:
     if not parts.port:
         raise ValueError(f"{label}: URL must include an explicit port: {url!r}")
     return url.strip().rstrip("/")
+
+
+def require_loopback_origin(url: str, label: str) -> str:
+    base = require_loopback(url, label)
+    parts = urlsplit(base)
+    if parts.username or parts.password or parts.path or parts.query or parts.fragment:
+        raise ValueError(f"{label} must be a loopback origin")
+    return base
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None

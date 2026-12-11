@@ -20,6 +20,7 @@ from starlette.types import Scope
 
 from . import __version__
 from .adapters.agx_nrp import AgxNrpClient
+from .adapters.agx_operator import AgxOperatorClient
 from .adapters.capture_web import CaptureWebClient
 from .adapters.capture_targets import CaptureGroup, configured_targets
 from .adapters.hardware import HardwareAdapter
@@ -176,6 +177,8 @@ def create_app(
     nrp_url = os.getenv("JCHENG_AGX_NRP_URL", "").strip()
     operator_url = os.getenv("JCHENG_AGX_NRP_OPERATOR_URL", "").strip()
     app.state.agx_nrp = AgxNrpClient(nrp_url, operator_url=operator_url) if nrp_url else None
+    operator_api_url = os.getenv("JCHENG_AGX_OPERATOR_API_URL", "").strip()
+    app.state.agx_operator = AgxOperatorClient(operator_api_url) if operator_api_url else None
 
     if cors:
         app.add_middleware(
