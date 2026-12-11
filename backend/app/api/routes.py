@@ -7,13 +7,14 @@ business actions with structured validation results.
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import (
     APIRouter,
     Body,
     Depends,
     Header,
+    HTTPException,
     Query,
     Request,
     Response,
@@ -856,6 +857,7 @@ class CaptureEpisodePatchIn(BaseModel):
 
 class CaptureEpisodeStartIn(BaseModel):
     task: str = Field(min_length=1, max_length=200)
+    dataset_kind: Literal["observation", "dual"] | None = None
 
 
 class CaptureEpisodeStopIn(BaseModel):
@@ -944,7 +946,10 @@ def capture_episode_delete(index: int, request: Request) -> dict[str, Any]:
 
 @router.post("/capture/episode/start")
 def capture_episode_start(body: CaptureEpisodeStartIn, request: Request) -> dict[str, Any]:
-    return _capture_call(lambda: _capture_client(request).episode_start(body.task))
+    if body.dataset_kind is not None and request.query_params.get("target") != "titan-agx":
+        raise HTTPException(status_code=422, detail="Dataset kind is only configurable for Titan AGX")
+    options = {"dataset_kind": body.dataset_kind} if body.dataset_kind is not None else {}
+    return _capture_call(lambda: _capture_client(request).episode_start(body.task, **options))
 
 
 @router.post("/capture/connect")

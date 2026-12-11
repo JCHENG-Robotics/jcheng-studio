@@ -1,4 +1,4 @@
-"""Studio observation recording backed by the AGX's existing NRP recorder."""
+"""Studio capture backed by the AGX's existing NRP recorder."""
 
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,9 +19,10 @@ class Rejected(Exception):
 
 
 class Capture:
-    def __init__(self, credential, state_path, preview):
+    def __init__(self, credential, state_path, episode_root, preview):
         self.credential = credential
         self.state_path = state_path
+        self.episode_root = episode_root
         self.preview = preview
         self.lock = threading.RLock()
         self.connected = False
@@ -44,6 +45,35 @@ class Capture:
             payload = json.loads(exc.read())
             raise Rejected(str(payload.get("error") or payload.get("detail") or f"NRP HTTP {exc.code}")) from exc
 
+    def teleop(self):
+        url = "http://127.0.0.1:8765/api/v1/remote-operation/status?since=9223372036854775807"
+        try:
+            with urlopen(url, timeout=1) as response:
+                operation = json.load(response).get("remote_operation", {})
+        except (OSError, ValueError):
+            return {"ready": False, "state": "UNAVAILABLE"}
+        state = str(operation.get("state", "UNKNOWN"))
+        ready = operation.get("active") is True and state == "RUNNING"
+        return {"ready": ready, "state": state}
+
+    def accepted_teleop_events(self, episode_id):
+        count = 0
+        path = self.episode_root / episode_id / "events.jsonl"
+        try:
+            with path.open() as events:
+                for line in events:
+                    event = json.loads(line)
+                    if event.get("type") != "command":
+                        continue
+                    command = event.get("command") or {}
+                    if (command.get("source") == "TELEOP"
+                            and event.get("dispatch_timestamp_ns", 0) > 0
+                            and event.get("accepted_domain_mask", 0) > 0):
+                        count += 1
+        except (OSError, ValueError, TypeError):
+            return None
+        return count
+
     def persist(self):
         temporary = self.state_path.with_suffix(".tmp")
         temporary.write_text(json.dumps(self.state, ensure_ascii=False))
@@ -55,12 +85,17 @@ class Capture:
             return
         phase = upstream.get("phase")
         if phase == "completed" and upstream.get("package_summary", {}).get("result") == "PASS":
+            kind = upstream.get("dataset_kind", own.get("kind", "observation"))
+            dataset_status = upstream.get("dataset_status") or {}
+            accepted = self.accepted_teleop_events(own["id"]) if kind == "dual" else None
             cameras = upstream.get("camera", {}).get("capture_workers", [])
             self.state["rows"].append({
                 "index": len(self.state["rows"]), "task": own["task"],
                 "frames": min((camera["frames"] for camera in cameras), default=0),
                 "duration_s": max(0, upstream.get("finished_at", 0) - upstream.get("started_at", 0)),
                 "episode_id": own["id"], "package_root": upstream.get("package_root"),
+                "dataset_kind": kind, "state_samples": dataset_status.get("state_samples"),
+                "accepted_teleop_events": accepted,
             })
             self.state["own"] = None
             self.persist()
@@ -72,6 +107,7 @@ class Capture:
 
     def status(self):
         upstream = self.nrp("status")
+        teleop = self.teleop()
         with self.lock:
             self.reconcile(upstream)
             own = self.state["own"]
@@ -83,6 +119,7 @@ class Capture:
             mode = self.pending or ("recording" if ours else "idle" if self.connected else "disconnected")
             return {
                 "ok": True, "mode": mode, "connected": self.connected, "task": own["task"] if own else None,
+                "teleop": teleop, "dataset_kind": own.get("kind") if own else None,
                 "problems": ["AGX 原采集服务正在录制其他回合"] if busy else [], "error": self.error,
                 "episodes": list(self.state["rows"]), "episode_count": len(self.state["rows"]),
                 "dataset": "AGX · NRP 观测回合", "cameras": list(SENSORS),
@@ -123,19 +160,24 @@ class Capture:
                     raise Rejected("请输入有效任务名称")
                 if not self.connected or upstream.get("active"):
                     raise Rejected("请先连接 AGX 并等待原采集服务空闲")
+                kind = payload.get("dataset_kind", "observation")
+                if kind not in ("observation", "dual"):
+                    raise Rejected("未知采集模式")
+                if kind == "dual" and not self.teleop()["ready"]:
+                    raise Rejected("请在 AGX 原操作台启动遥操作并等待 RUNNING")
                 episode_id = "studio_" + time.strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:8]
-                self.state["own"] = {"id": episode_id, "task": task.strip()}
+                self.state["own"] = {"id": episode_id, "task": task.strip(), "kind": kind}
                 self.persist()
                 self.submit("starting", "start", {
                     "episode_id": episode_id, "task_id": "studio_observation", "scene_id": "site",
-                    "notes": task.strip(), "dataset_kind": "observation", "sensors": list(SENSORS.values()),
+                    "notes": task.strip(), "dataset_kind": kind, "sensors": list(SENSORS.values()),
                 })
             elif action == "episode/stop":
                 if not own or not upstream.get("active") or upstream.get("episode_id") != own["id"]:
                     raise Rejected("当前 AGX 回合不属于本工作台")
                 self.submit("finalizing", "stop" if payload.get("save") is True else "abort", {})
             else:
-                raise Rejected("此入口仅支持观察录制")
+                raise Rejected("此入口仅管理录制和相机预览")
 
     def submit(self, mode, action, payload):
         self.pending = mode
@@ -238,8 +280,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nrp-token-file", required=True, type=Path)
     parser.add_argument("--state", required=True, type=Path)
+    parser.add_argument("--episode-root", type=Path, default=Path.home() / "ERCS/dataset/episodes")
     parser.add_argument("--port", type=int, default=18088)
     options = parser.parse_args()
     options.nrp_token_file.stat()
     options.state.parent.mkdir(parents=True, exist_ok=True)
-    serve(Capture(options.nrp_token_file, options.state, CameraPreviewClient(8765)), options.port)
+    serve(Capture(options.nrp_token_file, options.state, options.episode_root, CameraPreviewClient(8765)), options.port)

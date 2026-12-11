@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import type { CaptureEpisode, CaptureStatus } from "../../api/types";
+import type { CaptureDatasetKind, CaptureEpisode, CaptureStatus } from "../../api/types";
 import { Icon } from "./Icons";
 import {
   canDisconnect, canEditCapture, canQuit, canRecord, episodeCount, isFinalizing, isIdle,
@@ -12,7 +12,7 @@ export interface CaptureActions {
   startTeaching: () => void;
   stopTeaching: () => void;
   pause: () => void;
-  start: (task: string) => void;
+  start: (task: string, datasetKind?: CaptureDatasetKind) => void;
   stop: (save: boolean) => void;
   saveEpisode: (original: CaptureEpisode, patch: { task?: string; note?: string; excluded?: boolean }) => Promise<boolean>;
   convert: () => void;
@@ -60,7 +60,10 @@ function EpisodeRow({ episode, onSave, busy, readOnly }: {
   }
   return <>
     <tr>
-      <th scope="row">回合 {episode.index}</th><td>{episode.task}</td><td>{episode.frames}</td>
+      <th scope="row">回合 {episode.index}</th><td>{episode.task}{episode.dataset_kind === "dual" && <div className="qc-form-note">
+        {episode.accepted_teleop_events == null ? "动作未核验" :
+          episode.accepted_teleop_events === 0 ? "无已接收的遥操作动作" : `已接收遥操作动作 · ${episode.accepted_teleop_events} 条`}
+      </div>}</td><td>{episode.frames}</td>
       <td>{episode.duration_s != null ? `${episode.duration_s.toFixed(1)} 秒` : "—"}</td>
       {!readOnly && <>
         <td>{episode.excluded ? "已排除" : "保留"}</td><td>{episode.note || "—"}</td>
@@ -91,6 +94,7 @@ export function CaptureConsole({
   actions, busy = false, problem, notice, singleWrist = false, handCamera = false, ercsCapture = false,
 }: Props) {
   const [task, setTask] = useState("");
+  const [datasetKind, setDatasetKind] = useState<CaptureDatasetKind>("observation");
   const [preview, setPreview] = useState(false);
   const online = status?.ok === true && !ended;
   const connected = status?.connected === true && online;
@@ -102,6 +106,8 @@ export function CaptureConsole({
   const finishing = !!status && isFinalizing(status);
   const available = !!actions && !busy && online;
   const observationOnly = handCamera || ercsCapture;
+  const teleopReady = status?.teleop?.ready === true;
+  const requiresTeleop = ercsCapture && datasetKind === "dual";
   const recordingReady = available && !!status && canRecord(status) && (!observationOnly || !status.problems?.length);
   const cameras = status?.cameras ?? [];
   const wristIds = ["wrist", "left_wrist", "right_wrist"];
@@ -201,6 +207,16 @@ export function CaptureConsole({
               <option value="">选择预置任务</option>
               {presets.map((name) => <option key={name}>{name}</option>)}
             </select></label>}
+            {ercsCapture && <label>采集模式
+              <select value={datasetKind} disabled={recording || finishing || busy}
+                onChange={(event) => setDatasetKind(event.target.value === "dual" ? "dual" : "observation")}>
+                <option value="observation">观测采集</option>
+                <option value="dual">遥操作采集</option>
+              </select>
+            </label>}
+            {requiresTeleop && <p className="qc-form-note">{teleopReady
+              ? "AGX 遥操作已就绪，将记录实际下发的动作。"
+              : "请在 AGX 原操作台启动遥操作，等状态到 RUNNING 后再开始录制。"}</p>}
             <label>本回合任务<input value={task} maxLength={200} disabled={recording || !actions}
               onChange={(event) => setTask(event.target.value)} placeholder="输入或选择任务"/></label>
             <div className="qc-collection-actions">
@@ -216,8 +232,8 @@ export function CaptureConsole({
             </div>
             {!observationOnly && typeof status?.preview_enabled === "boolean" && <p className="qc-form-note">暂停跟随时，从臂保持力矩，当前录制由服务保存。</p>}
             <div className="qc-collection-actions">
-              <button type="button" className="qc-button qc-primary" disabled={!recordingReady || !(idle || teaching) || !task.trim()}
-                onClick={() => actions?.start(task.trim())}>开始录制</button>
+              <button type="button" className="qc-button qc-primary" disabled={!recordingReady || !(idle || teaching) || !task.trim() || (requiresTeleop && !teleopReady)}
+                onClick={() => actions?.start(task.trim(), ercsCapture ? datasetKind : undefined)}>开始录制</button>
               <button type="button" className="qc-button qc-primary" disabled={!available || !recording || finishing}
                 onClick={() => actions?.stop(true)}>结束并保存</button>
               <button type="button" className="qc-button" disabled={!available || !recording || finishing}

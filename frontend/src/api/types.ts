@@ -1394,7 +1394,11 @@ export interface CaptureProgress {
   elapsed_s?: number;
 }
 
+export type CaptureDatasetKind = "observation" | "dual";
+
 export interface CaptureStatus {
+  teleop?: { ready: boolean; state: string };
+  dataset_kind?: CaptureDatasetKind | null;
   ok: boolean;
   connected: boolean;
   mode: string | null;
@@ -1419,6 +1423,8 @@ export interface CaptureStatus {
 }
 
 export interface CaptureEpisode {
+  dataset_kind?: CaptureDatasetKind;
+  accepted_teleop_events?: number | null;
   index: number;
   task: string;
   frames: number;

@@ -194,8 +194,11 @@ class CaptureWebClient:
         return self.patch_episode(index, excluded=False)
 
     # -- capture control ---------------------------------------------------
-    def episode_start(self, task: str) -> dict[str, Any]:
-        return self._request("POST", "/api/episode/start", {"task": task})
+    def episode_start(self, task: str, *, dataset_kind: str | None = None) -> dict[str, Any]:
+        body = {"task": task}
+        if dataset_kind is not None:
+            body["dataset_kind"] = dataset_kind
+        return self._request("POST", "/api/episode/start", body)
 
     def connect(self) -> dict[str, Any]:
         return self._request("POST", "/api/connect", {})

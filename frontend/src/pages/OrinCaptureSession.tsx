@@ -219,10 +219,11 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
       stopTeaching: () => void send(api.captureTeleopStop, "示教已结束。", isTeaching, isIdle),
       pause: () => void send(api.capturePause, "已暂停跟随。", (state) =>
         state.connected && (isRecording(state) || isTeaching(state)) && !isFinalizing(state), isIdle),
-      start: (task) => {
+      start: (task, datasetKind) => {
         if (observationOnly || window.confirm("开始录制可能启动主从臂跟随。确认现场允许后继续。")) {
-          void send(() => api.captureStartEpisode(task), "已开始录制。", (state) =>
-            (isIdle(state) || isTeaching(state)) && canRecord(state), isRecording);
+          void send(() => api.captureStartEpisode(task, datasetKind), "已开始录制。", (state) =>
+            (isIdle(state) || isTeaching(state)) && canRecord(state) &&
+            (datasetKind !== "dual" || state.teleop?.ready === true), isRecording);
         }
       },
       stop: (save) => {

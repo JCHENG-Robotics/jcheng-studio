@@ -7,6 +7,7 @@ import type {
   CameraReference,
   CameraReferenceList,
   CapabilitiesPayload,
+  CaptureDatasetKind,
   CaptureEpisodePayload,
   CaptureEpisodesPayload,
   CaptureStatus,
@@ -715,10 +716,10 @@ export function captureApi(target?: string) {
     async captureDeleteEpisode(index: number): Promise<Record<string, unknown>> {
       return captureRequest(`/api/capture/episodes/${index}`, { method: "DELETE" });
     },
-    async captureStartEpisode(task: string): Promise<Record<string, unknown>> {
+    async captureStartEpisode(task: string, datasetKind?: CaptureDatasetKind): Promise<Record<string, unknown>> {
       return captureRequest("/api/capture/episode/start", {
         method: "POST",
-        body: JSON.stringify({ task }),
+        body: JSON.stringify({ task, dataset_kind: datasetKind }),
       });
     },
     async captureConnect(): Promise<Record<string, unknown>> {
