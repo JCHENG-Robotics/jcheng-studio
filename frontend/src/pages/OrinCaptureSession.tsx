@@ -120,7 +120,7 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
             setTasks([]);
             setListProblem("");
             const message = closing.current === "requested" ? "连接中断，收尾结果尚未确认。" :
-              "采集服务当前不可用。检查 Orin 服务和 Studio 转发后刷新。";
+              "采集服务当前不可用。检查所选主机的录制服务和 Studio 转发后刷新。";
             setReadProblem(`${message} ${describeError(error)}`);
           }
         }
@@ -192,7 +192,7 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
     }
   }
 
-  return <CaptureConsole detail={label ? `采集主机 · ${label}` : undefined} heading={waiting ? "正在读取 Orin 采集状态" :
+  return <CaptureConsole detail={label ? `采集主机 · ${label}` : undefined} heading={waiting ? "正在读取采集状态" :
     sessionEnded ? "收尾已完成" : "采集服务当前不可用"}
     status={sessionEnded ? finalizedStatus.current : status} ended={sessionEnded} tasks={tasks} episodes={episodes?.episodes} readOnly={episodes?.editable === false}
     busy={busy || pending || !!closing.current} problem={actionProblem || readProblem || status?.error || listProblem}
@@ -253,7 +253,7 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
         }
       },
       quit: () => {
-        if (window.confirm("收尾并停止 Orin 采集服务？服务会按启动配置处理素材，重新采集前需要重新启动服务。")) {
+        if (window.confirm("收尾并停止当前主机的采集服务？服务会按启动配置处理素材，重新采集前需要重新启动服务。")) {
           void send(api.captureQuit, "正在等待收尾进度。", canQuit, undefined, (before) => {
             closing.current = "requested";
             closeRequest.current = { previousError: before.error, deadline: Date.now() + 30000 };

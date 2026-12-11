@@ -115,7 +115,7 @@ export function CollectionWorkspace({ live, children }: { live?: ReactNode; chil
       </header>
       <main className="qc-main qc-collection-main" id="capture-main" tabIndex={-1}>
         <div className="qc-page-heading">
-          <div><h1>数据采集工作台</h1><p>PiPER X · Jetson AGX Orin</p></div>
+          <div><h1>数据采集工作台</h1></div>
         </div>
         {live ?? <CaptureConsole detail="离线预览。采集计划可在本机保存，设备控制在 Studio 中使用。" />}
         <section className="qc-panel qc-ops-panel qc-collection-plan">
@@ -147,7 +147,7 @@ export function CollectionWorkspace({ live, children }: { live?: ReactNode; chil
                 <label><input name="camera" type="checkbox" value="top" defaultChecked={plan.cameras.includes("top")}/> 俯视相机</label>
                 <label><input name="camera" type="checkbox" value="left_wrist" defaultChecked={plan.cameras.includes("left_wrist")}/> 左腕部相机</label>
               </fieldset>
-              <p className="qc-form-note">计划保存在本机。实际录制使用上方采集控制和 Orin 的设备参数。</p>
+              <p className="qc-form-note">计划保存在本机。实际录制使用上方采集控制和 所选主机的设备参数。</p>
               {error && <p className="qc-alert" role="alert">{error}</p>}
               {message && <p className="qc-collection-success" role="status">{message}</p>}
               <div className="qc-collection-actions">
