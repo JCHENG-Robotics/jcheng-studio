@@ -15,6 +15,51 @@ All notable changes to this project are documented here. Format based on
 
 - **2026-12-08.** The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway.
 
+### 2026-12-11
+
+#### Added
+
+- AGX and DexHand S-T workspace unification (`#61`): AGX NRP/operator/workbench
+  adapters, a DexHand mock plant, a dataset-quality preview, a capture-host
+  selector and consolidated catalog entries. Offline/mock only; no AGX unit,
+  DexHand or real gateway was exercised.
+- Data capture and review workbenches (`#59`): `/#/capture-workbench`,
+  `/#/data-review` and `/#/data-review/ckw`; a bundled ecosystem task/dataset
+  catalog; short episode clip playback; and a separate SQLite store for local
+  ckw episode verdicts with an optimistic revision check.
+  `GET /api/capture/targets` lists configured capture hosts and capture calls
+  accept a `target`; a capture group treats an unreported connection state as
+  an error for the replay writer guard.
+- Local PiPER X + DexHand021 S workstation (`#60`):
+  `agilex.piper-x-dexhand021s` with a `local_workstation` binding and a
+  `/#/devices/agilex.piper-x-dexhand021s` surface. `backend/app/workstation.py`
+  proxies a fixed endpoint allowlist to a loopback workstation service
+  (`JCHENG_WORKSTATION_PORT`) for state/status, RGB/depth/IR/USB frames, depth
+  probing and connect/arm/prepare/execute/stop; commands require the Studio's
+  own origin and a body ≤4 KiB, and a non-loopback page is forced read-only.
+
+#### Changed
+
+- Unified workbench styling across the shell and device pages (`#57`); the
+  production build passes (index 566.97 kB / 169.03 kB gzip; the >500 kB chunk
+  warning remains).
+
+#### Removed
+
+- The `/#/data-collection` inventory page and the PiPER teaching page
+  (`/devices/agilex.piper-x/teach`) (`#57`). Old links redirect, and the
+  frontend filters a `teach` function still advertised by older backends.
+  The capture relay and the dedicated collection console replace the teaching
+  page.
+
+#### Tests
+
+- 2026-12-11 offline gates: repository gate OK; 15 root/contract tests; 383
+  backend tests; 14 frontend unit tests; production build OK; consistency,
+  build-secret and gate-logic checks OK; mock browser E2E 16/16 passed. No
+  hardware, capture session, real gateway or workstation service was opened.
+  Replay remains refused (`REPLAY_CONTRACT_INVALID`, ST-23).
+
 ### Security
 
 - Remote authentication no longer accepts a long-lived token in a URL or a

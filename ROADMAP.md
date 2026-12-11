@@ -1,6 +1,6 @@
 # jcheng-studio roadmap
 
-> Status: **v0.11.0 release candidate** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-07. The
+> Status: **v0.11.0 release candidate** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-11. The
 > frozen console is ported; the read-only `/v1` REST/WS clients, the M2a session
 > store, the M2b intent path, the M3 offline replay and the M5 teleop panel
 > (status + opt-in system stop) are verified against local/mock endpoints. The
@@ -36,6 +36,21 @@
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway. Keep the diagnostic import read-only. Physical calibration and live gateway operation are evaluated separately.
 
+## Progress through 2026-12-11
+
+Four commits after the 2026-12-10 docs sync: the data capture and review
+workbenches plus a selectable capture-target group (#59), the local PiPER X +
+DexHand021 S workstation (#60), unified workbench styling with the
+data-collection inventory and PiPER teaching pages retired (#57), and the AGX /
+DexHand S-T workspace unification with AGX adapters, a DexHand mock plant and a
+dataset-quality preview (#61). All are
+offline/mock verified; no hardware, capture session or workstation service was
+exercised. Offline gates re-ran 2026-12-11: repo gate OK, 15 root/contract
+tests, 383 backend tests, 14 frontend unit tests, production build OK (index
+566.97 kB / 169.03 kB gzip; >500 kB chunk warning), consistency/build-secret/
+gate-logic checks OK, and the mock browser E2E suite passed 16/16. Replay
+execution stays refused under ST-23 (`REPLAY_CONTRACT_INVALID`).
+
 ## Progress through 2026-12-10
 
 No commit after the 2026-12-09 docs sync. Offline gates re-ran 2026-12-10: repo
@@ -57,7 +72,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | Item | State | Evidence |
 |---|---|---|
 | Admission manifest (`capability.yaml`) | Complete (2026-11-26) | `capability.yaml`; `tests/test_contract.py` |
-| Contract adoption: interfaces v0.8.0 (`>=0.8,<0.9`, `sha256:bbaf1edc…`) | Complete (2026-12-02, via v0.6.0/0.7.0 on 2026-12-01/02); the deployed gateway used in the 2026-12-01 M4 session was still v0.5.0 | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; `tests/test_contract.py`; `docs/PIPER_REPLAY.md` |
+| Contract adoption: interfaces v0.9.0 (`>=0.9,<0.10`, `sha256:e2688e93…`) | Complete (2026-12-08; the deployed gateway used in the 2026-12-01 M4 session was still v0.5.0) | `capability.yaml`; `backend/app/adapters/gateway_v1.py`; `tests/test_contract.py`; `docs/PIPER_REPLAY.md` |
 | Repository scaffold, gate and CI | Complete (2026-11-26) | `scripts/check_repo_gate.sh`; CI `studio-gate` |
 | Console port (backend, UI, configs, tools) | Complete (2026-11-26) | `backend/tests/`; `frontend/`; [`docs/MIGRATION.md`](docs/MIGRATION.md) |
 | Mock HTTP API and offline validation | Complete (2026-11-26) | 220 passed; `evidence/20261126_replay/` |
@@ -71,7 +86,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | M5 teleop panel: read-only status + opt-in system stop | Complete (mock/loopback, 2026-11-26) | [`docs/TELEOP_PANEL.md`](docs/TELEOP_PANEL.md); `backend/tests/test_teleop_panel.py`; `frontend/src/pages/Teleop.tsx` |
 | Authority hardening: legacy motion default-disabled; System-only intent and stop; local lease reduced to a UI lock | Superseded by T12-B retirement (2026-12-03) | `backend/tests/test_legacy_motion_disabled.py`; [`backend/app/legacy_error.py`](backend/app/legacy_error.py); [`docs/INTEGRATION.md`](docs/INTEGRATION.md#legacy-motion-retirement-t12-b) |
 | Device-first console: device catalog, picker, per-device workspaces, PiPER X/AR5 admission scaffolds | Complete (admission/scaffold, 2026-11-28) | [`configs/devices/catalog.yaml`](configs/devices/catalog.yaml); `backend/tests/test_devices.py`; [`docs/DEVICE_WORKSPACES.md`](docs/DEVICE_WORKSPACES.md) |
-| PiPER X capture (teach) surface | Partially verified (first real session, 2026-11-30) | [`backend/app/adapters/capture_web.py`](backend/app/adapters/capture_web.py); `backend/tests/test_capture_web.py`; [`docs/CAPTURE.md`](docs/CAPTURE.md); `evidence/20261130_piper_capture_session/` |
+| PiPER X capture relay and dedicated collection console | Relay partially verified (first real session, 2026-11-30); the `/#/capture-workbench` console is offline/mock verified. The `/teach` page is retired | [`backend/app/adapters/capture_web.py`](backend/app/adapters/capture_web.py); `backend/tests/test_capture_web.py`; [`docs/CAPTURE.md`](docs/CAPTURE.md); `evidence/20261130_piper_capture_session/` |
 | One-command capture stack (`start_capture.sh`) | Partially verified (first real stack run, 2026-11-30; host-port fix) | [`tools/studio/start_capture.sh`](tools/studio/start_capture.sh); [`docs/CAPTURE.md`](docs/CAPTURE.md); `evidence/20261130_piper_capture_session/` |
 | PiPER X replay relay (P3c) | Partially verified (first supervised replay, 2026-11-29) | [`backend/app/adapters/piper_replay.py`](backend/app/adapters/piper_replay.py); [`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md); `evidence/20261129_piper_replay/` |
 | PiPER X registered poses and supervised arrival | Partially verified (one pose, 2026-11-30) | [`configs/devices/catalog.yaml`](configs/devices/catalog.yaml); [`docs/PIPER_REPLAY.md`](docs/PIPER_REPLAY.md); `evidence/20261130_piper_pose_arrival/` |
@@ -85,7 +100,11 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | T12-B legacy motion retirement | Complete, mock (2026-12-03): legacy HTTP execute/stop/chassis return 410 `LEGACY_MOTION_DISABLED`; double switch ignored; hardware legacy dispatch/profile/chassis removed; 18 legacy tests replaced, 279 backend tests pass | `backend/tests/test_legacy_motion_disabled.py`; `docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md`; `docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json` |
 | PiPER overview camera feeds and consolidated profile | Complete, mock (2026-12-03): overview shows the two camera feeds; full profile moved after diagnostics | `frontend/src/pages/devices/PiperOverview.tsx`; `configs/devices/catalog.yaml` |
 | Independent camera preview relay | Removed (2026-12-03): added then retired the same day; the Studio does not open or preview the PiPER cameras | `CHANGELOG.md`; `frontend/src/pages/devices/PiperOverview.tsx` |
-| Playwright browser E2E in CI | Planned | Ported specs; not run here |
+| Data capture and review workbenches | Complete, mock/offline (2026-12-11): capture/review workspaces, selectable capture targets, bundled catalog, episode clips, local ckw review SQLite with revision checks; no hardware capture claimed | `frontend/src/features/dataset-qc/`; `backend/app/api/ckw_review.py`; `backend/app/adapters/capture_targets.py`; `docs/DATASET-QC-PREVIEW.md` |
+| PiPER X + DexHand021 S local workstation | Complete, mock/offline (2026-12-11): `local_workstation` catalog binding and a fixed-allowlist loopback bridge with same-origin checks and a 4 KiB bound; no service or arm exercised | `backend/app/workstation.py`; `frontend/src/pages/devices/PiperDexHandWorkstation.tsx`; `backend/tests/test_devices.py` |
+| Unified workbench styling; inventory and teaching pages retired | Complete (2026-12-11): build passes; old links redirect and a legacy `teach` function is filtered | `frontend/src/workbench-theme.css`; `frontend/src/components/AppShell.tsx`; `frontend/src/App.tsx` |
+| AGX and DexHand S-T workspaces unified | Complete, mock/offline (2026-12-11): AGX NRP/operator/workbench adapters, DexHand mock plant, dataset-quality preview, selectable capture host; no AGX unit or DexHand exercised | `backend/app/adapters/agx_*.py`; `backend/app/dexhand_sim.py`; `backend/app/api/agx_workbench.py` |
+| Playwright browser E2E (mock suite) | Verified (2026-12-11): 16/16 specs passed locally; no hardware or real gateway | `frontend/e2e/` |
 | Hardware acceptance | Complete (one supervised session, 2026-12-01) | `evidence/20261201_piper_m4/` |
 
 ## Milestones
@@ -162,9 +181,9 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 
 ## Dependencies
 
-- `jcheng-interfaces` `>=0.8,<0.9`; contract hash
-  `sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3`
-  (v0.8.0).
+- `jcheng-interfaces` `>=0.9,<0.10`; contract hash
+  `sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f`
+  (v0.9.0).
 - `jcheng-system` API `>=0.1,<0.2`; the gateway is the only robot-facing path
   and the system layer remains the only origin of motion.
 - `jcheng-ops` owns the Studio watchdog and the restart policy on the laptop.
