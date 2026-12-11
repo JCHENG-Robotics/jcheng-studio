@@ -30,6 +30,7 @@ const cameraViews = [
 interface Props {
   heading?: string;
   singleWrist?: boolean;
+  handCamera?: boolean;
   detail?: string;
   status?: CaptureStatus;
   tasks?: string[];
@@ -86,7 +87,7 @@ function EpisodeRow({ episode, onSave, busy, readOnly }: {
 
 export function CaptureConsole({
   heading = "离线预览", detail, status, tasks = [], episodes, readOnly = false, ended = false,
-  actions, busy = false, problem, notice, singleWrist = false,
+  actions, busy = false, problem, notice, singleWrist = false, handCamera = false,
 }: Props) {
   const [task, setTask] = useState("");
   const [preview, setPreview] = useState(false);
@@ -103,7 +104,10 @@ export function CaptureConsole({
   const cameras = status?.cameras ?? [];
   const wristIds = ["wrist", "left_wrist", "right_wrist"];
   const wristId = wristIds.find((id) => cameras.includes(id)) ?? "wrist";
-  const views = singleWrist ? [
+  const views = handCamera ? [
+    { id: "hand", label: "手部相机" },
+    ...cameras.filter((id) => id !== "hand").map((id) => ({ id, label: id })),
+  ] : singleWrist ? [
     cameraViews[0],
     { id: wristId, label: "腕部相机" },
     ...cameras.filter((id) => id !== "top" && !wristIds.includes(id)).map((id) => ({ id, label: id })),
