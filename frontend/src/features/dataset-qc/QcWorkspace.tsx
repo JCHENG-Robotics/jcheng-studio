@@ -11,7 +11,7 @@ import "./workspace.css";
 
 type Page = "overview" | "batches" | "episodes" | "records" | OpsPage;
 type Filter = "all" | Verdict;
-type Camera = "top" | "wrist";
+type Camera = keyof Episode["views"];
 
 const navigation: { id: Page; label: string; icon: IconName }[] = [
   { id: "overview", label: "工作台", icon: "home" },
@@ -39,7 +39,10 @@ const filters: { id: Filter; label: string }[] = [
   { id: "pass", label: "通过" }, { id: "fail", label: "失败" },
 ];
 
-const cameraLabels: Record<Camera, string> = { top: "俯视相机", wrist: "腕部相机" };
+const cameraLabels: Record<Camera, string> = {
+  top: "俯视相机", front: "正面相机", wrist: "腕部相机", leftWrist: "左腕相机", rightWrist: "右腕相机",
+};
+const cameraOrder = Object.keys(cameraLabels) as Camera[];
 const number = new Intl.NumberFormat("zh-CN");
 const reviewDate = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 
@@ -150,7 +153,10 @@ function EpisodeDetail({ episode, batch, review, onReview, setNotice, playback }
   setNotice: (notice: string) => void;
   playback: boolean;
 }) {
-  const [camera, setCamera] = useState<Camera>("top");
+  const availableCameras = cameraOrder.filter((view) => episode?.views[view]);
+  const cameras: Camera[] = availableCameras.some((v) => v !== "top" && v !== "wrist") ? availableCameras : ["top", "wrist"];
+  const [camera, setCamera] = useState<Camera>(() =>
+    availableCameras.find((view) => episode?.views[view]?.preview) ?? availableCameras[0] ?? "top");
   if (!episode) return <aside id="qc-episode-detail" className="qc-panel qc-detail"><h2>回合详情</h2><p>当前没有回合。</p></aside>;
   const video = episode.views[camera];
   const verdict = review?.verdict ?? episode.verdict;
@@ -185,12 +191,13 @@ function EpisodeDetail({ episode, batch, review, onReview, setNotice, playback }
       <section className="qc-media" aria-label="视频证据">
         <div className="qc-media-title"><Icon name="video" size={17}/><h3>{video?.preview ? "回合短片" : "原片定位"}</h3></div>
         <div className="qc-segmented" aria-label="相机视角">
-          {(["top", "wrist"] as const).map((view) => (
+          {cameras.map((view) => (
             <button type="button" key={view} aria-pressed={camera === view} onClick={() => setCamera(view)}>
               {cameraLabels[view]}
             </button>
           ))}
         </div>
+        {video && !video.preview && <p className="qc-no-media">当前视角缺可直接播放的短片。</p>}
         {video?.preview && <EpisodePreview key={video.preview} video={video.preview} camera={camera} />}
         {video ? (
           <details className="qc-original-location" open={!video.preview}>
@@ -200,7 +207,7 @@ function EpisodeDetail({ episode, batch, review, onReview, setNotice, playback }
             <div className="qc-timeline" aria-hidden="true" />
             <div className="qc-video-times"><span>{videoTime(video.start)}</span><span>{videoTime(video.end)}</span></div>
             <button type="button" className="qc-copy" onClick={() => void copyLocation()}><Icon name="copy" size={15} />复制视频定位</button>
-              {playback && <LocalClip key={camera} video={video} />}
+              {playback && /\.(mp4|webm|mov|m4v)$/i.test(video.path) && <LocalClip key={camera} video={video} />}
             </div>
           </details>
         ) : <p className="qc-no-media">当前快照没有此视角的录像定位。</p>}
@@ -296,6 +303,7 @@ function Queue({ episodes, totals, batches, filter, setFilter, batchId, setBatch
 type WorkspaceProps = {
   snapshot: QcSnapshot;
   captureLink?: ReactNode;
+  initialPage?: "overview" | "episodes" | "database";
   headerExtra?: ReactNode;
   banner?: ReactNode;
 };
@@ -310,13 +318,13 @@ export function QcWorkspace(props: WorkspaceProps) {
   return <Workspace key={`${dataset.id}:${dataset.revision}`} {...props} />;
 }
 
-function Workspace({ snapshot, captureLink, headerExtra, banner }: WorkspaceProps) {
+function Workspace({ snapshot, captureLink, headerExtra, banner, initialPage = "overview" }: WorkspaceProps) {
   const { dataset, batches, episodes } = snapshot;
   const storageKey = `studio.qc-preview:${JSON.stringify([dataset.id, dataset.revision])}`;
   const [stored, setStored] = useState(() => loadReviews(storageKey));
   const opsKey = `${storageKey}:operations`;
   const [ops, setOps] = useState(() => loadOperations(opsKey, dataset.taskTitle ?? dataset.title, dataset.title));
-  const [page, setPage] = useState<Page>("overview");
+  const [page, setPage] = useState<Page>(initialPage);
   const [filter, setFilter] = useState<Filter>("all");
   const [batchId, setBatchId] = useState("");
   const [query, setQuery] = useState("");
@@ -470,7 +478,7 @@ function Workspace({ snapshot, captureLink, headerExtra, banner }: WorkspaceProp
           <div className="qc-page-heading">
             <div><h1>{pageTitles[page]}</h1><p>{page === "overview" ? "示教数据的采集批次、录像终态与审核记录" : dataset.title}</p></div>
             <div className="qc-review-heading-actions">
-              <span className="qc-date"><Icon name="clock" size={16}/>{dataset.dateLabel}</span>
+              {dataset.dateLabel && <span className="qc-date"><Icon name="clock" size={16}/>{dataset.dateLabel}</span>}
               {captureLink}
             </div>
           </div>

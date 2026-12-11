@@ -7,7 +7,7 @@ const videoSchema = z.object({
   path: z.string().min(1),
   start: z.number().finite().nonnegative(),
   end: z.number().finite().positive(),
-  preview: z.string().regex(/^episode-media\/[0-9]+-(top|wrist)\.mp4$/).optional(),
+  preview: z.string().regex(/^episode-media\/(?:[a-zA-Z0-9_-]+\/)?[0-9]+-(top|front|wrist|left-wrist|right-wrist)\.mp4$/).optional(),
 }).refine((video) => video.start < video.end);
 
 const episodeSchema = z.object({
@@ -18,7 +18,10 @@ const episodeSchema = z.object({
   technical: z.enum(["pass", "fail", "pending"]),
   verdict: verdictSchema,
   note: z.string(),
-  views: z.object({ top: videoSchema.optional(), wrist: videoSchema.optional() }),
+  views: z.object({
+    top: videoSchema.optional(), wrist: videoSchema.optional(), front: videoSchema.optional(),
+    leftWrist: videoSchema.optional(), rightWrist: videoSchema.optional(),
+  }),
 });
 
 export const snapshotSchema = z.object({
@@ -39,6 +42,10 @@ export const snapshotSchema = z.object({
   }),
   batches: z.array(z.object({ id: z.string().min(1), name: z.string().min(1), timeLabel: z.string(), scenario: z.string().trim().min(1).optional() })),
   episodes: z.array(episodeSchema),
+  reviewMedia: z.record(z.string(), z.object({
+    status: z.string(),
+    page: z.string().regex(/^(index|[a-zA-Z0-9_-]+\.review)\.html$/).optional(),
+  })).optional(),
 }).superRefine(({ batches, episodes }, ctx) => {
   const batchIds = new Set(batches.map((batch) => batch.id));
   const episodeIds = new Set(episodes.map((episode) => episode.id));

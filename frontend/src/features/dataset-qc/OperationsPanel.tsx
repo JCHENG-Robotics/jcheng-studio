@@ -199,11 +199,19 @@ function Database(props: SharedProps) {
     {catalogTask && <Panel title="数据集">
       <Table columns={["数据集", "数据量", "类型", "原始标签", "审查状态"]}
         empty="已有任务定义，暂无可确认属于该任务的数据集。"
-        rows={catalogTask.datasets.map((item) => [
-          item.id, item.quantity, item.kind, item.labels.join(" / ") || "—",
-          batches.length > 0 && snapshot.dataset.id === item.id ? "已载入回合" :
-            "intakeNote" in item && typeof item.intakeNote === "string" ? item.intakeNote : "目录记录",
-        ])} />
+        rows={catalogTask.datasets.map((item) => {
+          const media = snapshot.reviewMedia?.[item.id];
+          const active = snapshot.dataset.id === item.id && batches.length > 0;
+          return [
+            item.id, item.quantity, item.kind, item.labels.join(" / ") || "—",
+            <div>
+              <p>{media?.status ?? (active ? "已载入回合" :
+                "intakeNote" in item && typeof item.intakeNote === "string" ? item.intakeNote : "目录记录")}</p>
+              {active ? <Action label="打开回合审查" onClick={() => openBatch(batches[0].batch.id)} /> :
+                media?.page && <a className="qc-button" href={`./${media.page}`}>打开回合审查</a>}
+            </div>,
+          ];
+        })} />
     </Panel>}
     {batches.length > 0 && <Panel title="资产明细">
       <p className="qc-ops-note">{scenario}{scenario === snapshot.dataset.scenario && snapshot.dataset.scenarioId ? `（${snapshot.dataset.scenarioId}）` : ""}

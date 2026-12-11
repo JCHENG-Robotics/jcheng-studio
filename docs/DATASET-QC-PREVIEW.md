@@ -102,3 +102,10 @@ switches with the selected camera. Keep the media directory alongside the
 offline HTML, or serve it beside the Studio entry point when importing the
 snapshot into Studio. The original clip location remains expandable for
 review of the full episode interval.
+
+Dataset review exports can also include a `reviewMedia` directory in the
+snapshot. Each entry has a status and can link to a sibling
+`<dataset-id>.review.html` file. Such a file opens directly in episode review
+and links back to the data library. Camera references can identify front,
+overhead, wrist, left wrist and right wrist views. A missing video leaves its
+episode available for review with an explicit media status.
