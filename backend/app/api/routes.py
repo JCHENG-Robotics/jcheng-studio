@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field, StrictBool
 
 from .. import __version__
+from ..adapters.capture_targets import TARGETS
 from ..adapters.capture_web import CaptureWebClient, CaptureWebError
 from ..adapters.gateway_v1 import EXPECTED_CONTRACT_HASH
 from ..auth import scope_authenticated
@@ -866,7 +867,13 @@ class CapturePreviewIn(BaseModel):
 
 
 def _capture_client(request: Request) -> CaptureWebClient:
-    client = getattr(request.app.state, "capture", None)
+    target = request.query_params.get("target")
+    if target is not None and target not in TARGETS:
+        raise ServiceError("CAPTURE_TARGET_UNKNOWN", "采集主机不存在。", status_code=404)
+    client = (request.app.state.capture_targets.get(target)
+              if target is not None else getattr(request.app.state, "capture", None))
+    if target is not None and client is None:
+        raise ServiceError("CAPTURE_TARGET_UNCONFIGURED", "这台主机还没有接入采集服务。", status_code=503)
     if client is None:
         raise ServiceError(
             "CAPTURE_NOT_CONFIGURED",
@@ -888,6 +895,14 @@ def _capture_call(call: Any) -> dict[str, Any]:
             status_code=400 if 400 <= status < 500 else 502,
             details={"upstream_status": exc.status},
         ) from exc
+
+
+@router.get("/capture/targets")
+def capture_targets(request: Request) -> dict[str, Any]:
+    return {"targets": [
+        {"id": target, "label": label, "configured": target in request.app.state.capture_targets}
+        for target, label in TARGETS.items()
+    ]}
 
 
 @router.get("/capture/status")

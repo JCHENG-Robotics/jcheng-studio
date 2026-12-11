@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { captureApi, ApiError } from "../api/client";
 import type { CaptureEpisode, CaptureEpisodesPayload, CaptureStatus } from "../api/types";
 import { CaptureConsole } from "../features/dataset-qc/CaptureConsole";
 import {
@@ -24,7 +24,8 @@ function describeError(error: unknown) {
     error instanceof Error ? error.message : "采集服务未返回可用结果。";
 }
 
-export function OrinCaptureSession() {
+export function OrinCaptureSession({ target, label }: { target?: string; label?: string }) {
+  const api = useMemo(() => captureApi(target), [target]);
   const [status, setStatus] = useState<CaptureStatus>();
   const [sessionEnded, setSessionEnded] = useState(false);
   const [episodes, setEpisodes] = useState<CaptureEpisodesPayload>();
@@ -56,7 +57,7 @@ export function OrinCaptureSession() {
     setTasks(validTasks ? taskList.value.tasks : []);
     setEpisodes(validEpisodes ? episodeList.value : undefined);
     setListProblem(validTasks && validEpisodes ? "" : "部分任务或回合明细暂不可用，请刷新。");
-  }, []);
+  }, [api]);
 
   const fetchStatus = useCallback(async () => {
     if (reading.current) return reading.current;
@@ -130,7 +131,7 @@ export function OrinCaptureSession() {
     })().finally(() => { reading.current = null; });
     reading.current = request;
     return request;
-  }, [loadLists]);
+  }, [api, loadLists]);
 
   useEffect(() => {
     mounted.current = true;
@@ -191,7 +192,7 @@ export function OrinCaptureSession() {
     }
   }
 
-  return <CaptureConsole heading={waiting ? "正在读取 Orin 采集状态" :
+  return <CaptureConsole detail={label ? `采集主机 · ${label}` : undefined} heading={waiting ? "正在读取 Orin 采集状态" :
     sessionEnded ? "收尾已完成" : "采集服务当前不可用"}
     status={sessionEnded ? finalizedStatus.current : status} ended={sessionEnded} tasks={tasks} episodes={episodes?.episodes} readOnly={episodes?.editable === false}
     busy={busy || pending || !!closing.current} problem={actionProblem || readProblem || status?.error || listProblem}

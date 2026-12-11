@@ -285,3 +285,20 @@ def test_routes_guard_quit_and_relay_preview_and_pause(capture_server) -> None:
         assert not any(r["path"] == "/api/quit" for r in capture_server.requests)
         capture_server.mode = "converted"
         assert client.post("/api/capture/quit").json()["path"] == "/api/quit"
+
+
+def test_capture_target_pins_status_commands_and_video(capture_server, monkeypatch) -> None:
+    url = f"http://127.0.0.1:{capture_server.server_address[1]}"
+    monkeypatch.setenv("JCHENG_CAPTURE_THOR_URL", url)
+    monkeypatch.setenv("JCHENG_CAPTURE_THOR_TOKEN", TOKEN)
+    settings = replace(_settings(capture_server, token="wrong-token"), device_id="agilex.piper-x")
+    with TestClient(create_app(settings=settings)) as client:
+        assert client.get("/api/capture/status").status_code == 400
+        assert client.get("/api/capture/status?target=thor").json()["connected"] is True
+        assert client.post("/api/capture/episode/start?target=thor", json={"task": "test"}).status_code == 200
+        assert b"top" in client.get("/api/capture/stream/top?target=thor").content
+        assert client.post("/api/capture/connect?target=titan-agx").status_code == 503
+        assert client.post("/api/capture/connect?target=unknown").status_code == 404
+        assert [item["path"] for item in capture_server.requests if item["method"] == "POST"] == [
+            "/api/episode/start"
+        ]
