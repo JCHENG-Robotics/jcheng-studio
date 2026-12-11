@@ -1649,3 +1649,22 @@ export interface DataCollectionPayload {
   datasets: DataCollectionDataset[];
   notes?: string[];
 }
+
+export interface PiperFeedback {
+  unit: string;
+  interface: string;
+  fresh: boolean;
+  age_ms: number | null;
+  joints_deg: Record<string, number>;
+  controller: {
+    ctrl_mode: number;
+    name: string;
+    motion_status: number;
+    mode_feed: number;
+    fault: boolean;
+    err_code: number;
+    joint_limit_bits: number;
+    joint_comm_bits: number;
+  } | null;
+  gripper: { position_raw: number; effort_raw: number; status_code: number } | null;
+}

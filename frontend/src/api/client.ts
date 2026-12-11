@@ -565,6 +565,10 @@ export const api = {
       body: JSON.stringify({ note }),
     });
   },
+  async piperObserverStatus(signal: AbortSignal) {
+    return request<import("./types").PiperFeedback>("/api/piper/observer-status", { signal });
+  },
+
   async agxOperatorStatus() {
     return request<import("./types").AgxOperatorStatus>("/api/agx/operator-status");
   },

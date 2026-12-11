@@ -899,6 +899,17 @@ def _capture_call(call: Any) -> dict[str, Any]:
         ) from exc
 
 
+@router.get("/piper/observer-status")
+def piper_observer_status(request: Request) -> dict[str, Any]:
+    client = request.app.state.piper_observer
+    if client is None:
+        raise ServiceError("PIPER_OBSERVER_UNCONFIGURED", "PiPER 实机反馈尚未配置。", status_code=503)
+    try:
+        return client.status().model_dump()
+    except (OSError, ValueError) as exc:
+        raise ServiceError("PIPER_OBSERVER_UNAVAILABLE", "无法读取 Orin 的 PiPER 反馈。", status_code=502) from exc
+
+
 @router.get("/agx/operator-status")
 def agx_operator_status(request: Request) -> dict[str, Any]:
     client = request.app.state.agx_operator

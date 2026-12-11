@@ -21,6 +21,7 @@ from starlette.types import Scope
 from . import __version__
 from .adapters.agx_nrp import AgxNrpClient
 from .adapters.agx_operator import AgxOperatorClient
+from .adapters.piper_observer import PiperObserverClient
 from .adapters.capture_web import CaptureWebClient
 from .adapters.capture_targets import CaptureGroup, configured_targets
 from .adapters.hardware import HardwareAdapter
@@ -174,6 +175,10 @@ def create_app(
         app.state.capture_targets = configured_targets(resolved.capture_timeout_s, targets=("titan-agx",))
     else:
         app.state.capture_targets = {}
+    piper_observer_url = os.getenv("JCHENG_PIPER_OBSERVER_URL", "").strip()
+    app.state.piper_observer = (
+        PiperObserverClient(piper_observer_url) if piper_observer_url else None
+    )
     nrp_url = os.getenv("JCHENG_AGX_NRP_URL", "").strip()
     operator_url = os.getenv("JCHENG_AGX_NRP_OPERATOR_URL", "").strip()
     app.state.agx_nrp = AgxNrpClient(nrp_url, operator_url=operator_url) if nrp_url else None

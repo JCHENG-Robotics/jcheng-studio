@@ -185,8 +185,8 @@ devices:
     platform_status: experimental
     data_status: partial
     summary: >-
-      6 自由度轻量臂，球形腕，CAN 2.0B 1 Mbps。生态的生产执行臂（P3），
-      leader 只读示教。Orin 实机单元（can_follower1）已完成 2026-11-29/30
+      6 自由度轻量臂，球形腕，CAN 2.0B 1 Mbps。当前接入 ti5robot Orin 上的
+      PiPER X 单臂（can_follower1）。该实机单元已完成 2026-11-29/30
       小范围零位/跟踪/手眼标定、2026-12-01 M2b/M4 受监督运动和 2026-12-02
       伺服最小会话；本表限位仍是官方数据交集，关节极限与夹爪完整行程/力度
       未实测。
@@ -226,7 +226,7 @@ devices:
       - {label: 反馈, value: "关节位置/速度/力矩、TCP 位姿、臂状态、电机状态"}
       - {label: 抱闸, value: "无；快速软件停止进入阻尼模式，臂可能缓降"}
       - {label: 验证状态, value: "Partially verified：Orin 单元小范围零位/跟踪与符号已实测（2026-11-29/30）；M2b/M4 受监督运动与 2026-12-02 伺服最小会话通过；关节极限与夹爪完整行程/力度未实测。"}
-      - {label: 实机单元, value: "Orin can_follower1（follower），2026-11-29 起用于受监督会话"}
+      - {label: 实机单元, value: "ti5robot Orin · can_follower1 单臂"}
     joints:
       - {name: joint1, min_deg: -150.0, max_deg: 150.0, max_velocity_deg_s: 180.0, verified: false, note: "取官方 URDF/预设 ±150° 与手册 ±154° 的交集；极限未在本单元实测。"}
       - {name: joint2, min_deg: 0.0, max_deg: 180.0, max_velocity_deg_s: 195.0, verified: false, note: "取 0…180° 与手册 0…195° 的交集；本单元零点与小范围正反向跟踪已实测（2026-11-29），极限未实测。"}
