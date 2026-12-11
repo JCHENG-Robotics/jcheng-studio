@@ -28,6 +28,18 @@ interface DeviceCatalogContextValue {
 
 const DeviceCatalogContext = createContext<DeviceCatalogContextValue | null>(null);
 
+// Older backends can still advertise the retired PiPER teaching page.
+function visibleDeviceCatalog(payload: DeviceCatalogPayload): DeviceCatalogPayload {
+  return {
+    ...payload,
+    devices: payload.devices.map((device) =>
+      device.id === "agilex.piper-x"
+        ? { ...device, functions: device.functions.filter((item) => item.id !== "teach") }
+        : device,
+    ),
+  };
+}
+
 export function DeviceCatalogProvider({ children }: { children: ReactNode }) {
   const [catalog, setCatalog] = useState<DeviceCatalogPayload | null>(null);
   const [consoles, setConsoles] = useState<ConsoleCatalogPayload | null>(null);
@@ -62,7 +74,7 @@ export function DeviceCatalogProvider({ children }: { children: ReactNode }) {
         api.devices(),
         api.consoles(),
       ]);
-      setCatalog(devicePayload);
+      setCatalog(visibleDeviceCatalog(devicePayload));
       applyConsoles(consolePayload);
     } catch (caught) {
       setError(
@@ -93,7 +105,7 @@ export function DeviceCatalogProvider({ children }: { children: ReactNode }) {
       })
       .then((payload) => {
         if (!cancelled) {
-          setCatalog(payload);
+          setCatalog(visibleDeviceCatalog(payload));
         }
       })
       .catch((caught: unknown) => {
