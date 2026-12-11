@@ -167,43 +167,6 @@ export function CaptureConsole({
             ? `${status.loop_jitter_ms.toFixed(1)} / ${status.loop_worst_ms?.toFixed(1) ?? "—"} ms` : "—"}</dd></div>
         </dl>}
         <div className="qc-ops-body qc-capture-work">
-          <div>
-            <div className="qc-capture-camera-head">
-              <h3>相机预览</h3>
-              <div className="qc-collection-actions">
-                <button type="button" className="qc-button" disabled={!hasFeed || !actions} onClick={() => setPreview(!preview)}>
-                  {preview && hasFeed ? "关闭预览" : "打开预览"}
-                </button>
-                {typeof status?.preview_enabled === "boolean" && <button type="button" className="qc-button"
-                  disabled={!available || !connected || finishing} onClick={() => {
-                    const enabled = !status.preview_enabled;
-                    if (enabled || window.confirm("关闭服务端预览将影响所有查看此 Orin 的浏览器。确认继续？")) {
-                      if (enabled) setPreview(true);
-                      actions?.setPreview(enabled);
-                    }
-                  }}>{status.preview_enabled ? "关闭服务端预览" : "开启服务端预览"}</button>}
-              </div>
-            </div>
-            {status?.imu && <p className="qc-form-note">IMU ·
-              加速度 {status.imu.accel?.map((value) => value.toFixed(2)).join(" / ") ?? "等待反馈"} m/s² ·
-              角速度 {status.imu.gyro?.map((value) => value.toFixed(3)).join(" / ") ?? "等待反馈"} rad/s
-            </p>}
-            <div className="qc-capture-cameras">
-              {views.map((camera) => {
-                const streaming = actions && preview && hasFeed && cameras.includes(camera.id);
-                return <div className="qc-camera" key={camera.id}>
-                  <div className="qc-camera-view">
-                    {streaming ? <img src={actions.streamUrl(camera.id)} alt={`${camera.label}实时画面`}/> : <>
-                      <Icon name="video" size={23}/><span>{!connected ? "等待设备连接" :
-                        !cameras.includes(camera.id) ? "此视角暂不可用" :
-                        status?.preview_enabled === false ? "服务端预览已关闭" : "本页预览未开启"}</span>
-                    </>}
-                  </div>
-                  <strong>{camera.label}</strong>
-                </div>;
-              })}
-            </div>
-          </div>
           <div className="qc-ops-form qc-capture-commands">
             <h3>录制回合</h3>
             {status?.dataset && <p className="qc-form-note qc-capture-path">当前数据集 · {status.dataset}</p>}
@@ -244,6 +207,43 @@ export function CaptureConsole({
                 onClick={() => actions?.stop(true)}>结束并保存</button>
               <button type="button" className="qc-button" disabled={!available || !recording || finishing}
                 onClick={() => actions?.stop(false)}>丢弃本回合</button>
+            </div>
+          </div>
+          <div>
+            <div className="qc-capture-camera-head">
+              <h3>相机预览</h3>
+              <div className="qc-collection-actions">
+                <button type="button" className="qc-button" disabled={!hasFeed || !actions} onClick={() => setPreview(!preview)}>
+                  {preview && hasFeed ? "关闭预览" : "打开预览"}
+                </button>
+                {typeof status?.preview_enabled === "boolean" && <button type="button" className="qc-button"
+                  disabled={!available || !connected || finishing} onClick={() => {
+                    const enabled = !status.preview_enabled;
+                    if (enabled || window.confirm("关闭服务端预览将影响所有查看此 Orin 的浏览器。确认继续？")) {
+                      if (enabled) setPreview(true);
+                      actions?.setPreview(enabled);
+                    }
+                  }}>{status.preview_enabled ? "关闭服务端预览" : "开启服务端预览"}</button>}
+              </div>
+            </div>
+            {status?.imu && <p className="qc-form-note">IMU ·
+              加速度 {status.imu.accel?.map((value) => value.toFixed(2)).join(" / ") ?? "等待反馈"} m/s² ·
+              角速度 {status.imu.gyro?.map((value) => value.toFixed(3)).join(" / ") ?? "等待反馈"} rad/s
+            </p>}
+            <div className="qc-capture-cameras">
+              {views.map((camera) => {
+                const streaming = actions && preview && hasFeed && cameras.includes(camera.id);
+                return <div className="qc-camera" key={camera.id}>
+                  <div className="qc-camera-view">
+                    {streaming ? <img src={actions.streamUrl(camera.id)} alt={`${camera.label}实时画面`}/> : <>
+                      <Icon name="video" size={23}/><span>{!connected ? "等待设备连接" :
+                        !cameras.includes(camera.id) ? "此视角暂不可用" :
+                        status?.preview_enabled === false ? "服务端预览已关闭" : "本页预览未开启"}</span>
+                    </>}
+                  </div>
+                  <strong>{camera.label}</strong>
+                </div>;
+              })}
             </div>
           </div>
         </div>
