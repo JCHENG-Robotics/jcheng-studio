@@ -174,7 +174,8 @@ def create_app(
     else:
         app.state.capture_targets = {}
     nrp_url = os.getenv("JCHENG_AGX_NRP_URL", "").strip()
-    app.state.agx_nrp = AgxNrpClient(nrp_url) if nrp_url else None
+    operator_url = os.getenv("JCHENG_AGX_NRP_OPERATOR_URL", "").strip()
+    app.state.agx_nrp = AgxNrpClient(nrp_url, operator_url=operator_url) if nrp_url else None
 
     if cors:
         app.add_middleware(

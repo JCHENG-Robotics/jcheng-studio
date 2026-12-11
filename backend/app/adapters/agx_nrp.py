@@ -16,15 +16,21 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 class AgxNrpClient:
-    def __init__(self, url: str, timeout_s: float = 2.0) -> None:
-        base = require_loopback(url, "JCHENG_AGX_NRP_URL")
-        parts = urlsplit(base)
-        if parts.username or parts.password or parts.path or parts.query or parts.fragment:
-            raise ValueError("JCHENG_AGX_NRP_URL must be a loopback origin")
-        self.workbench_url = f"{base}/nrp/"
+    def __init__(self, url: str, timeout_s: float = 2.0, *, operator_url: str | None = None) -> None:
+        base = self._origin(url, "JCHENG_AGX_NRP_URL")
+        operator = self._origin(operator_url, "JCHENG_AGX_NRP_OPERATOR_URL") if operator_url else base
+        self.workbench_url = f"{operator}/nrp/"
         self.url = f"{base}/nrp/api/v1/mirror/ercs"
         self.timeout_s = timeout_s
         self.opener = build_opener(ProxyHandler({}), _NoRedirect())
+
+    @staticmethod
+    def _origin(url: str, label: str) -> str:
+        base = require_loopback(url, label)
+        parts = urlsplit(base)
+        if parts.username or parts.password or parts.path or parts.query or parts.fragment:
+            raise ValueError(f"{label} must be a loopback origin")
+        return base
 
     @staticmethod
     def _flag(value: object) -> bool | None:
@@ -53,12 +59,14 @@ class AgxNrpClient:
         episode = payload.get("episode")
         phase = episode.get("state") if fresh and isinstance(episode, dict) else None
 
+        software_estop = safety.get("software_estop")
         return {
             "workbench_url": self.workbench_url,
             "connected": connected,
             "stale": not fresh,
             "as_of": as_of if isinstance(as_of, str) else None,
-            "software_estop": self._flag(safety.get("software_estop")),
+            "software_estop": software_estop
+            if software_estop in ("NORMAL", "LATCHED", "RESET_READY") else None,
             "physical_estop": self._flag(safety.get("physical_estop_active"))
             if safety.get("physical_estop_known") is True else None,
             "motion_blocked": self._flag(safety.get("motion_blocked")),

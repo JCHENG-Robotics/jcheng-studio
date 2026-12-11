@@ -238,7 +238,9 @@ python tools/studio/ckw_capture.py \
 从设备选择进入「钛虎 AGX」，再打开「数据采集」。部署沿用 `rokae.ar5` 注册键，
 旧书签和控制台配置可以继续使用。总览通过服务端配置
 `JCHENG_AGX_NRP_URL` 读取 NRP 的 ERCS 镜像。将它设为指向 NRP 的本地 SSH
-转发地址，例如 `http://127.0.0.1:18796`。镜像断开、超时或过期时，
+转发地址，例如 `http://127.0.0.1:18795`。若镜像与原生操控工作台分别部署，
+可用 `JCHENG_AGX_NRP_OPERATOR_URL` 指向操控工作台的独立环回地址。
+镜像断开、超时或过期时，
 安全字段显示未知。设备动作与停止由原 ERCS Operator 处理。
 
 Studio 通过 `JCHENG_CAPTURE_TITAN_AGX_URL=http://127.0.0.1:18088` 访问 SSH

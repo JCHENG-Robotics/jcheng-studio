@@ -1401,7 +1401,7 @@ export interface AgxNrpStatus {
   connected: boolean;
   stale: boolean;
   as_of: string | null;
-  software_estop: boolean | null;
+  software_estop: "NORMAL" | "LATCHED" | "RESET_READY" | null;
   physical_estop: boolean | null;
   motion_blocked: boolean | null;
   episode_state: string | null;

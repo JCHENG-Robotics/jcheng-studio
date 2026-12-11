@@ -10,6 +10,12 @@ function reported(value: boolean | null | undefined, yes: string, no: string) {
   return "未知";
 }
 
+const softwareEstopLabels = {
+  NORMAL: "未触发",
+  LATCHED: "已锁存",
+  RESET_READY: "待复位（仍闭锁）",
+} as const;
+
 export function TitanAgxOverview() {
   const [status, setStatus] = useState<AgxNrpStatus>();
   const [problem, setProblem] = useState<string>();
@@ -41,6 +47,7 @@ export function TitanAgxOverview() {
   }, []);
 
   const current = status?.connected && !status.stale;
+  const softwareEstop = current ? status.software_estop : null;
   return (
     <div className="page">
       <Card title="ERCS 状态" subtitle="来源为 NRP 只读镜像" actions={
@@ -50,7 +57,7 @@ export function TitanAgxOverview() {
         {problem && <p role="status">{problem}</p>}
         <div className="kv-list">
           <KeyValue label="采样时间">{status?.as_of ?? "—"}</KeyValue>
-          <KeyValue label="软件急停">{reported(current ? status.software_estop : null, "已触发", "未触发")}</KeyValue>
+          <KeyValue label="软件急停">{softwareEstop ? softwareEstopLabels[softwareEstop] : "未知"}</KeyValue>
           <KeyValue label="物理急停">{reported(current ? status.physical_estop : null, "已触发", "未触发")}</KeyValue>
           <KeyValue label="ERCS 运动门禁">{reported(current ? status.motion_blocked : null, "已阻止", "未报告阻止")}</KeyValue>
           <KeyValue label="录制回合">{current ? status.episode_state ?? "未知" : "未知"}</KeyValue>
