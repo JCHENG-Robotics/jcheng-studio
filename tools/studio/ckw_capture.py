@@ -361,7 +361,8 @@ def create_app(recorder):
             last = None
             while not recorder.stop.is_set():
                 with recorder.lock:
-                    image = recorder.images.get(camera) if recorder.connected and recorder.preview else None
+                    visible = recorder.options.share_preview or (recorder.connected and recorder.preview)
+                    image = recorder.images.get(camera) if visible else None
                 if image and image[0] != last and time.monotonic_ns() - image[0] < 1_000_000_000:
                     last, jpeg = image
                     yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
@@ -382,6 +383,7 @@ def create_app(recorder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--share-preview", action="store_true", help="Keep local preview available to the companion station when disconnected")
     parser.add_argument("--check-camera-owners", action="store_true", help="Wait for other camera processes to release V4L2 nodes")
     parser.add_argument("--arm-only", action="store_true", help="Record a single PiPER with a wrist camera and no DexHand")
     parser.add_argument("--arm", default="can0")
