@@ -1397,6 +1397,7 @@ export interface CaptureProgress {
 export type CaptureDatasetKind = "observation" | "dual";
 
 export interface CaptureStatus {
+  imu?: { accel?: number[]; gyro?: number[] } | null;
   teleop?: { ready: boolean; state: string };
   dataset_kind?: CaptureDatasetKind | null;
   ok: boolean;

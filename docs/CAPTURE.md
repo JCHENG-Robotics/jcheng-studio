@@ -262,3 +262,17 @@ Studio 本机 `127.0.0.1:8081` 转发到 Orin 的 `127.0.0.1:18089`。该服务�
 `--top` 和 `--camera` 按序列号绑定俯视 Gemini 335L 和腕部 Gemini 305。
 `can_follower1` 是这台 Orin 上单臂适配器的现有接口名。录制器被动读取反馈，并把
 两路图像和关节状态写入同一回合。两路相机都出帧后，工作台才开放同步录制。
+
+#### ckw 的 RealSense 扩展数据
+
+本机可用 `--realsense 108223052644 --top <RGB> --depth <Z16> --ir <GREY> --realsense-imu`
+配置 D435i。录制服务独占打开图像节点，独立操作台使用 `--recorder-port 18087`
+共享彩色画面。深度和红外预览使用 JPEG，保存的深度和红外为无损 PNG。
+深度是相机原生 16 位计数，未经彩色配准或米制标定。
+
+同一 SQLite 回合保留 `observations`、`can_frames`、`realsense_frames`、
+`imu`。观察行中的 `top_monotonic_ns` 和 `realsense_refs` 对应
+`realsense_frames.monotonic_ns`。IMU 分别读取 D435i 的 IIO 加速度和角速度，
+保留原始整数、缩放和轴读取起止时间，转换值单位为 m/s² 和 rad/s。
+各路使用主机单调时间戳进行关联。IIO 三轴通过轮询先后读取，时间戳表示主机读出，
+相机帧的曝光时刻和 IMU 设备采样时刻需要硬件同步另行校验。

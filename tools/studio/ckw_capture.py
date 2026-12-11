@@ -8,6 +8,7 @@ from glob import glob
 import json
 import logging
 from pathlib import Path
+import select
 import socket
 import sqlite3
 import struct
@@ -26,7 +27,7 @@ ARM = (0x2A5, 0x2A6, 0x2A7)
 HAND = (0x281, 0x381)
 MAX_AGE_NS = 150_000_000
 MAX_CAMERA_AGE_NS = 150_000_000
-SCHEMA = "studio.ckw.observation.v2"
+SCHEMA = "studio.ckw.observation.v3"
 
 
 class Recorder:
@@ -41,6 +42,10 @@ class Recorder:
         self.latest = {}
         self.images = {}
         self.camera_busy = set()
+        self.aux_frames = {}
+        self.imu_seen = {}
+        self.imu_values = {}
+        self.rs_motion = options.realsense_imu
         self.connected = False
         self.preview = True
         self.error = None
@@ -57,7 +62,14 @@ class Recorder:
                    (self.receive_camera, (self.primary, self.options.camera))]
         if not self.options.arm_only:
             sources.append((self.receive_can, (self.options.hand, False)))
-        if self.options.top:
+        if self.options.realsense:
+            sources.append((self.receive_camera, ("top", self.options.top)))
+            sources.append((self.receive_raw_camera, ("ir", self.options.ir, "GREY", "u1")))
+            sources.append((self.receive_raw_camera, ("depth", self.options.depth, "Z16 ", "<u2")))
+            if self.rs_motion:
+                sources.extend((self.receive_imu, (sensor, field)) for sensor, field in
+                               (("accel", "accel"), ("gyro", "anglvel")))
+        elif self.options.top:
             sources.append((self.receive_camera, ("top", self.options.top)))
         for target, args in sources:
             worker = threading.Thread(target=target, args=args, daemon=True)
@@ -151,12 +163,107 @@ class Recorder:
                         encoded = jpeg.tobytes()
                         if role == self.primary:
                             self.accept_image(stamp, encoded, snapshot, top)
+                        elif self.options.realsense:
+                            self.accept_realsense(role, stamp, encoded, encoded)
                         else:
                             with self.lock:
                                 self.images[role] = (stamp, encoded)
             finally:
                 camera.release()
             self.stop.wait(0.5)
+
+    def accept_realsense(self, role, stamp, preview, raw):
+        with self.lock:
+            self.images[role] = (stamp, preview)
+            if self.episode and stamp >= self.episode["start"]:
+                self.episode["db"].execute("INSERT INTO realsense_frames VALUES (?, ?, ?, ?)", (
+                    stamp, role, "jpeg" if role == "top" else "png", raw,
+                ))
+                self.aux_frames[role] = stamp
+
+    def receive_raw_camera(self, role, device, fourcc, dtype):
+        import numpy as np
+
+        size = 640 * 480 * np.dtype(dtype).itemsize
+        while not self.stop.is_set():
+            nodes = glob(device)
+            if len(nodes) != 1:
+                self.stop.wait(1)
+                continue
+            if self.options.check_camera_owners and subprocess.run(
+                ["fuser", str(Path(nodes[0]).resolve())], capture_output=True, check=False,
+            ).stdout:
+                self.stop.wait(1)
+                continue
+            command = ["v4l2-ctl", "-d", nodes[0], f"--set-fmt-video=width=640,height=480,pixelformat={fourcc}",
+                       "--set-parm=30", "--stream-mmap", "--stream-to=-"]
+            with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0) as process:
+                try:
+                    pending = bytearray()
+                    while not self.stop.is_set():
+                        ready, _, _ = select.select([process.stdout], [], [], 2)
+                        if not ready:
+                            break
+                        chunk = process.stdout.read(size - len(pending))
+                        if not chunk:
+                            break
+                        pending.extend(chunk)
+                        if len(pending) != size:
+                            continue
+                        stamp = time.monotonic_ns()
+                        raw = np.frombuffer(bytes(pending), dtype=dtype).reshape(480, 640)
+                        pending.clear()
+                        _, png = cv2.imencode(".png", raw, [cv2.IMWRITE_PNG_COMPRESSION, 1])
+                        visual = raw
+                        if role == "depth":
+                            visual = cv2.applyColorMap(np.minimum(raw / 20, 255).astype(np.uint8), cv2.COLORMAP_TURBO)
+                            visual[raw == 0] = 0
+                        _, jpeg = cv2.imencode(".jpg", visual)
+                        self.accept_realsense(role, stamp, jpeg.tobytes(), png.tobytes())
+                finally:
+                    process.terminate()
+                    process.wait(timeout=2)
+            self.stop.wait(1)
+
+    def imu_device(self, sensor):
+        for node in Path("/sys/bus/iio/devices").glob("iio:device*"):
+            try:
+                if (node / "name").read_text().strip() != f"{sensor}_3d":
+                    continue
+                for parent in node.resolve().parents:
+                    serial = parent / "serial"
+                    if serial.is_file() and serial.read_text().strip() == self.options.realsense:
+                        return node
+            except OSError:
+                continue
+        return None
+
+    def receive_imu(self, sensor, field):
+        while not self.stop.is_set():
+            node = self.imu_device(sensor)
+            if node is None:
+                self.stop.wait(1)
+                continue
+            try:
+                scale = float((node / f"in_{field}_scale").read_text())
+                offset_path = node / f"in_{field}_offset"
+                offset = float(offset_path.read_text()) if offset_path.exists() else 0.0
+                while not self.stop.is_set():
+                    begin = time.monotonic_ns()
+                    raw = [int((node / f"in_{field}_{axis}_raw").read_text()) for axis in "xyz"]
+                    stamp = time.monotonic_ns()
+                    xyz = [(value + offset) * scale for value in raw]
+                    with self.lock:
+                        self.imu_seen[sensor] = stamp
+                        self.imu_values[sensor] = xyz
+                        if self.episode and begin >= self.episode["start"]:
+                            self.episode["db"].execute("INSERT INTO imu VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (
+                                stamp, sensor, begin, json.dumps(raw), scale, offset, *xyz,
+                            ))
+                    self.stop.wait(0.015)
+            except (OSError, ValueError) as exc:
+                logging.warning("RealSense %s IIO: %s", sensor, exc)
+                self.stop.wait(1)
 
     def accept_image(self, stamp, jpeg, snapshot, top):
         with self.lock:
@@ -167,7 +274,16 @@ class Recorder:
             state = {key: value for key, value in snapshot.items()
                      if 0 <= stamp - value[0] <= MAX_AGE_NS}
             paired = top if episode["with_top"] and top and 0 <= stamp - top[0] <= MAX_CAMERA_AGE_NS else None
-            if any(key not in state for key in self.required) or (episode["with_top"] and paired is None):
+            aux = {}
+            if self.options.realsense:
+                aux = {role: self.aux_frames.get(role, 0) for role in ("depth", "ir")}
+                if any(not 0 <= stamp - timestamp <= MAX_CAMERA_AGE_NS for timestamp in aux.values()):
+                    episode["dropped"] += 1
+                    return
+            if (any(key not in state for key in self.required) or (episode["with_top"] and paired is None)
+                    or (self.options.realsense and paired and paired[0] < episode["start"])
+                    or (self.rs_motion and (len(self.imu_seen) < 2 or
+                        any(abs(stamp - ts) > MAX_AGE_NS for ts in self.imu_seen.values())))):
                 episode["dropped"] += 1
                 return
             joints = [value for key in ARM for value in struct.unpack(">ii", state[key][1])]
@@ -177,9 +293,9 @@ class Recorder:
                 hand_angles = [struct.unpack_from("<h", motor, 14 + 12 * i)[0] for i in range(4)]
             snapshot = {f"{key:03x}": [ts, data.hex()] for key, (ts, data) in state.items()}
             top_stamp, top_jpeg = paired if paired else (None, None)
-            episode["db"].execute("INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (
+            episode["db"].execute("INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (
                 episode["frames"], stamp, jpeg, json.dumps(joints),
-                json.dumps(hand_angles), json.dumps(snapshot), top_stamp, top_jpeg,
+                json.dumps(hand_angles), json.dumps(snapshot), top_stamp, top_jpeg, json.dumps(aux),
             ))
             episode["frames"] += 1
             if episode["frames"] % 30 == 0:
@@ -200,8 +316,15 @@ class Recorder:
             problems.append(f"{camera_label}尚未收到图像")
         if "top" in self.camera_busy:
             problems.append("俯视相机正被其他进程占用")
-        elif self.options.top and not self.top_ready():
+        elif (self.options.top or self.options.realsense) and not self.top_ready():
             problems.append("俯视相机未收到画面，同步录制需要两路相机")
+        if self.options.realsense:
+            for role, label in (("depth", "深度"), ("ir", "红外")):
+                image = self.images.get(role)
+                if not image or now - image[0] > MAX_CAMERA_AGE_NS:
+                    problems.append(f"RealSense {label}尚未收到图像")
+        if self.rs_motion and (len(self.imu_seen) < 2 or any(now - t > MAX_AGE_NS for t in self.imu_seen.values())):
+            problems.append("RealSense IMU 未收到完整反馈")
         sources = [(ARM, "PiPER 关节")]
         if not self.options.arm_only:
             sources.append((HAND, "灵巧手电机或触觉"))
@@ -221,7 +344,9 @@ class Recorder:
             return dict(ok=True, connected=self.connected, mode="recording" if episode else
                         "idle" if self.connected else "disconnected", task=episode["task"] if episode else None,
                         dataset=str(self.root), frames=frames, elapsed_s=elapsed, fps=frames / elapsed if elapsed else 0,
-                        cameras=["top", self.primary] if top_ready else [self.primary],
+                        cameras=[self.primary] + ([role for role in ("top", "depth", "ir") if role in self.images] if self.options.realsense else
+                                                ["top"] if top_ready else []),
+                        imu=dict(self.imu_values) if self.rs_motion else None,
                         preview_enabled=self.preview, episodes=list(self.rows),
                         episode_count=len(self.rows), problems=self.problems(), error=self.error)
 
@@ -243,7 +368,14 @@ class Recorder:
                 frame_index INTEGER PRIMARY KEY, camera_monotonic_ns INTEGER NOT NULL,
                 {image_column} BLOB NOT NULL, piper_joint_mdeg TEXT NOT NULL,
                 dexhand_sensor_angle_raw TEXT NOT NULL, feedback TEXT NOT NULL,
-                top_monotonic_ns INTEGER, top_jpeg BLOB
+                top_monotonic_ns INTEGER, top_jpeg BLOB, realsense_refs TEXT
+            );
+            CREATE TABLE realsense_frames (
+                monotonic_ns INTEGER PRIMARY KEY, stream TEXT, encoding TEXT, image BLOB
+            );
+            CREATE TABLE imu (
+                monotonic_ns INTEGER NOT NULL, sensor TEXT, read_begin_ns INTEGER, raw_xyz TEXT,
+                scale REAL, offset REAL, x REAL, y REAL, z REAL
             );
             CREATE TABLE can_frames (
                 monotonic_ns INTEGER NOT NULL, interface TEXT NOT NULL,
@@ -251,8 +383,9 @@ class Recorder:
             );
         """)
         self.error = None
+        self.aux_frames.clear()
         self.episode = dict(db=db, path=path, temporary=temporary, index=index, task=task.strip(),
-                            frames=0, dropped=0, with_top=bool(self.options.top),
+                            frames=0, dropped=0, with_top=bool(self.options.top or self.options.realsense),
                             start=time.monotonic_ns(), wall_start=time.time_ns())
 
     def finish(self, save):
@@ -277,7 +410,8 @@ class Recorder:
                    arm_can=self.options.arm, hand_can=None if self.options.arm_only else self.options.hand, camera=self.options.camera,
                    camera_role=self.primary,
                    top_camera=self.options.top if episode["with_top"] else None,
-                   max_camera_age_ns=MAX_CAMERA_AGE_NS)
+                   max_camera_age_ns=MAX_CAMERA_AGE_NS, realsense_serial=self.options.realsense,
+                   depth_format="z16_native_counts" if self.options.realsense else None, imu_enabled=self.rs_motion, imu_source="linux_iio_sysfs" if self.rs_motion else None)
         try:
             db.execute("INSERT INTO episode VALUES (?)", (json.dumps(row, ensure_ascii=False),))
             db.commit()
@@ -354,7 +488,7 @@ def create_app(recorder):
 
     async def stream(request):
         camera = request.path_params["camera"]
-        if camera not in (recorder.primary, "top"):
+        if camera not in (recorder.primary, "top", "depth", "ir"):
             raise HTTPException(404, "未知相机")
 
         async def frames():
@@ -383,6 +517,10 @@ def create_app(recorder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--realsense", help="RealSense serial for RGB/depth/IR and optional IIO")
+    parser.add_argument("--depth", help="V4L2 path or glob for native Z16")
+    parser.add_argument("--ir", help="V4L2 path or glob for monochrome IR")
+    parser.add_argument("--realsense-imu", action="store_true")
     parser.add_argument("--share-preview", action="store_true", help="Keep local preview available to the companion station when disconnected")
     parser.add_argument("--check-camera-owners", action="store_true", help="Wait for other camera processes to release V4L2 nodes")
     parser.add_argument("--arm-only", action="store_true", help="Record a single PiPER with a wrist camera and no DexHand")
@@ -393,6 +531,10 @@ def main():
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18087)
     args = parser.parse_args()
+    if args.realsense_imu and not args.realsense:
+        parser.error("--realsense-imu requires --realsense")
+    if args.realsense and not (args.top and args.depth and args.ir):
+        parser.error("--realsense requires --top, --depth and --ir")
     if not args.arm_only and args.arm == args.hand:
         parser.error("PiPER and DexHand require distinct CAN interfaces")
     uvicorn.run(create_app(Recorder(args)), host="127.0.0.1", port=args.port, timeout_graceful_shutdown=3)

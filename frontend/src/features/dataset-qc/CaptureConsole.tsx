@@ -120,7 +120,7 @@ export function CaptureConsole({
   ] : handCamera ? [
     cameraViews[0],
     { id: "hand", label: "手部相机" },
-    ...cameras.filter((id) => id !== "hand" && id !== "top").map((id) => ({ id, label: id })),
+    ...cameras.filter((id) => id !== "hand" && id !== "top").map((id) => ({ id, label: id === "depth" ? "深度相机" : id === "ir" ? "红外相机" : id })),
   ] : singleWrist ? [
     cameraViews[0],
     { id: wristId, label: "腕部相机" },
@@ -183,6 +183,10 @@ export function CaptureConsole({
                   }}>{status.preview_enabled ? "关闭服务端预览" : "开启服务端预览"}</button>}
               </div>
             </div>
+            {status?.imu && <p className="qc-form-note">IMU ·
+              加速度 {status.imu.accel?.map((value) => value.toFixed(2)).join(" / ") ?? "等待反馈"} m/s² ·
+              角速度 {status.imu.gyro?.map((value) => value.toFixed(3)).join(" / ") ?? "等待反馈"} rad/s
+            </p>}
             <div className="qc-capture-cameras">
               {views.map((camera) => {
                 const streaming = actions && preview && hasFeed && cameras.includes(camera.id);
