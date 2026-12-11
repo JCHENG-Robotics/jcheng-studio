@@ -196,8 +196,9 @@ URL 使用 `http://127.0.0.1:<本机转发端口>`。未配置的主机会显示
 
 本机 · ckw 是一套 PiPER 单臂和 DexHand。PiPER 的经典 CAN 与 DexHand 的 CAN FD
 分开接入录制器，界面以一台设备显示。DexHand 自带的 UVC 相机在采集 API 中使用
-`hand`，页面显示为「手部相机」。录制器应使用同一会话时间轴记录手臂状态、手部
-状态与相机帧。
+`hand`，页面显示为「手部相机」。当前俯视使用 RealSense D435i RGB，序列号
+`108223052644`，采集 API 中使用 `top`。录制器在同一会话时间轴上记录手臂、
+灵巧手与两路相机。
 
 Thor 的 Studio 入口使用本机 `127.0.0.1:18084` 转发至 Thor 的 `127.0.0.1:18086`。
 FlowDAgger 继续使用 `8081`。Thor 上的 `jcheng-studio-thor-capture.service` 目前
@@ -214,6 +215,7 @@ Uvicorn，以及两路可读取的 SocketCAN 接口和一台 V4L2 手部相机�
 python tools/studio/ckw_capture.py \
   --arm can0 --hand kcan4 \
   --camera /dev/v4l/by-id/usb-Generic_USB_camera_200901010001-video-index0 \
+  --top '/dev/v4l/by-id/*108223052644-video-index0' \
   --root ~/.local/share/jcheng/ckw-capture
 ```
 
@@ -221,6 +223,9 @@ python tools/studio/ckw_capture.py \
 `observations` 每行包含一张手部 JPEG、六轴反馈角度（毫度）、四路手部传感器
 原始角度，以及带时间戳的关节、电机和触觉 CAN 反馈。每路状态均须在相机读出
 之前到达，且距相机读出不超过 150 ms，否则该图像计入回合元数据中的丢帧数。
+配置 `--top` 后，录制开始前两路相机都要就绪。每行额外保存最近且不晚于手部图像
+的俯视 JPEG 和主机读出时间，两张图像的读出时间相差最多 150 ms。俯视信号中断
+时暂停写入同步帧并累计丢帧。
 `can_frames` 独立保留回合中的原始标准数据帧。时间戳表示主机观测时间，
 相机曝光和设备内部采样时间需要硬件时钟才能测得。
 

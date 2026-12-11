@@ -105,8 +105,9 @@ export function CaptureConsole({
   const wristIds = ["wrist", "left_wrist", "right_wrist"];
   const wristId = wristIds.find((id) => cameras.includes(id)) ?? "wrist";
   const views = handCamera ? [
+    cameraViews[0],
     { id: "hand", label: "手部相机" },
-    ...cameras.filter((id) => id !== "hand").map((id) => ({ id, label: id })),
+    ...cameras.filter((id) => id !== "hand" && id !== "top").map((id) => ({ id, label: id })),
   ] : singleWrist ? [
     cameraViews[0],
     { id: wristId, label: "腕部相机" },
