@@ -456,3 +456,12 @@
 @media (min-width: 1051px) {
   .qc-capture-cameras:has(.qc-camera:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.qc-pcp-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; }
+.qc-pcp-switch input { accent-color: var(--qc-primary); width: 17px; height: 17px; }
+.qc-pcp-intake { display: grid; gap: 12px; padding-top: 0; }
+.qc-pcp-audit { padding: 12px; background: #f5f8f6; border: 1px solid var(--qc-border); border-radius: 8px; }
+.qc-pcp-audit-checks { display: flex; flex-wrap: wrap; gap: 10px 22px; padding-block: 9px; }
+.qc-pcp-audit-checks dt { color: var(--qc-muted); font-size: 12px; }
+.qc-pcp-audit-checks dd { margin: 3px 0 0; font-weight: 650; }
+@media (max-width: 760px) { .qc-pcp-switch { min-height: 44px; } }

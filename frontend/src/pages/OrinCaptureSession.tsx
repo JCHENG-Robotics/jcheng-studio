@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { CaptureEpisode, CaptureEpisodesPayload, CaptureStatus } from "../api/types";
 import { CaptureConsole } from "../features/dataset-qc/CaptureConsole";
+import { missingPcpCameras, PCP_CAPTURE_PROFILE } from "../features/dataset-qc/pcpCapture";
 import {
   canDisconnect, canEditCapture, canQuit, canRecord, episodeCount, isFinalizing, isIdle,
   isRecording, isTeaching,
@@ -24,7 +25,7 @@ function describeError(error: unknown) {
     error instanceof Error ? error.message : "采集服务未返回可用结果。";
 }
 
-export function OrinCaptureSession() {
+export function OrinCaptureSession({ pcp }: { pcp: boolean }) {
   const [status, setStatus] = useState<CaptureStatus>();
   const [sessionEnded, setSessionEnded] = useState(false);
   const [episodes, setEpisodes] = useState<CaptureEpisodesPayload>();
@@ -194,7 +195,7 @@ export function OrinCaptureSession() {
   return <CaptureConsole heading={waiting ? "正在读取 Orin 采集状态" :
     sessionEnded ? "收尾已完成" : "采集服务当前不可用"}
     status={sessionEnded ? finalizedStatus.current : status} ended={sessionEnded} tasks={tasks} episodes={episodes?.episodes} readOnly={episodes?.editable === false}
-    busy={busy || pending || !!closing.current} problem={actionProblem || readProblem || status?.error || listProblem}
+    pcp={pcp} busy={busy || pending || !!closing.current} problem={actionProblem || readProblem || status?.error || listProblem}
     notice={notice} actions={{
       refresh,
       connect: () => {
@@ -218,8 +219,9 @@ export function OrinCaptureSession() {
         state.connected && (isRecording(state) || isTeaching(state)) && !isFinalizing(state), isIdle),
       start: (task) => {
         if (window.confirm("开始录制可能启动主从臂跟随。确认现场允许后继续。")) {
-          void send(() => api.captureStartEpisode(task), "已开始录制。", (state) =>
-            (isIdle(state) || isTeaching(state)) && canRecord(state), isRecording);
+          void send(() => api.captureStartEpisode(task, pcp ? PCP_CAPTURE_PROFILE : undefined), "已开始录制。", (state) =>
+            (isIdle(state) || isTeaching(state)) && canRecord(state) &&
+            (!pcp || missingPcpCameras(state.cameras).length === 0), isRecording);
         }
       },
       stop: (save) => {
@@ -239,7 +241,9 @@ export function OrinCaptureSession() {
       }, "回合已更新。", (state) => canEditCapture(state) && state.dataset === status?.dataset, undefined,
       () => void loadLists()),
       convert: () => {
-        if (window.confirm("转换会收尾当前采集会话，并按排除标记生成训练数据集。确认继续？")) {
+        if (window.confirm(pcp
+          ? "此操作会收尾当前采集并生成 LeRobot 素材。PixelCodePolicy 的 RAW16 Zarr 由托盘项目核验后转换。"
+          : "转换会收尾当前采集会话，并按排除标记生成训练数据集。确认继续？")) {
           void send(async () => {
             const latest = await api.captureEpisodes();
             if (!latest?.ok || latest.editable === false || !latest.episodes.some((episode) => !episode.excluded)) {

@@ -16,6 +16,7 @@
 #   tools/studio/start_capture.sh                 # real stack
 #   tools/studio/start_capture.sh --dry-run       # service without hardware
 #   tools/studio/start_capture.sh --open          # also open the browser
+#   tools/studio/start_capture.sh --pcp-source --open  # 30 Hz raw PiPER source capture
 #   tools/studio/start_capture.sh --status
 #   tools/studio/start_capture.sh --stop          # graceful: finalize + convert
 #   tools/studio/start_capture.sh --stop --no-convert
@@ -49,6 +50,7 @@ STUDIO_PORT="${STUDIO_PORT:-8000}"
 
 ACTION=start
 DRY=0
+PCP_SOURCE=0
 NO_STUDIO=0
 OPEN=0
 RESTART_STUDIO=0
@@ -64,6 +66,7 @@ while [[ $# -gt 0 ]]; do
         --stop) ACTION=stop ;;
         --status) ACTION=status ;;
         --dry-run) DRY=1 ;;
+        --pcp-source) PCP_SOURCE=1 ;;
         --no-studio) NO_STUDIO=1 ;;
         --restart-studio) RESTART_STUDIO=1 ;;
         --no-convert) CONVERT_ON_STOP=0 ;;
@@ -74,6 +77,11 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+if [[ "$PCP_SOURCE" == "1" && "$ACTION" != "start" ]]; then
+    echo "--pcp-source applies only when starting a new session. Use --stop --no-convert to keep just the raw data." >&2
+    exit 2
+fi
 
 # Accept the legacy user@host:port form; ssh itself does not take the port in
 # the hostname (2026-11-30 session finding).
@@ -111,17 +119,22 @@ local_status_code() {
 }
 
 start_remote() {
-    local code dry_arg=""
+    local code
+    local recorder_args=()
     code="$(remote_status_code)"
     if [[ "$code" == "200" || "$code" == "401" ]]; then
+        if [[ "$PCP_SOURCE" == "1" ]]; then
+            fail "a capture service is already running; start a fresh PCP source session once it has finished"
+        fi
         echo "capture service already listening on $ORIN_HOST:$REMOTE_PORT (http $code)"
         return 0
     fi
     if remote "ss -ltn 2>/dev/null | grep -q ':$REMOTE_PORT '"; then
         fail "port $REMOTE_PORT on $ORIN_HOST is already in use by another service; set CAPTURE_REMOTE_PORT (8080 is the llama-server)"
     fi
-    [[ "$DRY" == "1" ]] && dry_arg="--dry-run"
-    remote "tmux kill-session -t piper-capture 2>/dev/null || true; tmux new-session -d -s piper-capture \"exec env PIPER_WEB_TOKEN='$TOKEN' '$ORIN_WEB' $REMOTE_PORT $dry_arg > /tmp/piper_web.log 2>&1\"" \
+    [[ "$DRY" == "1" ]] && recorder_args+=(--dry-run)
+    [[ "$PCP_SOURCE" == "1" ]] && recorder_args+=(--fps 30 --width 640 --height 480 --cam-mode blocking --no-auto-convert)
+    remote "tmux kill-session -t piper-capture 2>/dev/null || true; tmux new-session -d -s piper-capture \"exec env PIPER_WEB_TOKEN='$TOKEN' '$ORIN_WEB' $REMOTE_PORT ${recorder_args[*]} > /tmp/piper_web.log 2>&1\"" \
         || fail "could not start the capture service in tmux on $ORIN_HOST"
     echo "starting capture service on $ORIN_HOST:$REMOTE_PORT (log /tmp/piper_web.log)"
     for _ in $(seq 1 30); do
@@ -208,6 +221,7 @@ start_all() {
         start_studio
     fi
     local url="http://127.0.0.1:$STUDIO_PORT/#/capture-workbench"
+    [[ "$PCP_SOURCE" == "1" ]] && url+="?profile=pcp-tray-source"
     cat <<EOF
 
 PiPER capture surface: $url

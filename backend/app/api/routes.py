@@ -7,7 +7,7 @@ business actions with structured validation results.
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import (
     APIRouter,
@@ -855,6 +855,7 @@ class CaptureEpisodePatchIn(BaseModel):
 
 class CaptureEpisodeStartIn(BaseModel):
     task: str = Field(min_length=1, max_length=200)
+    profile: Literal["pcp-tray-source"] | None = None
 
 
 class CaptureEpisodeStopIn(BaseModel):
@@ -929,7 +930,29 @@ def capture_episode_delete(index: int, request: Request) -> dict[str, Any]:
 
 @router.post("/capture/episode/start")
 def capture_episode_start(body: CaptureEpisodeStartIn, request: Request) -> dict[str, Any]:
-    return _capture_call(lambda: _capture_client(request).episode_start(body.task))
+    client = _capture_client(request)
+    if body.profile == "pcp-tray-source":
+        status = _capture_call(client.status)
+        cameras = status.get("cameras")
+        conversion = status.get("conversion")
+        progress = status.get("progress")
+        if (
+            status.get("ok") is not True
+            or status.get("connected") is not True
+            or status.get("mode") not in ("idle", "teleop")
+            or status.get("recording") is True
+            or bool(status.get("problems"))
+            or (isinstance(conversion, dict) and conversion.get("state") in ("running", "done", "failed"))
+            or (isinstance(progress, dict) and progress.get("active") is True and progress.get("phase") != "完成")
+            or not isinstance(cameras, list)
+            or not all(camera in cameras for camera in ("top", "left_wrist"))
+        ):
+            raise ServiceError(
+                "CAPTURE_PCP_PREFLIGHT",
+                "PixelCodePolicy 素材录制需要设备就绪、俯视和左腕两路相机上线。",
+                status_code=409,
+            )
+    return _capture_call(lambda: client.episode_start(body.task))
 
 
 @router.post("/capture/connect")

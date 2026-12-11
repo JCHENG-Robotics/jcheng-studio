@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { CaptureEpisode, CaptureStatus } from "../../api/types";
 import { Icon } from "./Icons";
+import { missingPcpCameras } from "./pcpCapture";
 import {
   canDisconnect, canEditCapture, canQuit, canRecord, episodeCount, isFinalizing, isIdle,
   isRecording, isTeaching,
@@ -34,6 +35,7 @@ interface Props {
   tasks?: string[];
   episodes?: CaptureEpisode[];
   readOnly?: boolean;
+  pcp?: boolean;
   ended?: boolean;
   actions?: CaptureActions;
   busy?: boolean;
@@ -85,7 +87,7 @@ function EpisodeRow({ episode, onSave, busy, readOnly }: {
 
 export function CaptureConsole({
   heading = "离线预览", detail, status, tasks = [], episodes, readOnly = false, ended = false,
-  actions, busy = false, problem, notice,
+  actions, busy = false, problem, notice, pcp = false,
 }: Props) {
   const [task, setTask] = useState("");
   const [preview, setPreview] = useState(false);
@@ -100,6 +102,7 @@ export function CaptureConsole({
   const available = !!actions && !busy && online;
   const recordingReady = available && !!status && canRecord(status);
   const cameras = status?.cameras ?? [];
+  const missingViews = pcp ? missingPcpCameras(cameras) : [];
   const views = [...cameraViews, ...cameras.filter((id) => !cameraViews.some((camera) => camera.id === id))
     .map((id) => ({ id, label: id === "right_wrist" ? "右腕部相机" : id }))];
   const hasFeed = connected && cameras.length > 0 && status?.preview_enabled !== false;
@@ -197,8 +200,13 @@ export function CaptureConsole({
                 onClick={actions?.pause}>暂停跟随</button>}
             </div>
             {typeof status?.preview_enabled === "boolean" && <p className="qc-form-note">暂停跟随时，从臂保持力矩，当前录制由服务保存。</p>}
+            {connected && missingViews.length > 0 && <p className="qc-alert" role="status">
+              PixelCodePolicy 素材录制需要两路相机。待上线：{missingViews.map((id) =>
+                cameraViews.find((camera) => camera.id === id)?.label).join("、")}。
+            </p>}
             <div className="qc-collection-actions">
-              <button type="button" className="qc-button qc-primary" disabled={!recordingReady || !(idle || teaching) || !task.trim()}
+              <button type="button" className="qc-button qc-primary" disabled={!recordingReady || !(idle || teaching) ||
+                !task.trim() || missingViews.length > 0}
                 onClick={() => actions?.start(task.trim())}>开始录制</button>
               <button type="button" className="qc-button qc-primary" disabled={!available || !recording || finishing}
                 onClick={() => actions?.stop(true)}>结束并保存</button>
@@ -229,7 +237,7 @@ export function CaptureConsole({
         <div className="qc-ops-heading">
           <h2>转换和收尾</h2>
           <div className="qc-collection-actions">
-            <button type="button" className="qc-button" disabled={!canConvert} onClick={actions?.convert}>转换数据集</button>
+            <button type="button" className="qc-button" disabled={!canConvert} onClick={actions?.convert}>{pcp ? "转换 LeRobot 素材" : "转换数据集"}</button>
             {progress && <button type="button" className="qc-button" disabled={!available || !status || !canQuit(status)}
               onClick={actions?.quit}>收尾并退出</button>}
           </div>

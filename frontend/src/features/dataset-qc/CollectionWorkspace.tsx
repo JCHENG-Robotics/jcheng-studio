@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 import { CaptureConsole } from "./CaptureConsole";
 import { Icon } from "./Icons";
+import { PcpCaptureIntake } from "./PcpCaptureIntake";
+import { PCP_CAMERA_IDS, PCP_SOURCE_FPS } from "./pcpCapture";
 import { downloadJson } from "./operations";
 import "./workspace.css";
 
@@ -60,9 +62,15 @@ function loadPlans() {
   return { plan: saved ?? (earlier.length === 1 ? earlier[0].plan : defaults), earlier };
 }
 
-export function CollectionWorkspace({ live, children }: { live?: ReactNode; children: ReactNode }) {
+export function CollectionWorkspace({ live, children, initialPcp = false }: {
+  live?: (pcp: boolean) => ReactNode;
+  children: ReactNode;
+  initialPcp?: boolean;
+}) {
+  const [pcp, setPcp] = useState(initialPcp);
   const [{ plan: initialPlan, earlier }] = useState(loadPlans);
   const [plan, setPlan] = useState(initialPlan);
+  const [draftPlan, setDraftPlan] = useState(initialPlan);
   const [formVersion, setFormVersion] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -117,8 +125,15 @@ export function CollectionWorkspace({ live, children }: { live?: ReactNode; chil
         <div className="qc-page-heading">
           <div><h1>数据采集工作台</h1><p>PiPER X · Jetson AGX Orin</p></div>
         </div>
-        {live ?? <CaptureConsole detail="离线预览。采集计划可在本机保存，设备控制在 Studio 中使用。" />}
-        <section className="qc-panel qc-ops-panel qc-collection-plan">
+        <PcpCaptureIntake enabled={pcp} onChange={setPcp} onUsePlan={() => {
+          setDraftPlan({ ...defaults, fps: PCP_SOURCE_FPS, targetEpisodes: 50, cameras: [...PCP_CAMERA_IDS] });
+          setFormVersion((version) => version + 1);
+          setError("");
+          setMessage("已套用目标 50 回合的计划，请确认后保存。");
+          document.getElementById("capture-plan")?.focus();
+        }} />
+        {live?.(pcp) ?? <CaptureConsole pcp={pcp} detail="离线预览。采集计划可在本机保存，设备控制在 Studio 中使用。" />}
+        <section className="qc-panel qc-ops-panel qc-collection-plan" id="capture-plan" tabIndex={-1}>
           <div className="qc-ops-heading"><h2>批次采集计划</h2></div>
           <div className="qc-ops-body qc-ops-form">
             {earlier.length > 0 && <label><span id="capture-previous-plan-label">以前保存的计划</span>
@@ -126,6 +141,7 @@ export function CollectionWorkspace({ live, children }: { live?: ReactNode; chil
                 const previous = earlier.find((item) => item.key === event.target.value);
                 if (!previous) return;
                 setPlan(previous.plan);
+                setDraftPlan(previous.plan);
                 setFormVersion((version) => version + 1);
                 setMessage("已载入所选计划。");
                 setError("");
@@ -136,16 +152,16 @@ export function CollectionWorkspace({ live, children }: { live?: ReactNode; chil
               </select>
             </label>}
             <form key={formVersion} className="qc-ops-form" onSubmit={save}>
-              <label>任务名称<input name="task" required maxLength={100} defaultValue={plan.task}/></label>
+              <label>任务名称<input name="task" required maxLength={100} defaultValue={draftPlan.task}/></label>
               <div className="qc-collection-fields">
-                <label>目标回合数<input name="target" type="number" required min={1} max={1000} defaultValue={plan.targetEpisodes}/></label>
-                <label>帧率（Hz）<input name="fps" type="number" required min={1} max={60} defaultValue={plan.fps}/></label>
-                <label>单回合上限（秒）<input name="limit" type="number" required min={1} max={900} defaultValue={plan.episodeLimitSeconds}/></label>
+                <label>目标回合数<input name="target" type="number" required min={1} max={1000} defaultValue={draftPlan.targetEpisodes}/></label>
+                <label>帧率（Hz）<input name="fps" type="number" required min={1} max={60} defaultValue={draftPlan.fps}/></label>
+                <label>单回合上限（秒）<input name="limit" type="number" required min={1} max={900} defaultValue={draftPlan.episodeLimitSeconds}/></label>
               </div>
               <fieldset className="qc-collection-cameras">
                 <legend>采集视角</legend>
-                <label><input name="camera" type="checkbox" value="top" defaultChecked={plan.cameras.includes("top")}/> 俯视相机</label>
-                <label><input name="camera" type="checkbox" value="left_wrist" defaultChecked={plan.cameras.includes("left_wrist")}/> 左腕部相机</label>
+                <label><input name="camera" type="checkbox" value="top" defaultChecked={draftPlan.cameras.includes("top")}/> 俯视相机</label>
+                <label><input name="camera" type="checkbox" value="left_wrist" defaultChecked={draftPlan.cameras.includes("left_wrist")}/> 左腕部相机</label>
               </fieldset>
               <p className="qc-form-note">计划保存在本机。实际录制使用上方采集控制和 Orin 的设备参数。</p>
               {error && <p className="qc-alert" role="alert">{error}</p>}

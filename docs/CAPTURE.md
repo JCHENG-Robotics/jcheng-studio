@@ -39,6 +39,9 @@ by the separate replay surface ([PIPER_REPLAY.md](PIPER_REPLAY.md)). The
 capture service must be stopped or disconnected before the system gateway
 writes `can_follower1`: only one process may own the arm.
 
+For PixelCodePolicy tray demonstrations, see [the source capture and audit
+workflow](PCP-CAPTURE.md).
+
 ## Configuration
 
 | Variable | Meaning | Default |
