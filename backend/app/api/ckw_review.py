@@ -1,14 +1,17 @@
-"""Read-only review of finalized local ckw captures."""
+"""Review finalized ckw captures and store annotations in a separate database."""
 
 import base64
 from contextlib import closing
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import sqlite3
 import struct
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/ckw-review")
 
@@ -32,14 +35,73 @@ def details(db):
     return json.loads(db.execute("SELECT details FROM episode").fetchone()[0])
 
 
+Verdict = Literal["pending", "pass", "fail"]
+
+
+class ReviewUpdate(BaseModel):
+    saved_at: str = Field(min_length=1, max_length=80)
+    verdict: Verdict
+    note: str = Field(default="", max_length=1000)
+    revision: int = Field(ge=0)
+
+
+def review_path():
+    return root() / "reviews.sqlite3"
+
+
+def reviews():
+    path = review_path()
+    if not path.exists():
+        return {}
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews'").fetchone() is None:
+            return {}
+        return {(row["episode_index"], row["saved_at"]): {
+            key: row[key] for key in ("verdict", "note", "revision", "updated_at")
+        } for row in db.execute("SELECT * FROM reviews")}
+
+
+@router.put("/episodes/{index}/review")
+def save_review(index: int, body: ReviewUpdate):
+    with read_episode(index) as source:
+        if details(source)["saved_at"] != body.saved_at:
+            raise HTTPException(409, "回合已变化，请刷新后重试。")
+    updated_at = datetime.now(timezone.utc).isoformat()
+    with closing(sqlite3.connect(review_path())) as db, db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS reviews (
+                episode_index INTEGER NOT NULL, saved_at TEXT NOT NULL,
+                verdict TEXT NOT NULL, note TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL,
+                PRIMARY KEY (episode_index, saved_at)
+            )
+        """)
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT revision FROM reviews WHERE episode_index=? AND saved_at=?",
+                         (index, body.saved_at)).fetchone()
+        if (row[0] if row else 0) != body.revision:
+            raise HTTPException(409, "这个回合的审核已在另一处更新。请刷新核对后再保存。")
+        revision = body.revision + 1
+        db.execute("""
+            INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(episode_index, saved_at) DO UPDATE SET
+                verdict=excluded.verdict, note=excluded.note, revision=excluded.revision, updated_at=excluded.updated_at
+        """, (index, body.saved_at, body.verdict, body.note, revision, updated_at))
+    return {"verdict": body.verdict, "note": body.note, "revision": revision, "updated_at": updated_at}
+
+
 @router.get("/episodes")
-def episodes():
+def episodes(verdict: Verdict | None = None):
+    stored = reviews()
     rows = []
     for path in sorted(root().glob("episode-*.sqlite3"), reverse=True):
         try:
             index = int(path.stem.removeprefix("episode-"))
             with read_episode(index) as db:
-                rows.append(details(db))
+                meta = details(db)
+                review = stored.get((index, meta["saved_at"]))
+                if verdict is None or verdict == (review["verdict"] if review else "pending"):
+                    rows.append({**meta, "review": review})
         except (HTTPException, sqlite3.Error, ValueError, TypeError):
             continue
     return rows
@@ -52,6 +114,7 @@ def timeline(index: int):
         stamps = [row[0] for row in db.execute(
             "SELECT camera_monotonic_ns FROM observations ORDER BY frame_index"
         )]
+    meta["review"] = reviews().get((index, meta["saved_at"]))
     return {"episode": meta, "timeline_ms": [(stamp - meta["start_monotonic_ns"]) / 1e6 for stamp in stamps]}
 
 

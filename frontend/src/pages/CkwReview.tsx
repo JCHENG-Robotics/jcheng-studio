@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { contextHeaders } from "../api/context";
 import { WorkspaceBrand } from "../features/dataset-qc/WorkspaceBrand";
 import "../features/dataset-qc/workspace.css";
 
-type Episode = { index: number; task: string; frames: number; duration_s: number; saved_at: string };
+type Episode = { index: number; task: string; frames: number; duration_s: number; saved_at: string; review: Review | null };
 type Timeline = { episode: Episode; timeline_ms: number[] };
 type Sample = { xyz: number[]; offset_ms: number };
 type Frame = {
@@ -16,7 +17,10 @@ type Frame = {
     touch: { normal_n: number; tangential_n: number }[];
   };
 };
-type Review = { verdict: string; note: string };
+type Verdict = "pending" | "pass" | "fail";
+type Review = { verdict: Verdict; note: string; revision: number };
+const verdictLabels: Record<Verdict, string> = { pending: "待确认", pass: "通过", fail: "失败" };
+const blankReview: Review = { verdict: "pending", note: "", revision: 0 };
 
 const views = [["top", "俯视彩色"], ["hand", "手部彩色"], ["depth", "深度"], ["ir", "红外"]];
 const labels = ["指 1", "指 2", "指 3", "旋转"];
@@ -31,13 +35,16 @@ function axes(sample: Sample | undefined, unit: string) {
   return sample ? `${sample.xyz.map((value) => value.toFixed(3)).join(" / ")} ${unit}（${sample.offset_ms.toFixed(1)} ms）` : "本帧无配对采样";
 }
 
-function EpisodePlayer({ index }: { index: number }) {
+function EpisodePlayer({ index, onReviewSaved }: { index: number; onReviewSaved: () => void }) {
   const [timeline, setTimeline] = useState<Timeline>();
   const [frame, setFrame] = useState<Frame>();
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState("");
-  const [review, setReview] = useState<Review>({ verdict: "pending", note: "" });
+  const [review, setReview] = useState<Review>(blankReview);
+  const [saving, setSaving] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [legacyDraft, setLegacyDraft] = useState(false);
   const [saved, setSaved] = useState(false);
   const times = timeline?.timeline_ms;
   const displayed = frame?.frame ?? 0;
@@ -52,14 +59,51 @@ function EpisodePlayer({ index }: { index: number }) {
   }, [index]);
 
   useEffect(() => {
-    if (!reviewKey) return;
+    if (!timeline || !reviewKey) return;
+    const existing = timeline.episode.review;
+    if (existing) {
+      setReview(existing);
+      return;
+    }
     try {
       const stored = localStorage.getItem(reviewKey);
-      if (stored) setReview(JSON.parse(stored) as Review);
+      if (stored) {
+        const draft = JSON.parse(stored) as { verdict?: string; note?: string };
+        if (draft.verdict === "pending" || draft.verdict === "pass" || draft.verdict === "fail") {
+          setReview({ ...blankReview, verdict: draft.verdict, note: typeof draft.note === "string" ? draft.note.slice(0, 1000) : "" });
+          setLegacyDraft(true);
+        }
+      }
     } catch {
-      setError("无法读取本机审核记录。");
+      setReviewError("无法读取旧的浏览器审核草稿。");
     }
-  }, [reviewKey]);
+  }, [reviewKey, timeline]);
+
+  async function saveReview() {
+    if (!timeline || saving) return;
+    setSaving(true);
+    setReviewError("");
+    setSaved(false);
+    try {
+      const response = await fetch(`/api/ckw-review/episodes/${index}/review`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...contextHeaders() },
+        body: JSON.stringify({ ...review, saved_at: timeline.episode.saved_at }),
+      });
+      if (!response.ok) {
+        const failure = await response.json().catch(() => ({}));
+        throw new Error(typeof failure.detail === "string" ? failure.detail : "无法保存审核，请刷新后重试。");
+      }
+      setReview(await response.json() as Review);
+      setSaved(true);
+      setLegacyDraft(false);
+      onReviewSaved();
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : "无法保存审核。");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     if (!times?.length) return;
@@ -134,23 +178,20 @@ function EpisodePlayer({ index }: { index: number }) {
       <div className="qc-ops-heading"><h2>回合审核</h2></div>
       <form className="qc-ops-body qc-ops-form" onSubmit={(event) => {
         event.preventDefault();
-        try {
-          localStorage.setItem(reviewKey, JSON.stringify(review));
-          setSaved(true);
-        } catch {
-          setError("浏览器无法保存审核记录。");
-        }
+        void saveReview();
       }}>
-        <label>审核结论<select value={review.verdict} onChange={(event) => {
-          setReview({ ...review, verdict: event.target.value }); setSaved(false);
+        {legacyDraft && <p className="qc-form-note">已载入此浏览器原有的审核草稿。点「保存审核」后，其他浏览器也能看到。</p>}
+        {reviewError && <p className="qc-alert" role="alert">{reviewError}</p>}
+        <label>审核结论<select value={review.verdict} disabled={saving} onChange={(event) => {
+          setReview({ ...review, verdict: event.target.value as Verdict }); setSaved(false);
         }}>
           <option value="pending">待确认</option><option value="pass">通过</option><option value="fail">失败</option>
         </select></label>
-        <label>审核备注<textarea maxLength={1000} value={review.note} onChange={(event) => {
+        <label>审核备注<textarea maxLength={1000} value={review.note} disabled={saving} onChange={(event) => {
           setReview({ ...review, note: event.target.value }); setSaved(false);
         }}/></label>
-        <div className="qc-collection-actions"><button className="qc-button qc-primary" type="submit">保存审核</button>
-          {saved && <span role="status">已保存在此浏览器</span>}
+        <div className="qc-collection-actions"><button className="qc-button qc-primary" type="submit" disabled={saving}>保存审核</button>
+          {saved && <span role="status">审核已保存到服务端</span>}
         </div>
       </form>
     </section>}
@@ -161,8 +202,11 @@ export function CkwReview() {
   const [params, setParams] = useSearchParams();
   const [episodes, setEpisodes] = useState<Episode[]>();
   const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
+  const filter = params.get("verdict") === "pass" ? "pass" : "all";
   const requested = params.get("episode");
-  const selected = requested === null ? episodes?.[0]?.index : Number(requested);
+  const filtered = episodes?.filter((episode) => filter === "all" || episode.review?.verdict === "pass");
+  const selected = requested === null ? filtered?.[0]?.index : Number(requested);
   useEffect(() => {
     const request = new AbortController();
     const refresh = () => void read<Episode[]>("", request.signal).then((rows) => {
@@ -171,7 +215,7 @@ export function CkwReview() {
     refresh();
     const timer = window.setInterval(refresh, 5000);
     return () => { window.clearInterval(timer); request.abort(); };
-  }, []);
+  }, [reload]);
 
   return <div className="qc-workspace">
     <aside className="qc-sidebar"><WorkspaceBrand homeTo="/" /></aside>
@@ -186,15 +230,23 @@ export function CkwReview() {
       <main className="qc-main">
         <div className="qc-page-heading"><h1>本机 · ckw 回合审核</h1></div>
         {error && <p className="qc-alert" role="alert">{error}</p>}
-        {episodes?.length ? <div className="qc-panel qc-ops-panel qc-ops-heading qc-ops-form">
-          <label>已保存回合<select value={selected ?? ""} onChange={(event) => setParams({ episode: event.target.value })}>
-            {episodes.map((episode) => <option key={episode.index} value={episode.index}>回合 {episode.index} · {episode.task}</option>)}
+        <div className="qc-panel qc-ops-panel qc-ops-heading qc-ops-form">
+          <label>筛选审核结论<select value={filter} onChange={(event) => {
+            setParams(event.target.value === "pass" ? { verdict: "pass" } : {});
+          }}>
+            <option value="all">全部回合</option><option value="pass">仅看通过</option>
           </select></label>
-        </div> : <p>{episodes ? "暂无已保存回合。" : "正在读取回合…"}</p>}
-        {selected != null && episodes?.some((episode) => episode.index === selected) &&
-          <EpisodePlayer key={selected} index={selected}/>}
-        {requested !== null && episodes && !episodes.some((episode) => episode.index === selected) &&
-          <p className="qc-alert" role="alert">找不到指定回合，请从列表选择。</p>}
+          {filtered?.length ? <label>已保存回合<select value={selected ?? ""} onChange={(event) =>
+            setParams(filter === "pass" ? { verdict: "pass", episode: event.target.value } : { episode: event.target.value })}>
+            {filtered.map((episode) => <option key={episode.index} value={episode.index}>
+              回合 {episode.index} · {episode.task} · {verdictLabels[episode.review?.verdict ?? "pending"]}
+            </option>)}
+          </select></label> : <p>{filtered ? filter === "pass" ? "暂无已通过回合。" : "暂无已保存回合。" : "正在读取回合…"}</p>}
+        </div>
+        {selected != null && filtered?.some((episode) => episode.index === selected) &&
+          <EpisodePlayer key={selected} index={selected} onReviewSaved={() => setReload((value) => value + 1)}/>}
+        {requested !== null && filtered && !filtered.some((episode) => episode.index === selected) &&
+          <p className="qc-alert" role="alert">指定回合不在当前列表中，请从列表选择或切换筛选。</p>}
       </main>
     </div>
   </div>;
