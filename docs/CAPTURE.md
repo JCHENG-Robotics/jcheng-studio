@@ -39,9 +39,6 @@ by the separate replay surface ([PIPER_REPLAY.md](PIPER_REPLAY.md)). The
 capture service must be stopped or disconnected before the system gateway
 writes `can_follower1`: only one process may own the arm.
 
-For PixelCodePolicy tray demonstrations, see [the source capture and audit
-workflow](PCP-CAPTURE.md).
-
 ## Configuration
 
 | Variable | Meaning | Default |
@@ -164,3 +161,17 @@ as verified quality linkage.
 - A green mock suite is not hardware validation. Real capture evidence belongs
   in the repository's `evidence/`/`e2e/` records; the first session is
   `evidence/20261130_piper_capture_session/`.
+
+## 原始数据与逐帧记录
+
+默认的 Orin 启动流程保留 LeRobot 原始会话，包含已配置摄像头的视频、回合和任务索引、
+从臂观测与录制动作。保存后的回合还在 `meta/capture_trace/episode-NNNNNN.jsonl`
+保留从臂反馈、主臂输入、传给从臂驱动的请求、驱动返回目标及同一宿主时钟的阶段时间。
+驱动暴露 PiPER SDK 接口时，也记录关节和夹爪 SDK 调用的实参。摄像头记录可关联到
+具体图像的宿主缓冲区就绪时间。空值表示无法建立这种关联。
+SDK 调用参数和驱动返回值可用于追溯命令。从臂反馈用于核验执行结果。
+宿主缓冲区时间与物理曝光时间是不同的观测量。
+
+以原始会话为提取源。再编码、筛选或重排回合时，使用源会话、回合编号和帧号回查
+逐帧记录。可选择 `--stop --no-convert` 直接保留原始会话。
+已运行的旧采集服务需在结束当前会话后用新启动流程重新启动，才会生成逐帧记录。

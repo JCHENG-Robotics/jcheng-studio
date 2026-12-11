@@ -71,7 +71,6 @@ class _CaptureHandler(BaseHTTPRequestHandler):
                     "connected": True,
                     "mode": self.server.mode,
                     "dataset": "/tmp/ds",
-                    "cameras": self.server.cameras,
                     "episodes": 2,
                     "conversion": {"state": "idle"},
                 },
@@ -154,7 +153,6 @@ def capture_server():
     server = ThreadingHTTPServer(("127.0.0.1", 0), _CaptureHandler)
     server.requests = []  # type: ignore[attr-defined]
     server.mode = "recording"  # type: ignore[attr-defined]
-    server.cameras = ["top", "left_wrist"]  # type: ignore[attr-defined]
     server.legacy = False  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -287,23 +285,3 @@ def test_routes_guard_quit_and_relay_preview_and_pause(capture_server) -> None:
         assert not any(r["path"] == "/api/quit" for r in capture_server.requests)
         capture_server.mode = "converted"
         assert client.post("/api/capture/quit").json()["path"] == "/api/quit"
-
-
-def test_pcp_source_preflight_requires_both_cameras_and_ready_mode(capture_server) -> None:
-    request = {"task": "托盘插入", "profile": "pcp-tray-source"}
-    with TestClient(create_app(settings=_settings(capture_server))) as client:
-        path = "/api/capture/episode/start"
-        response = client.post(path, json=request)
-        assert response.status_code == 409
-
-        capture_server.mode = "idle"
-        capture_server.cameras = ["top"]
-        response = client.post(path, json=request)
-        assert response.status_code == 409
-        assert response.json()["error"]["code"] == "CAPTURE_PCP_PREFLIGHT"
-        assert not any(item["method"] == "POST" for item in capture_server.requests)
-
-        capture_server.cameras = ["top", "left_wrist"]
-        response = client.post(path, json=request)
-        assert response.status_code == 200
-        assert capture_server.requests[-1]["body"] == {"task": "托盘插入"}

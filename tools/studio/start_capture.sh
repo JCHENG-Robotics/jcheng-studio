@@ -16,7 +16,6 @@
 #   tools/studio/start_capture.sh                 # real stack
 #   tools/studio/start_capture.sh --dry-run       # service without hardware
 #   tools/studio/start_capture.sh --open          # also open the browser
-#   tools/studio/start_capture.sh --pcp-source --open  # 30 Hz raw PiPER source capture
 #   tools/studio/start_capture.sh --status
 #   tools/studio/start_capture.sh --stop          # graceful: finalize + convert
 #   tools/studio/start_capture.sh --stop --no-convert
@@ -28,7 +27,7 @@
 #   ORIN_SSH_PORT   default 22
 #   ORIN_SSH_KEY    default ~/ckw-ssh-key (if present)
 #   ORIN_SCRIPTS    default /home/ckw/Projects/piper-collection/lerobot_piper_local/scripts
-#   ORIN_WEB        default /home/ckw/Projects/piper-collection/bin/piper_web_start.sh
+#   ORIN_WEB        custom recorder launcher (optional)
 #   ORIN_PYTHON     default /opt/miniforge3/envs/lerobot/bin/python
 #   CAPTURE_REMOTE_PORT / CAPTURE_LOCAL_PORT / STUDIO_PORT
 #   CAPTURE_TOKEN_FILE  default ~/.config/jcheng/capture-token (0600)
@@ -42,7 +41,7 @@ ORIN_HOST="${ORIN_HOST:-ckw@192.168.5.31}"
 ORIN_SSH_PORT="${ORIN_SSH_PORT:-22}"
 ORIN_SSH_KEY="${ORIN_SSH_KEY:-$HOME/ckw-ssh-key}"
 ORIN_SCRIPTS="${ORIN_SCRIPTS:-/home/ckw/Projects/piper-collection/lerobot_piper_local/scripts}"
-ORIN_WEB="${ORIN_WEB:-/home/ckw/Projects/piper-collection/bin/piper_web_start.sh}"
+ORIN_WEB="${ORIN_WEB:-}"
 ORIN_PYTHON="${ORIN_PYTHON:-/opt/miniforge3/envs/lerobot/bin/python}"
 REMOTE_PORT="${CAPTURE_REMOTE_PORT:-8081}"
 LOCAL_PORT="${CAPTURE_LOCAL_PORT:-8081}"
@@ -50,7 +49,6 @@ STUDIO_PORT="${STUDIO_PORT:-8000}"
 
 ACTION=start
 DRY=0
-PCP_SOURCE=0
 NO_STUDIO=0
 OPEN=0
 RESTART_STUDIO=0
@@ -66,7 +64,6 @@ while [[ $# -gt 0 ]]; do
         --stop) ACTION=stop ;;
         --status) ACTION=status ;;
         --dry-run) DRY=1 ;;
-        --pcp-source) PCP_SOURCE=1 ;;
         --no-studio) NO_STUDIO=1 ;;
         --restart-studio) RESTART_STUDIO=1 ;;
         --no-convert) CONVERT_ON_STOP=0 ;;
@@ -77,11 +74,6 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
-
-if [[ "$PCP_SOURCE" == "1" && "$ACTION" != "start" ]]; then
-    echo "--pcp-source applies only when starting a new session. Use --stop --no-convert to keep just the raw data." >&2
-    exit 2
-fi
 
 # Accept the legacy user@host:port form; ssh itself does not take the port in
 # the hostname (2026-11-30 session finding).
@@ -119,22 +111,27 @@ local_status_code() {
 }
 
 start_remote() {
-    local code
-    local recorder_args=()
+    local code dry_arg="" launcher
     code="$(remote_status_code)"
     if [[ "$code" == "200" || "$code" == "401" ]]; then
-        if [[ "$PCP_SOURCE" == "1" ]]; then
-            fail "a capture service is already running; start a fresh PCP source session once it has finished"
-        fi
         echo "capture service already listening on $ORIN_HOST:$REMOTE_PORT (http $code)"
         return 0
     fi
     if remote "ss -ltn 2>/dev/null | grep -q ':$REMOTE_PORT '"; then
         fail "port $REMOTE_PORT on $ORIN_HOST is already in use by another service; set CAPTURE_REMOTE_PORT (8080 is the llama-server)"
     fi
-    [[ "$DRY" == "1" ]] && recorder_args+=(--dry-run)
-    [[ "$PCP_SOURCE" == "1" ]] && recorder_args+=(--fps 30 --width 640 --height 480 --cam-mode blocking --no-auto-convert)
-    remote "tmux kill-session -t piper-capture 2>/dev/null || true; tmux new-session -d -s piper-capture \"exec env PIPER_WEB_TOKEN='$TOKEN' '$ORIN_WEB' $REMOTE_PORT ${recorder_args[*]} > /tmp/piper_web.log 2>&1\"" \
+    [[ "$DRY" == "1" ]] && dry_arg="--dry-run"
+    if [[ -n "$ORIN_WEB" ]]; then
+        printf -v launcher '%q' "$ORIN_WEB"
+    else
+        local trace_dir
+        trace_dir="$(tar -C "$REPO_ROOT/tools/studio" -cf - piper_capture_trace.py piper_capture_trace_start.sh |
+            remote 'umask 077; d=$(mktemp -d /tmp/studio-capture.XXXXXXXX) && tar -xf - -C "$d" && printf "%s" "$d"')" \
+            || fail "could not stage the capture trace recorder"
+        [[ "$trace_dir" =~ ^/tmp/studio-capture\.[A-Za-z0-9]+$ ]] || fail "unexpected remote recorder directory"
+        printf -v launcher 'bash %q %q' "$trace_dir/piper_capture_trace_start.sh" "$ORIN_SCRIPTS"
+    fi
+    remote "tmux kill-session -t piper-capture 2>/dev/null || true; tmux new-session -d -s piper-capture \"exec env PIPER_WEB_TOKEN='$TOKEN' $launcher $REMOTE_PORT $dry_arg > /tmp/piper_web.log 2>&1\"" \
         || fail "could not start the capture service in tmux on $ORIN_HOST"
     echo "starting capture service on $ORIN_HOST:$REMOTE_PORT (log /tmp/piper_web.log)"
     for _ in $(seq 1 30); do
@@ -221,7 +218,6 @@ start_all() {
         start_studio
     fi
     local url="http://127.0.0.1:$STUDIO_PORT/#/capture-workbench"
-    [[ "$PCP_SOURCE" == "1" ]] && url+="?profile=pcp-tray-source"
     cat <<EOF
 
 PiPER capture surface: $url

@@ -587,10 +587,10 @@ export const api = {
   async captureDeleteEpisode(index: number): Promise<Record<string, unknown>> {
     return request(`/api/capture/episodes/${index}`, { method: "DELETE" });
   },
-  async captureStartEpisode(task: string, profile?: "pcp-tray-source"): Promise<Record<string, unknown>> {
+  async captureStartEpisode(task: string): Promise<Record<string, unknown>> {
     return request("/api/capture/episode/start", {
       method: "POST",
-      body: JSON.stringify({ task, profile }),
+      body: JSON.stringify({ task }),
     });
   },
   async captureConnect(): Promise<Record<string, unknown>> {
