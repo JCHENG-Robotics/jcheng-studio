@@ -201,7 +201,8 @@ function Database(props: SharedProps) {
         empty="已有任务定义，暂无可确认属于该任务的数据集。"
         rows={catalogTask.datasets.map((item) => [
           item.id, item.quantity, item.kind, item.labels.join(" / ") || "—",
-          batches.length > 0 && snapshot.dataset.id === item.id ? "已载入回合" : "目录记录",
+          batches.length > 0 && snapshot.dataset.id === item.id ? "已载入回合" :
+            "intakeNote" in item && typeof item.intakeNote === "string" ? item.intakeNote : "目录记录",
         ])} />
     </Panel>}
     {batches.length > 0 && <Panel title="资产明细">

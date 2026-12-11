@@ -168,6 +168,20 @@
       {
         "name": "Merchandise shelf organizing workcell",
         "datasets": []
+      },
+      {
+        "name": "桌面商品双臂交接",
+        "datasets": [
+          {
+            "id": "jcr-mmr-002-20261109-cookie-22",
+            "quantity": "22 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "left arm picks up the cookie package, hands it to the right arm, right arm places it in the blue box"
+            ],
+            "intakeNote": "原生数据验证通过，录像暂缺"
+          }
+        ]
       }
     ],
     "矿区": [
@@ -198,6 +212,128 @@
             "labels": [
               "LAB_TRAY_INSERTION"
             ]
+          },
+          {
+            "id": "1119",
+            "quantity": "100 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "已登记抽检，待看片"
+          },
+          {
+            "id": "1123-50",
+            "quantity": "50 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "已登记抽检，待看片"
+          },
+          {
+            "id": "1124-100",
+            "quantity": "101 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "已登记抽检，待看片"
+          },
+          {
+            "id": "1127",
+            "quantity": "86 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "原片路径未确认"
+          },
+          {
+            "id": "1127-20",
+            "quantity": "20 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "原片路径未确认"
+          },
+          {
+            "id": "1127-merged-local",
+            "quantity": "106 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "已登记抽检，待看片 · 合并或备份，单独隔离，保留原始副本"
+          },
+          {
+            "id": "piper_20261127_194139",
+            "quantity": "9 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "原片路径未确认"
+          },
+          {
+            "id": "piper_20261127_215127.bak-before-delete-8-17",
+            "quantity": "22 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "原片路径未确认 · 合并或备份，单独隔离，保留原始副本"
+          },
+          {
+            "id": "1205-20-DAgger",
+            "quantity": "19 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "仅找到元数据，缺回合数据文件 · 策略或 DAgger 批次，需核实采集来源与人工介入"
+          },
+          {
+            "id": "rollout_task1_20261203_105046",
+            "quantity": "18 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "仅找到元数据，缺回合数据文件 · 策略或 DAgger 批次，需核实采集来源与人工介入"
+          },
+          {
+            "id": "rollout_task1_20261205_131810",
+            "quantity": "0 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "空集 · 策略或 DAgger 批次，需核实采集来源与人工介入"
+          },
+          {
+            "id": "rollout_task1_round0_20261205_132202",
+            "quantity": "1 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "仅找到元数据，缺回合数据文件 · 策略或 DAgger 批次，需核实采集来源与人工介入"
+          }
+        ]
+      },
+      {
+        "name": "tray-target offline benchmark",
+        "datasets": [
+          {
+            "id": "tray_pose_20261202",
+            "quantity": "90 张图像",
+            "kind": "视觉标注",
+            "labels": [
+              "tray-target offline benchmark"
+            ],
+            "intakeNote": "视觉数据，已核对图像与标注配对"
           }
         ]
       }
@@ -223,144 +359,6 @@
       ],
       "task": "dual arm manipulation",
       "reason": "只有通用双臂操作标签，需确认场景和具体任务。"
-    },
-    {
-      "id": "jcr-mmr-002-20261109-cookie-22",
-      "quantity": "22 条回合",
-      "kind": "jcheng.dataset.v1",
-      "labels": [
-        "left arm picks up the cookie package, hands it to the right arm, right arm places it in the blue box"
-      ],
-      "task": "桌面饼干盒双臂交接",
-      "reason": "已有交接任务，清单未说明所属业务场景。"
-    },
-    {
-      "id": "1119",
-      "quantity": "100 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "1123-50",
-      "quantity": "50 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "1124-100",
-      "quantity": "101 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "1127",
-      "quantity": "86 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "1127-20",
-      "quantity": "20 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "1127-merged-local",
-      "quantity": "106 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "piper_20261127_194139",
-      "quantity": "9 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "piper_20261127_215127.bak-before-delete-8-17",
-      "quantity": "22 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "1205-20-DAgger",
-      "quantity": "19 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "rollout_task1_20261203_105046",
-      "quantity": "18 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "rollout_task1_20261205_131810",
-      "quantity": "0 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "rollout_task1_round0_20261205_132202",
-      "quantity": "1 条回合",
-      "kind": "LeRobot v3.0",
-      "labels": [
-        "整理桌面"
-      ],
-      "task": "整理桌面",
-      "reason": "整理桌面标签未确认是否属于零售商品整理。"
-    },
-    {
-      "id": "tray_pose_20261202",
-      "quantity": "90 张图像",
-      "kind": "视觉标注",
-      "labels": [],
-      "task": "tray-target offline benchmark",
-      "reason": "已知是托盘视觉数据，尚未核实与放置托盘任务的直接对应关系。"
     }
   ]
 }
