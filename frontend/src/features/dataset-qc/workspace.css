@@ -80,6 +80,7 @@ a.qc-brand:focus-visible { outline-color: var(--workbench-mark); }
 .qc-icon-button:not(:disabled):hover { background: #eff5f1; }
 
 .qc-main { max-width: 1540px; margin: 0 auto; padding: 24px 30px 22px; }
+.qc-collection-main { max-width: none; }
 .qc-main:focus { outline: none; }
 .qc-page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 19px; }
 .qc-page-heading h1 { font-size: clamp(25px, 3vw, 32px); line-height: 1.22; font-weight: 755; letter-spacing: -.035em; }
@@ -416,7 +417,7 @@ a.qc-brand:focus-visible { outline-color: var(--workbench-mark); }
   border-radius: 8px; border: 1px solid #38564b; background: #1c342c; color: #c4d9ce; overflow: hidden; font-size: 12px; }
 .qc-camera-view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .qc-camera strong { font-size: 12px; display: block; margin-top: 5px; }
-.qc-capture-commands { border-top: 1px solid var(--workbench-border); padding-top: 16px; }
+.qc-capture-commands { border-bottom: 1px solid var(--workbench-border); padding-bottom: 14px; }
 .qc-capture-message { margin: 0 16px 12px; }
 .qc-capture-edit { grid-template-columns: 1fr 1fr auto; align-items: end; }
 @media (max-width: 760px) {
@@ -446,3 +447,10 @@ a.qc-brand:focus-visible { outline-color: var(--workbench-mark); }
 .qc-episode-preview .qc-form-note { margin-top: 5px; }
 .qc-original-location { margin-top: 8px; }
 .qc-original-location summary { cursor: pointer; color: var(--workbench-muted); font-size: 12px; padding-block: 5px; }
+
+.qc-review-playback { display: flex; align-items: center; gap: 12px; margin-block: 14px; }
+.qc-review-playback input { flex: 1; min-width: 0; accent-color: var(--workbench-primary); }
+.qc-review-playback output { min-width: 75px; text-align: right; font-variant-numeric: tabular-nums; }
+.qc-review-telemetry { gap: 16px; }
+.qc-review-telemetry section { border-top: 1px solid var(--workbench-border); padding-top: 8px; }
+.qc-camera-view .qc-depth-review-image { filter: brightness(14); }

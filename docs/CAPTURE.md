@@ -207,17 +207,9 @@ FlowDAgger 继续使用 `8081`。Thor 上的 `jcheng-studio-thor-capture.service
 
 ### 本机 · ckw 的同步原始回合
 
-本机采集服务入口为 `tools/studio/ckw_capture.py`。依赖 OpenCV、Starlette 和
-Uvicorn，以及两路可读取的 SocketCAN 接口和一台 V4L2 手部相机。设置
-`JCHENG_CAPTURE_ORIN_CKW_URL=http://127.0.0.1:18087` 启动 Studio。
-
-```bash
-python tools/studio/ckw_capture.py \
-  --arm can0 --hand kcan4 \
-  --camera /dev/v4l/by-id/usb-Generic_USB_camera_200901010001-video-index0 \
-  --top '/dev/v4l/by-id/*108223052644-video-index0' \
-  --root ~/.local/share/jcheng/ckw-capture
-```
+由采集主机独立运行录制服务。Studio 只使用 HTTP 采集契约，设置
+`JCHENG_CAPTURE_ORIN_CKW_URL=http://127.0.0.1:18087` 即可连接已安装的本机服务。
+CAN、V4L2 和 IIO 的部署及访问权限由采集主机负责。
 
 录制器被动读取 CAN，使用主机单调时钟标记收到的反馈和读出的相机图像。
 `observations` 每行包含一张手部 JPEG、六轴反馈角度（毫度）、四路手部传感器
@@ -234,14 +226,6 @@ python tools/studio/ckw_capture.py \
 需要独立的采集或转换流程。
 
 ### 钛虎 AGX 的独立采集入口
-
-从设备选择进入「钛虎 AGX」，再打开「数据采集」。部署沿用 `rokae.ar5` 注册键，
-旧书签和控制台配置可以继续使用。总览通过服务端配置
-`JCHENG_AGX_NRP_URL` 读取 NRP 的 ERCS 镜像。将它设为指向 NRP 的本地 SSH
-转发地址，例如 `http://127.0.0.1:18795`。若镜像与原生操控工作台分别部署，
-可用 `JCHENG_AGX_NRP_OPERATOR_URL` 指向操控工作台的独立环回地址。
-镜像断开、超时或过期时，
-安全字段显示未知。设备动作与停止由原 ERCS Operator 处理。
 
 Studio 通过 `JCHENG_CAPTURE_TITAN_AGX_URL=http://127.0.0.1:18088` 访问 SSH
 转发到 AGX 的 `127.0.0.1:18088`。AGX 上的
@@ -266,7 +250,31 @@ Studio 负责录制的开始、保存和丢弃，遥操作的启停由原操作�
 ### Orin · ti5robot 的单臂采集
 
 Studio 本机 `127.0.0.1:8081` 转发到 Orin 的 `127.0.0.1:18089`。该服务用
-`tools/studio/ckw_capture.py --arm-only --arm can_follower1` 读取单臂反馈，并通过
+由 Orin 独立运行单臂录制器，通过 `can_follower1` 读取关节反馈，并通过
 `--top` 和 `--camera` 按序列号绑定俯视 Gemini 335L 和腕部 Gemini 305。
 `can_follower1` 是这台 Orin 上单臂适配器的现有接口名。录制器被动读取反馈，并把
 两路图像和关节状态写入同一回合。两路相机都出帧后，工作台才开放同步录制。
+
+#### ckw 的 RealSense 扩展数据
+
+本机可用 `--realsense 108223052644 --top <RGB> --depth <Z16> --ir <GREY> --realsense-imu`
+配置 D435i。录制服务独占打开图像节点，独立操作台使用 `--recorder-port 18087`
+共享彩色画面。深度和红外预览使用 JPEG，保存的深度和红外为无损 PNG。
+深度是相机原生 16 位计数，未经彩色配准或米制标定。
+
+同一 SQLite 回合保留 `observations`、`can_frames`、`realsense_frames`、
+`imu`。观察行中的 `top_monotonic_ns` 和 `realsense_refs` 对应
+`realsense_frames.monotonic_ns`。IMU 分别读取 D435i 的 IIO 加速度和角速度，
+保留原始整数、缩放和轴读取起止时间，转换值单位为 m/s² 和 rad/s。
+各路使用主机单调时间戳进行关联。IIO 三轴通过轮询先后读取，时间戳表示主机读出，
+相机帧的曝光时刻和 IMU 设备采样时刻需要硬件同步另行校验。
+
+#### 从 Studio 审核本机 ckw 回合
+
+「数据审查工作台」中的「本机 ckw 回合审核」会列出本机已经保存的 SQLite 回合。
+保存后也可以直接点击采集工作台回合列表里的审核链接。Studio 后端默认只读
+`~/.local/share/jcheng/ckw-capture`，可通过 `JCHENG_CKW_REVIEW_ROOT` 指定目录。
+回放以手部相机帧为时间轴，画面按回合内的配对引用读取，IMU 使用 150 ms 内最近的
+采样。审核结论和备注存于服务端同目录的 `reviews.sqlite3`，按回合编号和保存时间关联。
+工作台可筛选「仅看通过」。旧浏览器审核记录在服务端尚无该回合结论时可载入为草稿，
+由审核人点击保存后同步到服务端。深度图增强亮度用于回看，原始 16 位图保存在回合中。
