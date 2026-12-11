@@ -28,7 +28,7 @@ export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
       <label className="qc-button qc-import-snapshot">导入快照
         <input aria-label="导入质检快照" type="file" accept="application/json,.json" onChange={(event)=>void importSnapshot(event)}/>
       </label>
-      <Link className="qc-button qc-top-secondary" to="/data-collection">Studio 数采目录</Link>
+      <Link className="qc-button" to="/">设备选择</Link>
     </>}
     banner={error ? <p className="qc-alert" role="alert">{error}</p> : null}
   />;

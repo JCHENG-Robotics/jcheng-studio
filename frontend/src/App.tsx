@@ -7,7 +7,6 @@ import { useRobotStream } from "./hooks/useRobotStream";
 import { DevicePicker } from "./pages/devices/DevicePicker";
 import { DeviceSurface } from "./pages/devices/DeviceSurface";
 import { DeviceWorkspace } from "./pages/devices/DeviceWorkspace";
-import { DataCollection } from "./pages/DataCollection";
 
 import type { QcSnapshot } from "./features/dataset-qc/model";
 
@@ -38,9 +37,9 @@ function StudioRoutes() {
           </Suspense>
         } />
         <Route path="data-analysis" element={<LegacyDataAnalysis />} />
+        <Route path="data-collection" element={<Navigate to="/data-review" replace />} />
         <Route element={<AppShell />}>
           <Route index element={<DevicePicker />} />
-          <Route path="data-collection" element={<DataCollection />} />
           <Route path="devices/:deviceId" element={<DeviceWorkspace />}>
             <Route index element={<DeviceSurface />} />
             <Route path=":surface" element={<DeviceSurface />} />
