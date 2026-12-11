@@ -1,0 +1,22 @@
+:root {
+  --workbench-bg: #f4f6f4;
+  --workbench-surface: #fff;
+  --workbench-ink: #172822;
+  --workbench-muted: #546760;
+  --workbench-border: #dce5df;
+  --workbench-primary: #175d45;
+  --workbench-rail-width: 220px;
+  --workbench-rail: #152a24;
+  --workbench-soft: #e7f3ec;
+  --workbench-pass: #195f44;
+  --workbench-pending: #774709;
+  --workbench-fail: #952f35;
+  --workbench-radius: 13px;
+  --workbench-mono: "IBM Plex Mono", "Cascadia Mono", "Noto Sans Mono", ui-monospace, monospace;
+  --workbench-sans: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
+  --workbench-rail-text: #d5e4db;
+  --workbench-rail-muted: #a6c0b2;
+  --workbench-rail-hover: #223c32;
+  --workbench-rail-active: #29463a;
+  --workbench-mark: #b6e6c2;
+}

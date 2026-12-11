@@ -6,7 +6,6 @@ import { useRobotStream } from "./hooks/useRobotStream";
 import { DevicePicker } from "./pages/devices/DevicePicker";
 import { DeviceSurface } from "./pages/devices/DeviceSurface";
 import { DeviceWorkspace } from "./pages/devices/DeviceWorkspace";
-import { DataCollection } from "./pages/DataCollection";
 
 const ARMPI = "hiwonder.armpi-ultra";
 
@@ -17,7 +16,7 @@ function StudioRoutes() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<DevicePicker />} />
-          <Route path="data-collection" element={<DataCollection />} />
+          <Route path="data-collection" element={<Navigate to="/" replace />} />
           <Route path="devices/:deviceId" element={<DeviceWorkspace />}>
             <Route index element={<DeviceSurface />} />
             <Route path=":surface" element={<DeviceSurface />} />
