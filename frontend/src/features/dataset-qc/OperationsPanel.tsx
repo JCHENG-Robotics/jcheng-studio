@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "./Icons";
 import ecosystemCatalog from "./ecosystem-catalog.json";
 import { downloadJson, downloadText, localId, now, roles, shortDate, taskStatus, type Operations } from "./operations";
@@ -134,6 +134,11 @@ function Dispatch({ snapshot, state, save, reviews, navigate }: SharedProps) {
 }
 
 const catalogScenarios = Object.keys(ecosystemCatalog.scenarios);
+const catalogEntries = Object.entries(ecosystemCatalog.scenarios).flatMap(([scenario, tasks]) =>
+  tasks.flatMap(({ name, datasets }) => datasets.map((dataset) => ({ scenario, task: name, dataset }))));
+const pendingCatalogEntries = ecosystemCatalog.pending.map((dataset) => ({ scenario: "", task: dataset.task, dataset }));
+const catalogNumber = new Intl.NumberFormat("zh-CN");
+
 const scenarioNames: Record<string, string> = {
   retail: "零售", mining: "矿区", laboratory: "实验室",
   "实验室（laboratory）": "实验室", lab_tray_placement: "实验室", "实验室放置托盘": "实验室",
@@ -145,9 +150,51 @@ function reviewScenario(value: string | undefined) {
   return scenarioNames[value] ?? "";
 }
 
+type IntakeGroup = {
+  id: string;
+  name: string;
+  scenario: string;
+  task: string;
+  source: string;
+  episodes: { id: number; frames: number; views: Record<string, {path: string; start: number; end: number}>; tasks: string[] }[];
+};
+type IntakeCatalog = {
+  scannedAt: string;
+  error: string | null;
+  batches: { source: string; new: number; duplicate: number; held: number }[];
+  waiting: { source: string; reason: string }[];
+  groups: IntakeGroup[];
+};
+
+function useIntakeCatalog() {
+  const [state, setState] = useState<IntakeCatalog>();
+  useEffect(() => {
+    if (!/^https?:$/.test(window.location.protocol)) return;
+    const controller = new AbortController();
+    const refresh = async () => {
+      try {
+        const response = await fetch("./catalog-intake-5090.json", { cache: "no-store", signal: controller.signal });
+        if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return;
+        const value = await response.json() as IntakeCatalog;
+        if (!controller.signal.aborted && Array.isArray(value.groups) && Array.isArray(value.batches) && Array.isArray(value.waiting)) {
+          setState(value);
+        }
+      } catch {
+        // The previously loaded catalog is still usable during a temporary outage.
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 30_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, []);
+  return state;
+}
+
 function Database(props: SharedProps) {
   const { snapshot, state, reviews, openEpisode, openBatch, save, navigate } = props;
-  const [scenarioChoice, setScenario] = useState<string>();
+  const intake = useIntakeCatalog();
+  const intakeGroups = intake?.groups ?? [];
+  const [scenario, setScenario] = useState("");
   const [taskChoice, setTask] = useState<string>();
   const [tab, setTab] = useState("回合资产");
   const [query, setQuery] = useState("");
@@ -158,15 +205,66 @@ function Database(props: SharedProps) {
     ...row,
     scenario: reviewScenario(row.batch.scenario ?? snapshot.dataset.scenarioId ?? snapshot.dataset.scenario),
   }));
-  const assignedScenarios = [...new Set(allBatches.map((row) => row.scenario).filter(Boolean))];
   const unresolvedBatches = allBatches.filter((row) => !row.scenario);
-  const scenario = scenarioChoice ?? (assignedScenarios.length === 1 ? assignedScenarios[0] : "");
   const sceneBatches = allBatches.filter((row) => row.scenario === scenario);
   const catalogTasks = Object.entries(ecosystemCatalog.scenarios).find(([name]) => name === scenario)?.[1] ?? [];
   const snapshotTasks = [...new Set(sceneBatches.map((row) => row.type))];
-  const tasks = [...new Set([...catalogTasks.map((entry) => entry.name), ...snapshotTasks])];
-  const task = taskChoice ?? (snapshotTasks.length === 1 ? snapshotTasks[0] : tasks.length === 1 ? tasks[0] : "");
-  const catalogTask = catalogTasks.find((entry) => entry.name === task);
+  const intakeTasks = intakeGroups.filter((group) => group.scenario === scenario).map((group) => group.task);
+  const tasks = [...new Set([...catalogTasks.map((entry) => entry.name), ...snapshotTasks, ...intakeTasks])];
+  const task = taskChoice ?? "";
+  const entries = [
+    ...catalogEntries,
+    ...pendingCatalogEntries,
+    ...intakeGroups.map((group) => ({
+      scenario: group.scenario,
+      task: group.task,
+      dataset: { id: group.id, quantity: `${group.episodes.length} 条回合`, kind: "LeRobot v3.0",
+                 labels: [...new Set(group.episodes.flatMap((episode) => episode.tasks))] },
+    })),
+  ];
+  const listed = entries.some(({ dataset }) => dataset.id === snapshot.dataset.id);
+  if (!listed && !snapshot.dataset.sample) {
+    entries.push({
+      scenario: reviewScenario(snapshot.dataset.scenarioId ?? snapshot.dataset.scenario),
+      task: snapshot.dataset.taskTitle ?? snapshot.dataset.title,
+      dataset: {
+        id: snapshot.dataset.id,
+        quantity: `${snapshot.episodes.length} 条回合`,
+        kind: snapshot.dataset.format,
+        labels: [],
+      },
+    });
+  }
+  const visibleEntries = entries.filter((entry) =>
+    (!scenario || entry.scenario === scenario) && (!task || entry.task === task));
+  function volume(rows: typeof entries) {
+    const totals = { episodes: 0, images: 0, playable: 0 };
+    for (const { dataset } of new Map(rows.map((row) => [row.dataset.id, row])).values()) {
+      const quantity = /^(\d+)\s*(条回合|张图像)$/.exec(dataset.quantity);
+      if (quantity?.[2] === "条回合") totals.episodes += Number(quantity[1]);
+      if (quantity?.[2] === "张图像") totals.images += Number(quantity[1]);
+      totals.playable += dataset.id === snapshot.dataset.id
+        ? snapshot.episodes.filter((episode) => Object.values(episode.views).some((view) => view?.preview)).length
+        : snapshot.reviewMedia?.[dataset.id]?.playableEpisodes ?? 0;
+    }
+    return totals;
+  }
+  const totals = volume(entries);
+  const filteredTotals = volume(visibleEntries);
+  const originalDedup = snapshot.catalogDedup;
+  const countIntake = (scene?: string, task?: string) => intakeGroups.reduce((total, group) =>
+    total + ((scene === undefined || (group.scenario || "归属待确认") === scene) &&
+             (task === undefined || group.task === task) ? group.episodes.length : 0), 0);
+  const addIntake = <T extends {registered: number; independent: number}>(counts: T, added: number): T =>
+    ({ ...counts, registered: counts.registered + added, independent: counts.independent + added });
+  const dedup = originalDedup && {
+    totals: addIntake(originalDedup.totals, countIntake()),
+    scenarios: originalDedup.scenarios.map((row) => addIntake(row, countIntake(row.scenario))),
+    tasks: originalDedup.tasks.map((row) => addIntake(row, countIntake(row.scenario, row.task))),
+  };
+  const dedupScope = task
+    ? dedup?.tasks.find((entry) => entry.scenario === scenario && entry.task === task)
+    : dedup?.scenarios.find((entry) => entry.scenario === scenario);
   const batches = sceneBatches.filter((row) => row.type === task);
   const batchIds = new Set(batches.map((row) => row.batch.id));
   function resetData() {
@@ -177,6 +275,41 @@ function Database(props: SharedProps) {
     (!verdict || effectiveVerdict(e, reviews) === verdict) &&
     (!query.trim() || episodeLabel(e.id).includes(query.trim()) || e.note.includes(query.trim())));
   return <>
+    <Panel title="全库数据量">
+      <div className="qc-ops-toolbar" aria-label="全库数据量统计">
+        <span className="qc-info-chip">{catalogNumber.format(new Set(entries.map(({ dataset }) => dataset.id)).size)} 个数据集</span>
+        <span>登记回合 <strong>{catalogNumber.format(totals.episodes)}</strong></span>
+        {dedup && <>
+          <span className="qc-info-chip">已识别独立回合 {catalogNumber.format(dedup.totals.independent)}</span>
+          <span>重复登记 <strong>{catalogNumber.format(dedup.totals.duplicates)}</strong></span>
+          <span>去重待核实 <strong>{catalogNumber.format(dedup.totals.unresolved)}</strong></span>
+        </>}
+        <span>登记图像 <strong>{catalogNumber.format(totals.images)}</strong></span>
+        <span>可播放回合 <strong>{catalogNumber.format(totals.playable)}</strong></span>
+      </div>
+      <p className="qc-ops-note">{dedup
+        ? "独立回合按原始采集索引、数据指纹和合并记录核算。缺少逐回合证据的登记量列为去重待核实。图像按目录登记量统计。"
+        : "登记量包含缺录像及归属待确认的数据。累计批次和子集可能重叠，回合数按目录登记量相加。"}</p>
+    </Panel>
+    {dedup && <Panel title="各场景与任务数据量">
+      <Table columns={["场景", "任务", "登记回合", "独立回合", "重复登记", "去重待核实", "登记图像"]}
+        rows={dedup.scenarios.flatMap((scene) => [
+          [<strong>{scene.scenario}</strong>, "场景小计", ...[scene.registered, scene.independent, scene.duplicates, scene.unresolved, scene.images].map((n) => catalogNumber.format(n))],
+          ...dedup.tasks.filter((entry) => entry.scenario === scene.scenario && entry.task !== scene.scenario).map((entry) => [
+            entry.scenario, entry.task, ...[entry.registered, entry.independent, entry.duplicates, entry.unresolved, entry.images].map((n) => catalogNumber.format(n)),
+          ]),
+        ])} />
+    </Panel>}
+    {intake && <Panel title="5090 自动入库">
+      <p className="qc-ops-note">最近扫描 {new Date(intake.scannedAt).toLocaleString("zh-CN")}{intake.error && ` · ${intake.error}`}</p>
+      <details className="qc-ops-body">
+        <summary>{intake.batches.length} 个批次 · {countIntake()} 条新增 · {intake.batches.reduce((n, b) => n + b.duplicate, 0)} 条重复 · {intake.batches.reduce((n, b) => n + b.held, 0)} 条历史排除 · {intake.waiting.length} 个等待</summary>
+        <Table columns={["5090 原始批次", "新增", "重复", "历史排除", "状态"]} rows={[
+          ...intake.batches.map((batch) => [batch.source, batch.new, batch.duplicate, batch.held, "已扫描"]),
+          ...intake.waiting.map((batch) => [batch.source, "—", "—", "—", batch.reason]),
+        ]} />
+      </details>
+    </Panel>}
     <Panel title="数据入库与存储" action={<button className="qc-button" onClick={() => navigate("settings")}>查看存储设置</button>}>
       <div className="qc-ops-toolbar">
         <span className="qc-info-chip">{state.settings.source}</span><span>{snapshot.episodes.length} 条已载入</span>
@@ -187,32 +320,46 @@ function Database(props: SharedProps) {
     <Panel title="按场景与任务浏览">
       <div className="qc-ops-toolbar qc-ops-fields">
         <label>场景<select aria-label="场景" value={scenario} onChange={(event) => {
-          setScenario(event.target.value); setTask(undefined); resetData();
-        }}><option value="">选择场景</option>{catalogScenarios.map((name) => <option key={name}>{name}</option>)}</select></label>
+          setScenario(event.target.value); setTask(""); resetData();
+        }}><option value="">全部场景</option>{catalogScenarios.map((name) => <option key={name}>{name}</option>)}</select></label>
         <label>任务<select aria-label="任务" value={task} disabled={!scenario} onChange={(event) => {
           setTask(event.target.value); resetData();
-        }}><option value="">选择任务</option>{tasks.map((name) => <option key={name}>{name}</option>)}</select></label>
+        }}><option value="">全部任务</option>{tasks.map((name) => <option key={name}>{name}</option>)}</select></label>
       </div>
-      {!allBatches.length && <p className="qc-ops-note">当前快照暂无数据批次。</p>}
-      {allBatches.length > 0 && !task && <p className="qc-ops-note">{scenario && tasks.length === 0 ? "此场景暂无已载入的数据。" : "先选择场景，再选择任务查看数据。"}</p>}
     </Panel>
-    {catalogTask && <Panel title="数据集">
-      <Table columns={["数据集", "数据量", "类型", "原始标签", "审查状态"]}
-        empty="已有任务定义，暂无可确认属于该任务的数据集。"
-        rows={catalogTask.datasets.map((item) => {
+    <Panel title="数据集">
+      {(scenario || task) && <p className="qc-ops-note">当前筛选 {visibleEntries.length} 个数据集 · {catalogNumber.format(filteredTotals.episodes)} 条回合 · {catalogNumber.format(filteredTotals.images)} 张图像 · {catalogNumber.format(filteredTotals.playable)} 条可播放{dedupScope && ` · ${catalogNumber.format(dedupScope.independent)} 条独立 · ${catalogNumber.format(dedupScope.unresolved)} 条去重待核实`}</p>}
+      <Table columns={["数据集", "场景", "任务", "数据量", "类型", "原始标签", "审查状态"]}
+        empty="当前筛选下暂无数据集。"
+        rows={visibleEntries.map(({ dataset: item, scenario: itemScenario, task: itemTask }) => {
           const media = snapshot.reviewMedia?.[item.id];
-          const active = snapshot.dataset.id === item.id && batches.length > 0;
+          const imported = intakeGroups.find((group) => group.id === item.id);
+          if (imported) return [
+            imported.name, itemScenario || "待确认", itemTask, item.quantity, item.kind, item.labels.join(" / ") || "—",
+            <details>
+              <summary>{itemScenario ? "待质检 · 原片在 5090" : "归属待确认 · 原片在 5090"}</summary>
+              <p>{imported.source}</p>
+              <ul>{imported.episodes.map((episode) => <li key={episode.id}>
+                {episodeLabel(episode.id)} · {episode.frames} 帧
+                <ul>{Object.entries(episode.views).map(([camera, view]) => <li key={camera}>
+                  {camera} · {view.path} · {view.start.toFixed(3)}–{view.end.toFixed(3)} 秒
+                </li>)}</ul>
+              </li>)}</ul>
+            </details>,
+          ];
+          const active = snapshot.dataset.id === item.id;
           return [
-            item.id, item.quantity, item.kind, item.labels.join(" / ") || "—",
+            item.id, itemScenario || "待确认", itemTask, item.quantity, item.kind, item.labels.join(" / ") || "—",
             <div>
               <p>{media?.status ?? (active ? "已载入回合" :
                 "intakeNote" in item && typeof item.intakeNote === "string" ? item.intakeNote : "目录记录")}</p>
-              {active ? <Action label="打开回合审查" onClick={() => openBatch(batches[0].batch.id)} /> :
-                media?.page && <a className="qc-button" href={`./${media.page}`}>打开回合审查</a>}
+              {active && snapshot.episodes.length > 0
+                ? <Action label="打开回合审查" onClick={() => navigate("episodes")} />
+                : media?.page && <a className="qc-button" href={`./${media.page}`}>打开回合审查</a>}
             </div>,
           ];
         })} />
-    </Panel>}
+    </Panel>
     {batches.length > 0 && <Panel title="资产明细">
       <p className="qc-ops-note">{scenario}{scenario === snapshot.dataset.scenario && snapshot.dataset.scenarioId ? `（${snapshot.dataset.scenarioId}）` : ""}
         {" / "}{task}{task === (snapshot.dataset.taskTitle ?? snapshot.dataset.title) && snapshot.dataset.taskId ? `（${snapshot.dataset.taskId}）` : ""}

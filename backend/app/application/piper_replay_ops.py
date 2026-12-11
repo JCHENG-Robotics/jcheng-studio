@@ -276,6 +276,7 @@ class PiperReplayOperations:
                     url,
                     token=self.settings.gateway_v1_token,
                     timeout_s=self.settings.piper_replay_timeout_s,
+                    request_interval_s=float(os.getenv("JCHENG_PIPER_REPLAY_REQUEST_INTERVAL_S", "0")),
                     expected_contract_hash=(
                         self.settings.gateway_v1_contract_hash
                         or EXPECTED_CONTRACT_HASH
@@ -316,9 +317,8 @@ class PiperReplayOperations:
     def _assert_command_contract(command: dict[str, Any]) -> None:
         """Refuse a command that is not exactly the published schema shape.
 
-        This is deliberately before any lease or dispatch. The Studio does not
-        fill in velocities/accelerations or drop fields to make the command
-        pass; those are contract decisions outside this repository.
+        This runs before any lease or dispatch. Holder metadata travels in
+        the gateway query, separate from the MotionCommand schema.
         """
         try:
             errors = validate_motion_command(command)
@@ -1231,7 +1231,6 @@ class PiperReplayOperations:
                 # The schema only requires a non-empty lease id; a placeholder
                 # lets the shape be checked before the Studio requests one.
                 lease_id=lease_id or "pending-lease",
-                holder=holder,
                 source="jcheng-studio:piper-replay",
                 intent_id=intent_id,
                 idempotency_key=idempotency_key,
@@ -1250,7 +1249,6 @@ class PiperReplayOperations:
                     contract=contract,
                     trajectory=trajectory,
                     lease_id=lease_id,
-                    holder=holder,
                     source="jcheng-studio:piper-replay",
                     intent_id=intent_id,
                     idempotency_key=idempotency_key,
@@ -1260,7 +1258,7 @@ class PiperReplayOperations:
                 self._assert_command_contract(command)
             else:
                 command = shape_command
-            validation = client.validate(command)
+            validation = client.validate(command, holder=holder)
         except PiperReplayError as exc:
             raise self._piper_error(exc) from exc
         finally:
@@ -1787,7 +1785,6 @@ class PiperReplayOperations:
                 contract=contract,
                 trajectory=trajectory,
                 lease_id=lease_id or "pending-lease",
-                holder=holder,
                 source="jcheng-studio:piper-replay",
                 intent_id=intent_id,
                 idempotency_key=idempotency_key,
@@ -1903,7 +1900,6 @@ class PiperReplayOperations:
                 contract=contract,
                 trajectory=trajectory,
                 lease_id=lease_id,
-                holder=holder,
                 source="jcheng-studio:piper-replay",
                 intent_id=intent_id,
                 idempotency_key=idempotency_key,
@@ -1915,7 +1911,7 @@ class PiperReplayOperations:
                 if acquired is not None:
                     # The preview's lease was released after the preview, so the
                     # fresh lease must pass the system pre-check before executing.
-                    validation = client.validate(command)
+                    validation = client.validate(command, holder=holder)
                     if not validation.get("approved"):
                         self._record_piper(
                             "PIPER_REPLAY_VALIDATE",
@@ -1965,7 +1961,7 @@ class PiperReplayOperations:
                         },
                     )
                 result = client.execute(
-                    command, idempotency_key=command["idempotency_key"]
+                    command, idempotency_key=command["idempotency_key"], holder=holder
                 )
             except PiperReplayError as exc:
                 # The transport failed while the system may still be executing.

@@ -20,6 +20,8 @@ from starlette.types import Scope
 
 from . import __version__
 from .adapters.agx_nrp import AgxNrpClient
+from .adapters.agx_workbench import AgxWorkbenchClient
+from .api.agx_workbench import router as agx_workbench_router
 from .adapters.agx_operator import AgxOperatorClient
 from .adapters.piper_observer import PiperObserverClient
 from .adapters.capture_web import CaptureWebClient
@@ -181,6 +183,9 @@ def create_app(
     )
     nrp_url = os.getenv("JCHENG_AGX_NRP_URL", "").strip()
     operator_url = os.getenv("JCHENG_AGX_NRP_OPERATOR_URL", "").strip()
+    app.state.agx_workbench = AgxWorkbenchClient(
+        operator_url, control_enabled=os.getenv("JCHENG_AGX_CONTROL_ENABLED") == "1",
+    ) if operator_url else None
     app.state.agx_nrp = AgxNrpClient(nrp_url, operator_url=operator_url) if nrp_url else None
     operator_api_url = os.getenv("JCHENG_AGX_OPERATOR_API_URL", "").strip()
     app.state.agx_operator = AgxOperatorClient(operator_api_url) if operator_api_url else None
@@ -194,7 +199,10 @@ def create_app(
             ],
             allow_credentials=False,
             allow_methods=["GET", "POST", "PATCH", "DELETE"],
-            allow_headers=["Content-Type", "Idempotency-Key", "X-Armpi-Token"],
+            allow_headers=[
+                "Content-Type", "Idempotency-Key", "X-Armpi-Token",
+                "X-ERCS-UI-SESSION", "X-ERCS-AUTH-SESSION",
+            ],
         )
 
     sessions = SessionStore()
@@ -210,6 +218,7 @@ def create_app(
     )
 
     app.include_router(router)
+    app.include_router(agx_workbench_router, prefix="/api")
 
     @app.exception_handler(ServiceError)
     async def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:

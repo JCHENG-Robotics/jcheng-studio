@@ -32,7 +32,7 @@
 #   offline         the data source has no samples
 
 schema_version: 1
-catalog_version: "2026-11-28"
+catalog_version: "2026-12-11"
 default_device: hiwonder.armpi-ultra
 
 source: >-
@@ -333,6 +333,41 @@ devices:
         implementation: available
         description: 完整档案、关节表、来源、固件差异、配件、能力、阶段前置与功能状态。
 
+  - id: agilex.piper-x-dexhand021s
+    display_name: AgileX PiPER X + DexHand021 S-T
+    vendor: AgileX / DexRobot
+    model: AgileX PiPER X + DexHand021 S-T
+    category: manipulation_cell
+    platform_status: experimental
+    data_status: partial
+    summary: PiPER X 单臂与 DexHand021 S-T 灵巧手的本地抓取工作站。
+    profile_ref: jcheng-devices/registry/devices/agilex.piper-x.yaml
+    profile_sha256: "67c9c957a86e61382b9f0f7282e2899186eae17208829f5fd30a4e81cbf2a1b2"
+    binding:
+      kind: local_workstation
+      note: 由本机工作站实时报告连接、反馈及网关准入状态。单臂动作经专用安全网关执行。
+    capabilities:
+      - arm.position_control
+      - arm.joint_feedback
+    accessories:
+      - id: dexrobot.dexhand021s
+        display_name: DexHand021 S
+        note: 独立 CAN-FD 总线。触觉与马达反馈依赖该链路，实机手指控制待接入。
+        profile_ref: jcheng-devices/registry/devices/dexrobot.dexhand021s.yaml
+        profile_sha256: "52db492c6bb74b684722096eee79c1ab497616a960753d501a76f7b38455ef16"
+    sources:
+      - https://github.com/agilexrobotics/pyAgxArm
+      - https://github.com/DexRobot/dexhand_sdk_cpp
+      - https://github.com/realsenseai/librealsense
+    functions:
+      - id: workstation
+        title: 抓取工作站
+        route: ""
+        capability: arm.position_control
+        access: intent
+        requires_gateway: true
+        description: 在工作站租约内提交经过系统校验的六轴目标，查看姿态预设和灵巧手反馈。
+
   - id: rokae.ar5
     display_name: 钛虎 AGX
     vendor: 钛虎
@@ -340,11 +375,11 @@ devices:
     category: mobile_manipulator
     platform_status: experimental
     data_status: partial
-    summary: 双臂、夹爪、机身、头部和底盘由 ERCS 管理；Studio 提供 NRP 状态和数据采集入口。
+    summary: 双臂、夹爪、机身、头部和底盘由 ERCS 管理；Studio 提供设备控制与运行状态。
     profile_ref: ERCS 操作台与 NRP 接口
     binding:
       kind: agx_nrp
-      note: NRP 镜像提供只读状态；动作、租约与停止由原 ERCS 操作台负责。
+      note: ERCS 保留动作执行、租约和停止权威；Studio 提交操作请求。
     capabilities:
       - arm.joint_feedback
       - arm.position_control
@@ -366,13 +401,20 @@ devices:
         access: read
         implementation: available
         description: NRP 镜像、急停知识状态与录制回合。
-      - id: capture
-        title: 数据采集
-        route: "capture"
+      - id: control
+        title: 机器人控制
+        route: "control"
+        capability: arm.position_control
+        access: intent
+        implementation: available
+        description: 经 ERCS Operator 租约提交双臂、夹爪、机身、头部和底盘目标。
+      - id: monitor
+        title: 运行监控
+        route: "monitor"
         capability: arm.joint_feedback
         access: read
         implementation: available
-        description: 进入钛虎 AGX 的三路相机预览和 NRP 录制工作台。
+        description: 读取 NRP 任务、Job、诊断目录、设置版本、权重与 RESS 服务状态。
       - id: profile
         title: 设备档案
         route: "profile"

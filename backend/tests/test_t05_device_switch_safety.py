@@ -57,6 +57,7 @@ def _clear_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     _clear_env(monkeypatch)
+    monkeypatch.setenv("ARMPI_GATEWAY_V1_URL", "http://127.0.0.1:1")
     return create_router_app(
         _settings(tmp_path),
         consoles_path=DEFAULT_CONSOLES,
