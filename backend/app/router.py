@@ -576,6 +576,11 @@ def create_router_app(
             },
         }
 
+    if review_root := os.environ.get("JCHENG_STUDIO_REVIEW_ROOT"):
+        from .review_workbench import mount_review_workbench
+
+        mount_review_workbench(app, Path(review_root))
+
     if (base.frontend_dist / "index.html").is_file():
         app.mount(
             "/",

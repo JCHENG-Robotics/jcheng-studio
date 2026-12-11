@@ -16,7 +16,7 @@ if (new URLSearchParams(window.location.search).get("view") === "collection") {
   try {
     const view = new URLSearchParams(window.location.search).get("view");
     const reviewPage = window.location.pathname.endsWith(".review.html");
-    root.render(<QcWorkspace snapshot={loadSnapshot()} initialPage={reviewPage ? "episodes" : view === "database" ? "database" : "overview"}
+    root.render(<QcWorkspace homeHref={window.location.pathname.startsWith("/review-workbench/") ? import.meta.env.VITE_STUDIO_HOME_URL ?? "/" : undefined} snapshot={loadSnapshot()} initialPage={view === "settings" ? "settings" : reviewPage ? "episodes" : view === "database" ? "database" : "overview"}
       captureLink={reviewPage ? <a className="qc-button" href="./index.html?view=database">返回数据总库</a> :
         <a className="qc-button" href="./capture-preview.html">数据采集工作台</a>} />);
   } catch {

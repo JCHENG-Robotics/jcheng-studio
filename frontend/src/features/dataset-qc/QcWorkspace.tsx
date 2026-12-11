@@ -1,3 +1,4 @@
+import { IntakeEpisodeReview } from "./IntakeEpisodeReview";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "./Icons";
 import {
@@ -146,7 +147,27 @@ function EpisodePreview({ video, camera }: {video: string; camera: Camera}) {
   );
 }
 
-function EpisodeDetail({ episode, batch, review, onReview, setNotice, playback }: {
+function ServerEpisodeAudit({ dataset, episode }: { dataset: string; episode: number }) {
+  const [available, setAvailable] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!/^https?:$/.test(window.location.protocol)) return;
+    const controller = new AbortController();
+    void fetch("./api/review-capabilities", {signal:controller.signal})
+      .then((response) => response.ok ? response.json() : undefined)
+      .then((result) => { if (!controller.signal.aborted && result?.serverReview === true) setAvailable(true); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  if (!available) return null;
+  return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary>后端审核与训练准入</summary>
+    {open && <IntakeEpisodeReview dataset={dataset} id={episode} cameras={[]} />}
+  </details>;
+}
+
+function EpisodeDetail({ datasetId, episode, batch, review, onReview, setNotice, playback }: {
+  datasetId: string;
   episode?: Episode;
   batch?: { name: string; timeLabel: string };
   review?: LocalReview;
@@ -216,6 +237,7 @@ function EpisodeDetail({ episode, batch, review, onReview, setNotice, playback }
       <button type="button" className="qc-button qc-primary qc-review-button" onClick={onReview}>
         <Icon name="edit" size={17} />记录审核
       </button>
+      {playback && Object.keys(episode.views).length > 0 && <ServerEpisodeAudit dataset={datasetId} episode={episode.id} />}
     </aside>
   );
 }
@@ -304,8 +326,9 @@ function Queue({ episodes, totals, batches, filter, setFilter, batchId, setBatch
 type WorkspaceProps = {
   snapshot: QcSnapshot;
   homeTo?: string;
+  homeHref?: string;
   captureLink?: ReactNode;
-  initialPage?: "overview" | "episodes" | "database";
+  initialPage?: "overview" | "episodes" | "database" | "settings";
   headerExtra?: ReactNode;
   banner?: ReactNode;
 };
@@ -320,7 +343,7 @@ export function QcWorkspace(props: WorkspaceProps) {
   return <Workspace key={`${dataset.id}:${dataset.revision}`} {...props} />;
 }
 
-function Workspace({ snapshot, homeTo, captureLink, headerExtra, banner, initialPage = "overview" }: WorkspaceProps) {
+function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banner, initialPage = "overview" }: WorkspaceProps) {
   const { dataset, batches, episodes } = snapshot;
   const storageKey = `studio.qc-preview:${JSON.stringify([dataset.id, dataset.revision])}`;
   const [stored, setStored] = useState(() => loadReviews(storageKey));
@@ -444,7 +467,7 @@ function Workspace({ snapshot, homeTo, captureLink, headerExtra, banner, initial
         content?.scrollIntoView();
       }}>跳到数据审查内容</a>
       <aside className="qc-sidebar">
-        <WorkspaceBrand homeTo={homeTo} />
+        <WorkspaceBrand homeTo={homeTo} homeHref={homeHref} />
         <p className="qc-nav-caption">数据工作区</p>
         <nav className="qc-nav" aria-label="数据工作区">
           {navigation.map(({ id, label, icon }) => (
@@ -466,7 +489,7 @@ function Workspace({ snapshot, homeTo, captureLink, headerExtra, banner, initial
 
       <div className="qc-content">
         <header className="qc-topbar">
-          <div className="qc-breadcrumb"><span>Studio</span><Icon name="chevron" size={13}/><span>数据审查工作台</span></div>
+          <div className="qc-breadcrumb">{homeHref ? <a href={homeHref}>Studio</a> : <span>Studio</span>}<Icon name="chevron" size={13}/><span>数据审查工作台</span></div>
           <div className="qc-topbar-actions">
             {headerExtra}
             <span className="qc-local-label"><i />{dataset.sample ? "示例模式" : "离线快照"}</span>
@@ -548,7 +571,7 @@ function Workspace({ snapshot, homeTo, captureLink, headerExtra, banner, initial
                 query={query} setQuery={(value) => { setQuery(value); setPageNumber(1); }}
                 selectedId={selectedId} setSelectedId={openEpisode} pageNumber={pageNumber} setPageNumber={setPageNumber}
                 reviews={reviews} clear={clearFilters} />
-              <EpisodeDetail key={selectedId} episode={selected} batch={batches.find((batch) => batch.id === selected?.batchId)}
+              <EpisodeDetail key={selectedId} datasetId={dataset.id} episode={selected} batch={batches.find((batch) => batch.id === selected?.batchId)}
                 review={selected ? reviews.get(selected.id) : undefined} playback={page === "episodes"} onReview={() => setDialog("review")} setNotice={setNotice} />
             </div>
           )}

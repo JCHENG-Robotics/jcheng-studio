@@ -61,7 +61,7 @@ function loadPlans() {
   return { plan: saved ?? (earlier.length === 1 ? earlier[0].plan : defaults), earlier };
 }
 
-export function CollectionWorkspace({ live, children, homeTo }: { live?: ReactNode; children: ReactNode; homeTo?: string }) {
+export function CollectionWorkspace({ live, children, homeTo, homeHref }: { live?: ReactNode; children: ReactNode; homeTo?: string; homeHref?: string }) {
   const [{ plan: initialPlan, earlier }] = useState(loadPlans);
   const [plan, setPlan] = useState(initialPlan);
   const [formVersion, setFormVersion] = useState(0);
@@ -109,7 +109,7 @@ export function CollectionWorkspace({ live, children, homeTo }: { live?: ReactNo
         main?.scrollIntoView();
       }}>跳到数据采集内容</a>
       <aside className="qc-sidebar">
-        <WorkspaceBrand homeTo={homeTo} />
+        <WorkspaceBrand homeTo={homeTo} homeHref={homeHref} />
         <p className="qc-nav-caption">数据工作区</p>
         <nav className="qc-nav" aria-label="采集页内导航">
           <button type="button" onClick={() => document.getElementById("capture-main")?.scrollIntoView()}>

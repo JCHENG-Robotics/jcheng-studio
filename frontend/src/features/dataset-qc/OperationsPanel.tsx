@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "./Icons";
+import { IntakeEpisodeReview } from "./IntakeEpisodeReview";
 import ecosystemCatalog from "./ecosystem-catalog.json";
 import { downloadJson, downloadText, localId, now, roles, shortDate, taskStatus, type Operations } from "./operations";
 import { episodeLabel, effectiveVerdict, verdictLabels, type LocalReview, type QcSnapshot } from "./model";
@@ -193,6 +194,14 @@ function useIntakeCatalog() {
 function Database(props: SharedProps) {
   const { snapshot, state, reviews, openEpisode, openBatch, save, navigate } = props;
   const intake = useIntakeCatalog();
+  const [intakeNotice, setIntakeNotice] = useState("");
+  const [reviewing, setReviewing] = useState<{ dataset: string; episode: number }>();
+  async function rescan(source?: string) {
+    try {
+      const response = await fetch(source ? "./api/retry" : "./api/rescan", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source})});
+      setIntakeNotice(response.ok ? "扫描已请求，结果会自动刷新" : "请求失败，稍后重试");
+    } catch { setIntakeNotice("扫描服务暂不可用"); }
+  }
   const intakeGroups = intake?.groups ?? [];
   const [scenario, setScenario] = useState("");
   const [taskChoice, setTask] = useState<string>();
@@ -300,13 +309,15 @@ function Database(props: SharedProps) {
           ]),
         ])} />
     </Panel>}
-    {intake && <Panel title="5090 自动入库">
+    {intake && <Panel title="5090 自动入库" action={<button className="qc-button" onClick={() => { void rescan(); }}>立即重扫 5090</button>}>
+      {intakeNotice && <p role="status" className="qc-ops-note">{intakeNotice}</p>}
+      <p className="qc-ops-note"><a className="qc-button" href={`./api/export${task ? `?task=${encodeURIComponent(task)}` : ""}`}>导出{task || "全部任务"}训练准入清单</a></p>
       <p className="qc-ops-note">最近扫描 {new Date(intake.scannedAt).toLocaleString("zh-CN")}{intake.error && ` · ${intake.error}`}</p>
       <details className="qc-ops-body">
         <summary>{intake.batches.length} 个批次 · {countIntake()} 条新增 · {intake.batches.reduce((n, b) => n + b.duplicate, 0)} 条重复 · {intake.batches.reduce((n, b) => n + b.held, 0)} 条历史排除 · {intake.waiting.length} 个等待</summary>
-        <Table columns={["5090 原始批次", "新增", "重复", "历史排除", "状态"]} rows={[
-          ...intake.batches.map((batch) => [batch.source, batch.new, batch.duplicate, batch.held, "已扫描"]),
-          ...intake.waiting.map((batch) => [batch.source, "—", "—", "—", batch.reason]),
+        <Table columns={["5090 原始批次", "新增", "重复", "历史排除", "状态", "操作"]} rows={[
+          ...intake.batches.map((batch) => [batch.source, batch.new, batch.duplicate, batch.held, "已扫描", <Action label="重试该批" onClick={() => { void rescan(batch.source); }} />]),
+          ...intake.waiting.map((batch) => [batch.source, "—", "—", "—", batch.reason, <Action label="重试该批" onClick={() => { void rescan(batch.source); }} />]),
         ]} />
       </details>
     </Panel>}
@@ -315,7 +326,7 @@ function Database(props: SharedProps) {
         <span className="qc-info-chip">{state.settings.source}</span><span>{snapshot.episodes.length} 条已载入</span>
         <button className="qc-button" onClick={() => save(state, "检查本地快照", `已核对 ${snapshot.batches.length} 个批次、${snapshot.episodes.length} 个回合的索引关系。`)}>检查当前快照</button>
       </div>
-      <p className="qc-ops-note">MinIO 扫描作业待接入。此处检查已载入的快照索引。</p>
+      <p className="qc-ops-note">扫描状态见「5090 自动入库」。此处检查已载入的快照索引。</p>
     </Panel>
     <Panel title="按场景与任务浏览">
       <div className="qc-ops-toolbar qc-ops-fields">
@@ -341,6 +352,9 @@ function Database(props: SharedProps) {
               <p>{imported.source}</p>
               <ul>{imported.episodes.map((episode) => <li key={episode.id}>
                 {episodeLabel(episode.id)} · {episode.frames} 帧
+                <button className="qc-button" onClick={() => setReviewing({dataset: imported.id, episode:episode.id})}>打开回合审核</button>
+                {reviewing?.dataset === imported.id && reviewing.episode === episode.id &&
+                  <IntakeEpisodeReview key={episode.id} dataset={imported.id} id={episode.id} cameras={Object.keys(episode.views)} />}
                 <ul>{Object.entries(episode.views).map(([camera, view]) => <li key={camera}>
                   {camera} · {view.path} · {view.start.toFixed(3)}–{view.end.toFixed(3)} 秒
                 </li>)}</ul>
@@ -633,6 +647,88 @@ function Issues({state,save}:SharedProps) {
   </div>;
 }
 
+type DataConnections = {
+  scanner: {active: boolean; scannedAt: string | null; batches: number; waiting: number; error: string | null};
+  learning: {available: boolean; job?: {state: string}; evidence: {
+    dataset: string; checkedAt: string;
+    summary: {result: string; checks: number; warnings: number; errors: number; skipped: number};
+    findings: {id: string; status: string; message: string}[];
+  } | null};
+  media: {preview: boolean};
+  minio: {state:"unconfigured" | "connected" | "error" | "pending_credentials"; endpoint?:string; bucket?:string; objects?:number; datasetManifests?:number; truncated?:boolean; message?:string};
+};
+
+function DataConnectionsPanel({snapshot}: {snapshot: QcSnapshot}) {
+  const [data, setData] = useState<DataConnections>();
+  const [notice, setNotice] = useState("");
+  const [failed, setFailed] = useState(false);
+  const dataset = snapshot.dataset.id;
+  const url = `./api/data-connections?dataset=${encodeURIComponent(dataset)}`;
+  useEffect(() => {
+    if (!/^https?:$/.test(window.location.protocol)) return;
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const response = await fetch(url, {cache:"no-store", signal:controller.signal});
+        if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw new Error();
+        const result: DataConnections = await response.json();
+        if (!controller.signal.aborted) {
+          setData(result);
+          setFailed(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 5000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [url]);
+
+  async function recheck() {
+    try {
+      const response = await fetch("./api/learning-check", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({dataset}),
+      });
+      setNotice(response.ok ? "核验已排队，完成后会更新报告时间。" : "无法启动核验，可能已有一项正在运行。");
+    } catch { setNotice("无法连接核验服务。"); }
+  }
+
+  const scanner = data?.scanner;
+  const evidence = data?.learning.evidence;
+  const learningJob = data?.learning.job;
+  const current = evidence?.summary;
+  const previews = snapshot.episodes.filter((episode) => Object.values(episode.views).some((view) => view?.preview)).length;
+  const resultLabel: Record<string,string> = {pass:"通过", fail:"失败", degraded:"有警告", inconclusive:"待核验"};
+  return <Panel title="数据接入与指标">
+    <div className="qc-ops-body qc-ops-integration">
+      <p><Icon name="database"/> 数据来源 · {snapshot.dataset.sample ? "示例数据" : dataset}</p>
+      <p>5090 自动扫描 · {scanner?.active ? `运行中 · 已登记 ${scanner.batches} 批 · ${scanner.waiting} 批等待` : scanner ? "扫描异常或超时" : "等待服务状态"}</p>
+      {scanner?.scannedAt && <p>最近扫描 · {new Date(scanner.scannedAt).toLocaleString("zh-CN")}</p>}
+      {scanner?.error && <p role="alert">{scanner.error}</p>}
+      {failed && <p role="status">工作台暂时无法读取服务状态。</p>}
+      <p>MinIO · {data?.minio.state === "connected"
+        ? `${data.minio.bucket} · ${data.minio.objects}${data.minio.truncated ? "+" : ""} 个对象 · ${data.minio.datasetManifests} 个 LeRobot 清单`
+        : data?.minio.state === "pending_credentials" ? `${data.minio.endpoint} · 候选桶 ${data.minio.bucket} · 等待只读凭据`
+        : data?.minio.state === "error" ? data.minio.message : data ? "等待配置服务地址与桶" : "等待服务状态"}</p>
+      <p>Learning 结构核验 · {current ? resultLabel[current.result] ?? current.result :
+        data?.learning.available ? "等待首份核验报告" : data ? "当前数据集待登记 Learning 原生路径" : "等待服务状态"}</p>
+      {evidence && current && <>
+        <p>{current.checks} 项检查 · {current.errors} 项错误 · {current.warnings} 项警告 · {current.skipped} 项跳过</p>
+        <p>报告 · {evidence.dataset} · {new Date(evidence.checkedAt).toLocaleString("zh-CN")}</p>
+        {evidence.findings.length > 0 && <details><summary>查看异常和跳过项</summary>
+          <ul>{evidence.findings.map((item) => <li key={item.id}>{item.id} · {item.status} · {item.message}</li>)}</ul>
+        </details>}
+      </>}
+      {learningJob?.state === "running" && <p role="status">Learning 正在核验当前数据集。</p>}
+      {learningJob?.state === "error" && <p role="alert">最近一次 Learning 核验未生成报告，可重新运行。</p>}
+      {data?.learning.available && <Action label="重新运行 Learning 核验" onClick={() => { void recheck(); }} />}
+      {notice && <p role="status">{notice}</p>}
+      <p>回合媒体 · 当前数据集 {previews} 条自带短片{data?.media.preview && " · 5090 新回合支持按需生成多视角短片"}</p>
+    </div>
+  </Panel>;
+}
+
 function Settings({snapshot,state,save}:SharedProps) {
   return <div className="qc-ops-columns">
     <Panel title="通用设置">
@@ -647,14 +743,7 @@ function Settings({snapshot,state,save}:SharedProps) {
         <Submit>保存设置</Submit>
       </form>
     </Panel>
-    <Panel title="数据接入与指标">
-      <div className="qc-ops-body qc-ops-integration">
-        <p><Icon name="database"/> 数据来源 · {snapshot.dataset.id}</p>
-        <p>MinIO 扫描 · 待接入</p>
-        <p>L3 自动评分与指标参数 · 待接入 Learning</p>
-        <p>双路媒体服务 · 支持定位及打开本地原片</p>
-      </div>
-    </Panel>
+    <DataConnectionsPanel snapshot={snapshot} />
   </div>;
 }
 
