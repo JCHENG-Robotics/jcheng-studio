@@ -70,7 +70,8 @@ export function DataCollection() {
         </div>
         <div className="page-actions">
           {inventory && <span className="muted">清单生成于 {inventory.generated_at}</span>}
-          <Link className="link-button" to="/data-analysis">打开数据分析工作台</Link>
+          <Link className="link-button" to="/capture-workbench">数据采集工作台</Link>
+          <Link className="link-button" to="/data-review">数据审查工作台</Link>
         </div>
       </header>
 

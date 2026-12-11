@@ -8,7 +8,7 @@
 > validation, not training data; the wrist-camera power-cycle failure mode was
 > not exercised.
 
-Start at `/#/data-analysis?view=collection` in Studio for the dedicated
+Start at `/#/capture-workbench` in Studio for the dedicated
 collection console. The earlier PiPER X `teach` route remains available at
 `/devices/agilex.piper-x/teach`. Both use the operator-side capture service (`piper_web.py` on the Orin). Studio never
 opens a camera, CAN bus or DDS domain; every action is HTTP on loopback with a

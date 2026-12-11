@@ -207,7 +207,7 @@ start_all() {
     else
         start_studio
     fi
-    local url="http://127.0.0.1:$STUDIO_PORT/#/data-analysis?view=collection"
+    local url="http://127.0.0.1:$STUDIO_PORT/#/capture-workbench"
     cat <<EOF
 
 PiPER capture surface: $url

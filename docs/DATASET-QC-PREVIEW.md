@@ -1,16 +1,18 @@
-# Data analysis workspace
+# Data review and capture workbenches
 
-Run the separate React preview from `frontend`.
+Run the review preview from `frontend`. Open `/capture-preview.html` for the capture preview.
 
 ```sh
 npm ci
 npm run dev -- --open /qc-preview.html
 ```
 
-Build just the preview with `npx vite build --config vite.qc-preview.config.ts`.
-The build emits `dist/qc-preview/qc-preview.html`.
+Build just the preview with `npx vite build --config vite.qc-preview.config.ts`. Run
+`npx vite build --config vite.qc-preview.config.ts --mode capture` afterward
+to add the separate capture preview. The preview directory then contains
+`qc-preview.html` and `capture-preview.html`.
 
-The preview opens with a sample snapshot. A local copy of the HTML can include
+The review preview opens with a sample snapshot. A local copy of the HTML can include
 an application/json script with id `qc-snapshot` to supply
 `studio.dataset-qc-preview.v1` data. The type and runtime shape live in
 [model.ts](../frontend/src/features/dataset-qc/model.ts). Each snapshot carries
@@ -38,13 +40,17 @@ training admission is supplied separately.
 
 ## Collection on Studio
 
-The Studio inventory page opens the data analysis workspace at
-`/#/data-analysis`. Select **数据采集** beneath the overview, or open
-`/#/data-analysis?view=collection`. The same section in the offline preview
-supports plan editing and JSON export.
+The Studio inventory page links to **数据审查工作台** at `/#/data-review` and
+**数据采集工作台** at `/#/capture-workbench`. Review keeps the data catalog,
+quality checks, dispatch and training dataset records. Capture opens directly
+to the device controls and shows the local batch plan below them. Earlier
+`/#/data-analysis` links redirect to review. The old `?view=collection` form
+redirects to capture.
 
 The collection console uses the active PiPER device and the authenticated
-[PiPER capture relay](CAPTURE.md). Collection plans stay in the browser.
+[PiPER capture relay](CAPTURE.md). Collection plans stay in the browser. Plans
+saved under the old snapshot keys on the same origin can be opened from the
+capture page.
 
 | Earlier panel capability | Dedicated collection console |
 | --- | --- |
