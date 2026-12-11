@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any, Callable
@@ -18,6 +19,11 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from . import __version__
+from .adapters.agx_nrp import AgxNrpClient
+from .adapters.agx_workbench import AgxWorkbenchClient
+from .api.agx_workbench import router as agx_workbench_router
+from .adapters.agx_operator import AgxOperatorClient
+from .adapters.piper_observer import PiperObserverClient
 from .adapters.capture_web import CaptureWebClient
 from .adapters.capture_targets import CaptureGroup, configured_targets
 from .adapters.hardware import HardwareAdapter
@@ -165,10 +171,24 @@ def create_app(
         else None
     )
 
-    app.state.capture_targets = (
-        configured_targets(resolved.capture_timeout_s)
-        if resolved.device_id == "agilex.piper-x" else {}
+    if resolved.device_id == "agilex.piper-x":
+        app.state.capture_targets = configured_targets(resolved.capture_timeout_s)
+    elif resolved.device_id == "rokae.ar5":
+        app.state.capture_targets = configured_targets(resolved.capture_timeout_s, targets=("titan-agx",))
+    else:
+        app.state.capture_targets = {}
+    piper_observer_url = os.getenv("JCHENG_PIPER_OBSERVER_URL", "").strip()
+    app.state.piper_observer = (
+        PiperObserverClient(piper_observer_url) if piper_observer_url else None
     )
+    nrp_url = os.getenv("JCHENG_AGX_NRP_URL", "").strip()
+    operator_url = os.getenv("JCHENG_AGX_NRP_OPERATOR_URL", "").strip()
+    app.state.agx_workbench = AgxWorkbenchClient(
+        operator_url, control_enabled=os.getenv("JCHENG_AGX_CONTROL_ENABLED") == "1",
+    ) if operator_url else None
+    app.state.agx_nrp = AgxNrpClient(nrp_url, operator_url=operator_url) if nrp_url else None
+    operator_api_url = os.getenv("JCHENG_AGX_OPERATOR_API_URL", "").strip()
+    app.state.agx_operator = AgxOperatorClient(operator_api_url) if operator_api_url else None
 
     if cors:
         app.add_middleware(
@@ -179,7 +199,10 @@ def create_app(
             ],
             allow_credentials=False,
             allow_methods=["GET", "POST", "PATCH", "DELETE"],
-            allow_headers=["Content-Type", "Idempotency-Key", "X-Armpi-Token"],
+            allow_headers=[
+                "Content-Type", "Idempotency-Key", "X-Armpi-Token",
+                "X-ERCS-UI-SESSION", "X-ERCS-AUTH-SESSION",
+            ],
         )
 
     sessions = SessionStore()
@@ -195,6 +218,7 @@ def create_app(
     )
 
     app.include_router(router)
+    app.include_router(agx_workbench_router, prefix="/api")
 
     @app.exception_handler(ServiceError)
     async def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:

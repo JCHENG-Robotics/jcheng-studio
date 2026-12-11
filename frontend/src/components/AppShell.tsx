@@ -69,6 +69,7 @@ export function AppShell() {
   const currentDevice = currentDeviceId
     ? catalog?.devices.find((device) => device.id === currentDeviceId) ?? null
     : null;
+  const localWorkstation = currentDevice?.binding.kind === "local_workstation";
   const activeDevice =
     catalog?.devices.find((device) => device.id === catalog.active_device_id) ??
     null;
@@ -155,7 +156,9 @@ export function AppShell() {
           </Link>
 
           <div className="topbar-status">
-            {armPiActive ? (
+            {localWorkstation ? (
+              <StatusChip tone="info" label="实时状态与停止见工作站" />
+            ) : armPiActive ? (
               <>
                 <div className="topbar-field">
                   <span className="topbar-label">后端机器人</span>
@@ -268,7 +271,7 @@ export function AppShell() {
                 </div>
               </>
             )}
-            <Button
+            {!localWorkstation && <Button
               variant="danger"
               onClick={() => void handleStop()}
               disabled={stopBusy || !stopConfigured}
@@ -279,7 +282,7 @@ export function AppShell() {
               }
             >
               {stopBusy ? "停止请求中…" : "系统软件停止"}
-            </Button>
+            </Button>}
             {auth.required && (
               <Button variant="ghost" onClick={() => void auth.logout()}>
                 退出登录
@@ -288,7 +291,7 @@ export function AppShell() {
           </div>
         </header>
 
-        {!wsConnected && (
+        {!localWorkstation && !wsConnected && (
           <div className="ws-banner">
             状态 WebSocket 未连接；页面会使用 HTTP 轮询回退。请检查后端是否运行。
           </div>
@@ -299,7 +302,7 @@ export function AppShell() {
             {buildInfo?.product_version}。请确认部署的是同一构建。
           </div>
         )}
-        {error && <div className="global-error">{error}</div>}
+        {!localWorkstation && error && <div className="global-error">{error}</div>}
         {contextError && (
           <div className="error-banner">
             <span>{contextError}</span>
@@ -308,7 +311,7 @@ export function AppShell() {
             </button>
           </div>
         )}
-        {stopError && (
+        {!localWorkstation && stopError && (
           <div className="error-banner">
             <span>停止请求失败：{stopError}</span>
             <button type="button" className="link-button" onClick={() => setStopError(null)}>
@@ -316,7 +319,7 @@ export function AppShell() {
             </button>
           </div>
         )}
-        {stopResult && (
+        {!localWorkstation && stopResult && (
           <div className="stop-banner">
             <StatusChip
               tone={stopResult.accepted ? "warning" : "fault"}
@@ -345,8 +348,11 @@ export function AppShell() {
         </div>
 
         <footer className="statusbar">
-          <span>后端设备：{catalog?.active_device_id ?? "—"}</span>
           <span>当前设备：{currentDevice?.display_name ?? "未选择"}</span>
+          {localWorkstation ? (
+            <span>权限与实机状态见工作站</span>
+          ) : <>
+          <span>后端设备：{catalog?.active_device_id ?? "—"}</span>
           {armPiActive ? (
             <>
               <span>模式：{modeLabel(mode)}</span>
@@ -362,6 +368,7 @@ export function AppShell() {
               ? formatClock(lastEvent.wall_time, preferences.timeMode)
               : "—"}
           </span>
+          </>}
           <span>
             产品：{buildInfo?.product_version ?? "—"} · 前端：{__STUDIO_UI_VERSION__}
             {" · "}API：{buildInfo?.api_version ?? "—"}

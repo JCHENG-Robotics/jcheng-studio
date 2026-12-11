@@ -33,5 +33,4 @@ consoles:
   - device_id: rokae.ar5
     mode: mock
     note: >-
-      Planned device: profile and archive only. Switching to it never enables a
-      runtime surface.
+      Titan AGX. NRP mirror and a dedicated capture target; ERCS Operator owns motion.

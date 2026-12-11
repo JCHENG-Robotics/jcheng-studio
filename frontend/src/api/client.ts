@@ -125,18 +125,18 @@ const ErrorEnvelopeSchema = z
   })
   .passthrough();
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, deviceScoped = true): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  for (const [name, value] of Object.entries(contextHeaders())) {
+  for (const [name, value] of Object.entries(deviceScoped ? contextHeaders() : {})) {
     if (!headers.has(name)) {
       headers.set(name, value);
     }
   }
   const method = (init.method ?? "GET").toUpperCase();
-  const signal = init.signal ?? (method === "GET" ? readSignal() : undefined);
+  const signal = init.signal ?? (deviceScoped && method === "GET" ? readSignal() : undefined);
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers,
@@ -208,6 +208,30 @@ function parseEvent(payload: unknown): EventRecord {
     });
   }
   return parsed.data as unknown as EventRecord;
+}
+
+export type AgxReadout = "tasks" | "jobs" | "weights" | "business" | "diagnostics" | "settings";
+
+export interface AgxReadoutData {
+  records?: { task_id?: string; job_id?: string; kind?: string; state?: string; updated_at?: string }[];
+  fields?: Record<string, string | number | boolean | null>;
+  diagnostics?: string[];
+}
+
+export type AgxAction = "claim" | "heartbeat" | "release" | "stop"
+  | "arm" | "gripper" | "body" | "neck" | "base-translate" | "base-rotate" | "base-stop";
+
+export interface AgxWorkbenchStatus {
+  enabled: boolean;
+  local_owner: boolean;
+  ready: boolean;
+  blocking_codes: string[];
+  lease_active: boolean | null;
+  lease_owned: boolean;
+  software_estop: string | null;
+  physical_estop: boolean | null;
+  domains: Record<string, { level: string; feedback_age_ns: number | null }>;
+  joints_rad: Record<string, (number | null)[] | null>;
 }
 
 export const api = {
@@ -565,8 +589,34 @@ export const api = {
       body: JSON.stringify({ note }),
     });
   },
+  async piperObserverStatus(signal: AbortSignal) {
+    return request<import("./types").PiperFeedback>("/api/piper/observer-status", { signal });
+  },
+
+  agxReadout(section: AgxReadout, signal: AbortSignal) {
+    return request<AgxReadoutData>(`/api/agx/workbench/readouts/${section}`, { signal });
+  },
+
+  agxWorkbenchStatus(ui: string, signal: AbortSignal) {
+    return request<AgxWorkbenchStatus>("/api/agx/workbench/status", { headers: { "X-ERCS-UI-SESSION": ui }, signal });
+  },
+
+  agxWorkbenchAction(action: AgxAction, ui: string, body: Record<string, unknown>, keepalive = false) {
+    return request<{ ok: boolean; no_op?: boolean }>(`/api/agx/workbench/actions/${action}`, {
+      method: "POST", headers: { "X-ERCS-UI-SESSION": ui }, body: JSON.stringify(body), keepalive,
+    });
+  },
+
+  async agxOperatorStatus() {
+    return request<import("./types").AgxOperatorStatus>("/api/agx/operator-status");
+  },
+
+  async agxNrpStatus() {
+    return request<import("./types").AgxNrpStatus>("/api/agx/nrp-status");
+  },
+
   async captureTargets() {
-    return request<{ targets: { id: string; label: string; configured: boolean }[] }>("/api/capture/targets");
+    return request<{ targets: { id: string; label: string; configured: boolean }[] }>("/api/capture/targets", {}, false);
   },
   ...captureApi(),
   // PiPER X replay: validate/execute intents forwarded to the system gateway.
@@ -690,7 +740,7 @@ export function captureApi(target?: string) {
   const targetPath = (path: string) => target
     ? `${path}${path.includes("?") ? "&" : "?"}target=${encodeURIComponent(target)}`
     : path;
-  const captureRequest = <T>(path: string, options?: RequestInit) => request<T>(targetPath(path), options);
+  const captureRequest = <T>(path: string, options?: RequestInit) => request<T>(targetPath(path), options, false);
 
   return {
     // PiPER capture service (operator side, HTTP only). The Studio relays.

@@ -1,21 +1,29 @@
 """Same-origin bridge to the local PiPER X / DexHand control service."""
 import json
 from http.client import HTTPConnection, HTTPException
+from threading import Lock
+from time import sleep
+from uuid import UUID
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from .errors import ServiceError
+from .safety.lease import LeaseConflict, LeaseManager
 
 READ = {"state": "/api/state", "status": "/api/motion/status"}
-ACTIONS = frozenset({"connect", "arm", "prepare", "execute", "stop"})
+ACTIONS = frozenset({"connect", "heartbeat", "release", "move", "stop"})
+TTL_S = 12
+GATEWAY_RATE_WINDOW_S = 1.1
 CAMERAS = frozenset({"rgb", "depth", "ir", "usb"})
 
 
 def register_workstation(app: FastAPI, port: int | None) -> None:
     """Register only device-scoped operations, never a generic proxy."""
     prefix = "/api/router/workstation"
+    leases = LeaseManager()
+    operation = Lock()
 
     def forward(path: str, body: bytes | None = None) -> Response:
         if port is None:
@@ -51,28 +59,75 @@ def register_workstation(app: FastAPI, port: int | None) -> None:
         return forward("/api/depth?" + urlencode({"x": x, "y": y}))
 
     @app.get(prefix + "/{resource}")
-    def inspect(resource: str, request: Request) -> Response:
+    def inspect(resource: str) -> Response:
         if resource not in READ:
             raise ServiceError("WORKSTATION_RESOURCE", "未知工作站资源", status_code=404)
-        response = forward(READ[resource])
-        if resource == "status" and response.status_code == 200 and request.url.hostname not in {"127.0.0.1", "localhost"}:
-            payload = json.loads(response.body)
-            payload.update(ready=False, mode_switch=False, arm_available=False, remote_read_only=True,
-                           reason="局域网入口提供实时状态和仿真。实机控制请在工位本机操作。")
-            response = Response(json.dumps(payload, ensure_ascii=False), media_type="application/json",
-                                headers={"Cache-Control": "no-store"})
-        return response
+        return forward(READ[resource])
 
-    @app.post(prefix + "/{action}")
-    def command(action: str, payload: dict, request: Request) -> Response:
-
-        if action not in ACTIONS:
-            raise ServiceError("WORKSTATION_ACTION", "未知工作站动作", status_code=404)
-        # The browser must issue commands from Studio's own origin.
-        if (request.url.hostname not in {"127.0.0.1", "localhost"}
-                or request.headers.get("origin") != str(request.base_url).rstrip("/")):
-            raise ServiceError("WORKSTATION_ORIGIN", "操作须来自 Studio 同源页面", status_code=403)
+    def submit(action: str, payload: dict) -> Response:
         body = json.dumps(payload, allow_nan=False).encode()
         if len(body) > 4096:
             raise ServiceError("WORKSTATION_PAYLOAD", "工作站请求过长", status_code=413)
         return forward("/api/motion/" + action, body)
+
+    @app.post(prefix + "/{action}", response_model=None)
+    def command(action: str, payload: dict, request: Request) -> Response | dict:
+        if action not in ACTIONS:
+            raise ServiceError("WORKSTATION_ACTION", "未知工作站动作", status_code=404)
+        if (request.url.hostname not in {"127.0.0.1", "localhost"}
+                or request.headers.get("origin") != str(request.base_url).rstrip("/")):
+            raise ServiceError("WORKSTATION_ORIGIN", "操作须来自 Studio 同源页面", status_code=403)
+        if action == "stop":
+            return submit("stop", {})
+        try:
+            session = str(UUID(request.headers.get("x-workstation-session", "")))
+        except ValueError as exc:
+            raise ServiceError("WORKSTATION_SESSION", "缺少工作站页面会话", status_code=403) from exc
+        lease_id = request.headers.get("x-workstation-lease", "")
+        if action == "heartbeat":
+            if not leases.heartbeat(lease_id, session).ok:
+                raise ServiceError("WORKSTATION_LEASE", "租约已失效，请重新连接", status_code=409)
+            return {"ok": True}
+        if not operation.acquire(blocking=False):
+            raise ServiceError("WORKSTATION_BUSY", "工作站正在处理关节请求", status_code=409)
+        try:
+            if action == "connect":
+                if payload != {"confirmed": True}:
+                    raise ServiceError("WORKSTATION_CONFIRM", "请先确认现场条件", status_code=422)
+                try:
+                    lease = leases.acquire(session, TTL_S)
+                except LeaseConflict as exc:
+                    raise ServiceError("WORKSTATION_LEASE", "另一个页面持有操控租约", status_code=409) from exc
+                try:
+                    connected = submit("connect", {"confirmed": True})
+                    if connected.status_code != 200:
+                        leases.release(lease.lease_id, session)
+                        return connected
+                    receipt = json.loads(connected.body)
+                    if receipt.get("mode") != "CAN":
+                        raise ServiceError("WORKSTATION_MODE", "未确认 CAN 模式", status_code=409)
+                    if (receipt.get("safety") or {}).get("state") != "ARMED_IDLE":
+                        raise ServiceError("WORKSTATION_SAFETY", "安全网关未确认已准入", status_code=409)
+                    if not leases.heartbeat(lease.lease_id, session).ok:
+                        raise ServiceError("WORKSTATION_LEASE", "连接超时，请重新连接", status_code=409)
+                    return {"lease_id": lease.lease_id, "mode": "CAN"}
+                except Exception:
+                    leases.release(lease.lease_id, session)
+                    raise
+            if not leases.check(lease_id, session).ok:
+                raise ServiceError("WORKSTATION_LEASE", "请先连接设备并取得操控租约", status_code=409)
+            if action == "release":
+                leases.release(lease_id, session)
+                return {"ok": True}
+            preview = submit("prepare", payload)
+            if preview.status_code != 200:
+                return preview
+            token = json.loads(preview.body).get("token")
+            # Validation and execution each acquire a native lease and make
+            # fresh safety checks. Keep their bursts in separate gateway windows.
+            sleep(GATEWAY_RATE_WINDOW_S)
+            if not token or not leases.check(lease_id, session).ok:
+                raise ServiceError("WORKSTATION_LEASE", "校验或租约已失效", status_code=409)
+            return submit("execute", {"token": token})
+        finally:
+            operation.release()

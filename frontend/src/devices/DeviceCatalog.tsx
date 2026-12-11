@@ -32,11 +32,11 @@ const DeviceCatalogContext = createContext<DeviceCatalogContextValue | null>(nul
 function visibleDeviceCatalog(payload: DeviceCatalogPayload): DeviceCatalogPayload {
   return {
     ...payload,
-    devices: payload.devices.map((device) =>
-      device.id === "agilex.piper-x"
-        ? { ...device, functions: device.functions.filter((item) => item.id !== "teach") }
-        : device,
-    ),
+    devices: payload.devices.map((device) => {
+      const retired = device.id === "agilex.piper-x" ? "teach"
+        : device.id === "rokae.ar5" ? "capture" : null;
+      return retired ? { ...device, functions: device.functions.filter((item) => item.id !== retired) } : device;
+    }),
   };
 }
 

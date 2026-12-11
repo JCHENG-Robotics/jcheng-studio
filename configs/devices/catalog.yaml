@@ -185,8 +185,8 @@ devices:
     platform_status: experimental
     data_status: partial
     summary: >-
-      6 自由度轻量臂，球形腕，CAN 2.0B 1 Mbps。生态的生产执行臂（P3），
-      leader 只读示教。Orin 实机单元（can_follower1）已完成 2026-11-29/30
+      6 自由度轻量臂，球形腕，CAN 2.0B 1 Mbps。当前接入 ti5robot Orin 上的
+      PiPER X 单臂（can_follower1）。该实机单元已完成 2026-11-29/30
       小范围零位/跟踪/手眼标定、2026-12-01 M2b/M4 受监督运动和 2026-12-02
       伺服最小会话；本表限位仍是官方数据交集，关节极限与夹爪完整行程/力度
       未实测。
@@ -226,7 +226,7 @@ devices:
       - {label: 反馈, value: "关节位置/速度/力矩、TCP 位姿、臂状态、电机状态"}
       - {label: 抱闸, value: "无；快速软件停止进入阻尼模式，臂可能缓降"}
       - {label: 验证状态, value: "Partially verified：Orin 单元小范围零位/跟踪与符号已实测（2026-11-29/30）；M2b/M4 受监督运动与 2026-12-02 伺服最小会话通过；关节极限与夹爪完整行程/力度未实测。"}
-      - {label: 实机单元, value: "Orin can_follower1（follower），2026-11-29 起用于受监督会话"}
+      - {label: 实机单元, value: "ti5robot Orin · can_follower1 单臂"}
     joints:
       - {name: joint1, min_deg: -150.0, max_deg: 150.0, max_velocity_deg_s: 180.0, verified: false, note: "取官方 URDF/预设 ±150° 与手册 ±154° 的交集；极限未在本单元实测。"}
       - {name: joint2, min_deg: 0.0, max_deg: 180.0, max_velocity_deg_s: 195.0, verified: false, note: "取 0…180° 与手册 0…195° 的交集；本单元零点与小范围正反向跟踪已实测（2026-11-29），极限未实测。"}
@@ -334,13 +334,13 @@ devices:
         description: 完整档案、关节表、来源、固件差异、配件、能力、阶段前置与功能状态。
 
   - id: agilex.piper-x-dexhand021s
-    display_name: PiPER X + DexHand021 S
+    display_name: AgileX PiPER X + DexHand021 S-T
     vendor: AgileX / DexRobot
-    model: PiPER X + DexHand021 S
+    model: AgileX PiPER X + DexHand021 S-T
     category: manipulation_cell
     platform_status: experimental
     data_status: partial
-    summary: PiPER X 单臂、DexHand021 S 三指手、D435i 与 USB 手部相机的本地抓取工作站。
+    summary: PiPER X 单臂与 DexHand021 S-T 灵巧手的本地抓取工作站。
     profile_ref: jcheng-devices/registry/devices/agilex.piper-x.yaml
     profile_sha256: "67c9c957a86e61382b9f0f7282e2899186eae17208829f5fd30a4e81cbf2a1b2"
     binding:
@@ -349,8 +349,6 @@ devices:
     capabilities:
       - arm.position_control
       - arm.joint_feedback
-      - sensor.rgb_stream
-      - sensor.depth_stream
     accessories:
       - id: dexrobot.dexhand021s
         display_name: DexHand021 S
@@ -368,53 +366,59 @@ devices:
         capability: arm.position_control
         access: intent
         requires_gateway: true
-        description: 连接并切换 CAN 模式，校验六轴目标，查看姿态预设、相机和灵巧手反馈。
+        description: 在工作站租约内提交经过系统校验的六轴目标，查看姿态预设和灵巧手反馈。
 
   - id: rokae.ar5
-    display_name: Rokae AR5
-    vendor: Rokae
-    model: AR5
-    category: arm
-    platform_status: planned
+    display_name: 钛虎 AGX
+    vendor: 钛虎
+    model: AGX / ERCS
+    category: mobile_manipulator
+    platform_status: experimental
     data_status: partial
-    summary: >-
-      7 自由度力控人形臂，EtherCAT。生态第二阶段双臂；身份门禁（P4）未通过，
-      本地无 SDK、URDF、控制器或实测数据，不写后端代码。
-    profile_ref: jcheng-devices/registry/devices/rokae.ar5.yaml
-    profile_sha256: "3667d1800f72c80784acd2a08ce580812fd7754be32d4461c3b08b087783ba14"
-    profile_version: "0.3.0"
+    summary: 双臂、夹爪、机身、头部和底盘由 ERCS 管理；Studio 提供设备控制与运行状态。
+    profile_ref: ERCS 操作台与 NRP 接口
     binding:
-      kind: none
-      note: 无本地接入；P4 六项身份门禁全部未确认前保持 planned。
+      kind: agx_nrp
+      note: ERCS 保留动作执行、租约和停止权威；Studio 提交操作请求。
     capabilities:
-      - arm.position_control
       - arm.joint_feedback
+      - arm.position_control
     facts:
-      - {label: 自由度, value: "7（厂商公布）"}
-      - {label: 额定负载, value: "5 kg（厂商公布）"}
-      - {label: 工作半径, value: "683 mm（厂商公布）"}
-      - {label: 总线, value: "EtherCAT（厂商公布；主站/实时性未确认）"}
-      - {label: 力控, value: "关节力矩传感器标配（厂商公布）"}
-      - {label: 验证状态, value: "Unverified：无本地资产"}
+      - {label: 控制栈, value: "ERCS Core / Operator"}
+      - {label: 状态接口, value: "NRP ERCS 只读镜像"}
+      - {label: 录制素材, value: "头部、左腕、右腕 RGB 与 ERCS 状态"}
+      - {label: 采集模式, value: "观测与原生遥操作回合"}
     contexts:
-      - {label: 身份门禁, value: "厂商/型号、控制器拓扑、SDK 与许可、EtherCAT 实时性、URDF/符号/限位、夹爪，六项待确认。"}
-      - {label: 平台角色, value: "第二阶段双臂；单臂只读与 plan-only 在 P5。"}
-    sources:
-      - "https://www.rokae.com/en/product/show/595/"
+      - {label: 运动授权, value: "ERCS 负责操作员、租约和安全检查。"}
+      - {label: 物理急停, value: "以 ERCS 刷新的硬件报告为准；未知状态视为未知。"}
+      - {label: 工作区键, value: "沿用旧注册键以兼容现有控制台和书签。"}
+    sources: []
     functions:
       - id: overview
         title: 总览
         route: ""
         capability: arm.joint_feedback
         access: read
-        implementation: planned
-        phase: P4
-        description: 身份门禁清单与平台计划；不接后端。
+        implementation: available
+        description: NRP 镜像、急停知识状态与录制回合。
+      - id: control
+        title: 机器人控制
+        route: "control"
+        capability: arm.position_control
+        access: intent
+        implementation: available
+        description: 经 ERCS Operator 租约提交双臂、夹爪、机身、头部和底盘目标。
+      - id: monitor
+        title: 运行监控
+        route: "monitor"
+        capability: arm.joint_feedback
+        access: read
+        implementation: available
+        description: 读取 NRP 任务、Job、诊断目录、设置版本、权重与 RESS 服务状态。
       - id: profile
         title: 设备档案
         route: "profile"
         capability: arm.position_control
         access: static
-        implementation: planned
-        phase: P4
-        description: 厂商公开事实与未确认项；不是本地能力声明。
+        implementation: available
+        description: 现场控制栈、状态来源和控制边界。

@@ -12,8 +12,10 @@ import { TaskTakeover } from "../TaskTakeover";
 import { TeleopPanel } from "../Teleop";
 import { TrajectoryInspector } from "../TrajectoryInspector";
 import { VisualWorkbench } from "../VisualWorkbench";
-import { Ar5Overview } from "./Ar5Overview";
-import { Ar5Profile } from "./Ar5Profile";
+import { TitanAgxMonitor } from "./TitanAgxMonitor";
+import { TitanAgxControl } from "./TitanAgxControl";
+import { TitanAgxOverview } from "./TitanAgxOverview";
+import { TitanAgxProfile } from "./TitanAgxProfile";
 import { PiperDiagnostics } from "./PiperDiagnostics";
 import { PiperExecute } from "./PiperExecute";
 import { PiperDexHandWorkstation } from "./PiperDexHandWorkstation";
@@ -49,6 +51,9 @@ export function DeviceSurface() {
   }
 
   const route = surface ?? "";
+  if (device.id === "rokae.ar5" && route === "capture") {
+    return <Navigate to="/capture-workbench?target=titan-agx" replace />;
+  }
   if (device.id === "agilex.piper-x" && route === "teach") {
     return <Navigate to={`/devices/${device.id}`} replace />;
   }
@@ -111,9 +116,13 @@ export function DeviceSurface() {
   if (device.id === "rokae.ar5") {
     switch (item.id) {
       case "overview":
-        return <Ar5Overview device={device} />;
+        return <TitanAgxOverview />;
+      case "control":
+        return <TitanAgxControl active={device.active} />;
+      case "monitor":
+        return <TitanAgxMonitor />;
       case "profile":
-        return <Ar5Profile device={device} />;
+        return <TitanAgxProfile device={device} />;
       default:
         return <UnavailableSurface device={device.display_name} title={item.title} />;
     }

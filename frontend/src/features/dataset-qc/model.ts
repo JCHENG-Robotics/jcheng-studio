@@ -24,6 +24,13 @@ const episodeSchema = z.object({
   }),
 });
 
+const dedupCountsSchema = z.object({
+  registered: z.number().int().nonnegative(),
+  independent: z.number().int().nonnegative(),
+  duplicates: z.number().int().nonnegative(),
+  unresolved: z.number().int().nonnegative(),
+});
+
 export const snapshotSchema = z.object({
   schema: z.literal("studio.dataset-qc-preview.v1"),
   dataset: z.object({
@@ -42,8 +49,14 @@ export const snapshotSchema = z.object({
   }),
   batches: z.array(z.object({ id: z.string().min(1), name: z.string().min(1), timeLabel: z.string(), scenario: z.string().trim().min(1).optional() })),
   episodes: z.array(episodeSchema),
+  catalogDedup: z.object({
+    totals: dedupCountsSchema,
+    scenarios: z.array(dedupCountsSchema.extend({ scenario: z.string(), images: z.number().int().nonnegative() })),
+    tasks: z.array(dedupCountsSchema.extend({ scenario: z.string(), task: z.string(), images: z.number().int().nonnegative() })),
+  }).optional(),
   reviewMedia: z.record(z.string(), z.object({
     status: z.string(),
+    playableEpisodes: z.number().int().nonnegative().optional(),
     page: z.string().regex(/^(index|[a-zA-Z0-9_-]+\.review)\.html$/).optional(),
   })).optional(),
 }).superRefine(({ batches, episodes }, ctx) => {

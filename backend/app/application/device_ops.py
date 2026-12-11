@@ -175,18 +175,12 @@ class DeviceOperations:
         active_device_id: str,
     ) -> dict[str, str]:
         kind = device.binding_kind
+        if kind == "agx_nrp":
+            return {"kind": kind, "status": READ_ONLY, "detail": device.binding_note}
         if kind == "local_workstation":
             return {"kind": kind, "status": AVAILABLE, "detail": device.binding_note}
         if kind == "none" or device.platform_status == "planned":
-            return {
-                "kind": kind,
-                "status": PLANNED,
-                "detail": (
-                    "P4 身份门禁未通过；不接后端，不写运行时代码。"
-                    if device.id.startswith("rokae.")
-                    else device.binding_note
-                ),
-            }
+            return {"kind": kind, "status": PLANNED, "detail": device.binding_note}
         if not active:
             return {
                 "kind": kind,
@@ -299,6 +293,10 @@ class DeviceOperations:
             return AVAILABLE, "工作区已注册；实时可用性与安全状态见面板。"
         if function.access == "static":
             return AVAILABLE, "设备档案为只读快照，不需要运行时接入。"
+        if device.binding_kind == "agx_nrp":
+            if function.id == "control":
+                return AVAILABLE, "实机转发和租约状态见机器人控制页。"
+            return READ_ONLY, device.binding_note
         if not active:
             if device.platform_status == "planned":
                 return PLANNED, "身份门禁未通过；不接后端。"

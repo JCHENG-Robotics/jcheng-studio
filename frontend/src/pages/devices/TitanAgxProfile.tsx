@@ -1,12 +1,12 @@
 import type { DeviceEntry } from "../../api/types";
-import { Card, KeyValue, StatusChip } from "../../components/ui";
+import { Card, KeyValue } from "../../components/ui";
 import { DataStatusChip, DeviceStatusChip } from "../../devices/ui";
 
-export function Ar5Profile({ device }: { device: DeviceEntry }) {
+export function TitanAgxProfile({ device }: { device: DeviceEntry }) {
   return (
     <div className="page">
       <div className="grid grid-2">
-        <Card title="档案来源" subtitle="厂商公开事实；本地零资产">
+        <Card title="档案来源" subtitle="Studio 设备目录投影">
           <div className="kv-list">
             <KeyValue label="设备 ID">
               <span className="mono">{device.id}</span>
@@ -32,22 +32,16 @@ export function Ar5Profile({ device }: { device: DeviceEntry }) {
           </div>
         </Card>
 
-        <Card title="验证状态" subtitle="不是本地能力或安全声明">
+        <Card title="现场验证">
           <div className="kv-list">
-            <KeyValue label="验证">
-              <StatusChip tone="warning" label="Unverified" />
-            </KeyValue>
-            <KeyValue label="本地资产">无 SDK、URDF、控制器、标定或实测数据</KeyValue>
-            <KeyValue label="使用条件">P4 六项身份门禁全部有出处后才能进入 P5</KeyValue>
+            <KeyValue label="状态">ERCS → NRP 镜像</KeyValue>
+            <KeyValue label="采集">头部及双腕相机与 ERCS 回合记录</KeyValue>
+            <KeyValue label="操控">ERCS Operator</KeyValue>
           </div>
-          <p className="footnote">
-            档案中的关节范围、控制模式与反馈项都是厂商公开资料，不是本地测量，
-            不得用于规划、限位检查或部署。
-          </p>
         </Card>
       </div>
 
-      <Card title="设备事实" subtitle="厂商公布">
+      <Card title="设备事实">
         <div className="device-fact-grid">
           {device.facts.map((fact) => (
             <div key={fact.label} className="device-fact">
@@ -58,7 +52,7 @@ export function Ar5Profile({ device }: { device: DeviceEntry }) {
         </div>
       </Card>
 
-      <Card title="未确认项" subtitle="身份门禁与平台计划">
+      <Card title="接口与兼容性">
         <ul className="device-check-list">
           {device.contexts.map((item) => (
             <li key={item.label}>
@@ -69,17 +63,6 @@ export function Ar5Profile({ device }: { device: DeviceEntry }) {
         </ul>
       </Card>
 
-      <Card title="官方来源" subtitle="外部链接；访问日期 2026-11-28">
-        <ul className="device-source-list">
-          {device.sources.map((source) => (
-            <li key={source}>
-              <a href={source} target="_blank" rel="noreferrer">
-                {source}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </Card>
     </div>
   );
 }

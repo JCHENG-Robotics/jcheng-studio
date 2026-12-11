@@ -77,10 +77,12 @@ export function DeviceWorkspace() {
       )}
       {!device.active && !localWorkstation && (
         <div className="banner banner-warning">
-          <strong>此工作区当前是档案视图。</strong>
+          <strong>{device.binding.kind === "agx_nrp" ? "当前未切换到钛虎 AGX 控制台。" : "此工作区当前是档案视图。"}</strong>
           <span>
             当前控制台是 {activeDevice?.display_name ?? catalog.active_device_id}。
-            {device.platform_status === "planned"
+            {device.binding.kind === "agx_nrp"
+              ? " NRP 状态和数据采集可以独立使用。"
+              : device.platform_status === "planned"
               ? " 该设备仍处于 Planned / 身份门禁，切换控制台也不会启用运行面。"
               : consoles
                 ? " 切换控制台会为该设备使用独立的适配器、状态和 DB；运动/租约/停止锁存期间会被拒绝。"

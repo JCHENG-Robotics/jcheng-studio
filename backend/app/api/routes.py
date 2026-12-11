@@ -40,6 +40,7 @@ from ..system_intent import require_system_intent
 from .ckw_review import router as ckw_review_router
 
 router = APIRouter(prefix="/api")
+capture_router = APIRouter(prefix="/capture")
 router.include_router(ckw_review_router)
 
 
@@ -902,7 +903,40 @@ def _capture_call(call: Any) -> dict[str, Any]:
         ) from exc
 
 
-@router.get("/capture/targets")
+@router.get("/piper/observer-status")
+def piper_observer_status(request: Request) -> dict[str, Any]:
+    client = request.app.state.piper_observer
+    if client is None:
+        raise ServiceError("PIPER_OBSERVER_UNCONFIGURED", "PiPER 实机反馈尚未配置。", status_code=503)
+    try:
+        return client.status().model_dump()
+    except (OSError, ValueError) as exc:
+        raise ServiceError("PIPER_OBSERVER_UNAVAILABLE", "无法读取 Orin 的 PiPER 反馈。", status_code=502) from exc
+
+
+@router.get("/agx/operator-status")
+def agx_operator_status(request: Request) -> dict[str, Any]:
+    client = request.app.state.agx_operator
+    if client is None:
+        raise ServiceError("AGX_OPERATOR_UNCONFIGURED", "钛虎 AGX 的 Operator 状态接口尚未配置。", status_code=503)
+    try:
+        return client.status()
+    except (OSError, ValueError) as exc:
+        raise ServiceError("AGX_OPERATOR_UNAVAILABLE", "无法读取钛虎 AGX 的 Operator 状态。", status_code=502) from exc
+
+
+@router.get("/agx/nrp-status")
+def agx_nrp_status(request: Request) -> dict[str, Any]:
+    client = request.app.state.agx_nrp
+    if client is None:
+        raise ServiceError("AGX_NRP_UNCONFIGURED", "钛虎 AGX 的 NRP 镜像尚未配置。", status_code=503)
+    try:
+        return client.status()
+    except (OSError, ValueError) as exc:
+        raise ServiceError("AGX_NRP_UNAVAILABLE", "无法读取钛虎 AGX 的 NRP 镜像。", status_code=502) from exc
+
+
+@capture_router.get("/targets")
 def capture_targets(request: Request) -> dict[str, Any]:
     return {"targets": [
         {"id": target, "label": label, "configured": target in request.app.state.capture_targets}
@@ -910,25 +944,25 @@ def capture_targets(request: Request) -> dict[str, Any]:
     ]}
 
 
-@router.get("/capture/status")
+@capture_router.get("/status")
 def capture_status(request: Request) -> dict[str, Any]:
     """Connection, dataset summary and conversion progress from the service."""
     return _capture_call(_capture_client(request).status)
 
 
-@router.get("/capture/tasks")
+@capture_router.get("/tasks")
 def capture_tasks(request: Request) -> dict[str, Any]:
     return _capture_call(_capture_client(request).tasks)
 
 
-@router.get("/capture/episodes")
+@capture_router.get("/episodes")
 def capture_episodes(request: Request, allow_legacy_status: bool = False) -> dict[str, Any]:
     return _capture_call(
         lambda: _capture_client(request).episodes(allow_legacy_status=allow_legacy_status)
     )
 
 
-@router.patch("/capture/episodes/{index}")
+@capture_router.patch("/episodes/{index}")
 def capture_episode_patch(
     index: int, body: CaptureEpisodePatchIn, request: Request
 ) -> dict[str, Any]:
@@ -941,13 +975,13 @@ def capture_episode_patch(
     )
 
 
-@router.delete("/capture/episodes/{index}")
+@capture_router.delete("/episodes/{index}")
 def capture_episode_delete(index: int, request: Request) -> dict[str, Any]:
     """Mark one episode deleted (excluded from the next training export)."""
     return _capture_call(lambda: _capture_client(request).delete_episode(index))
 
 
-@router.post("/capture/episode/start")
+@capture_router.post("/episode/start")
 def capture_episode_start(body: CaptureEpisodeStartIn, request: Request) -> dict[str, Any]:
     if body.dataset_kind is not None and request.query_params.get("target") != "titan-agx":
         raise HTTPException(status_code=422, detail="Dataset kind is only configurable for Titan AGX")
@@ -955,54 +989,54 @@ def capture_episode_start(body: CaptureEpisodeStartIn, request: Request) -> dict
     return _capture_call(lambda: _capture_client(request).episode_start(body.task, **options))
 
 
-@router.post("/capture/connect")
+@capture_router.post("/connect")
 def capture_connect(request: Request) -> dict[str, Any]:
     """Ask the operator service to connect the leader/follower and cameras."""
     return _capture_call(lambda: _capture_client(request).connect())
 
 
-@router.post("/capture/disconnect")
+@capture_router.post("/disconnect")
 def capture_disconnect(request: Request) -> dict[str, Any]:
     return _capture_call(lambda: _capture_client(request).disconnect())
 
 
-@router.post("/capture/episode/stop")
+@capture_router.post("/episode/stop")
 def capture_episode_stop(body: CaptureEpisodeStopIn, request: Request) -> dict[str, Any]:
     return _capture_call(lambda: _capture_client(request).episode_stop(save=body.save))
 
 
-@router.post("/capture/teleop/start")
+@capture_router.post("/teleop/start")
 def capture_teleop_start(request: Request) -> dict[str, Any]:
     return _capture_call(lambda: _capture_client(request).teleop_start())
 
 
-@router.post("/capture/teleop/stop")
+@capture_router.post("/teleop/stop")
 def capture_teleop_stop(request: Request) -> dict[str, Any]:
     return _capture_call(lambda: _capture_client(request).teleop_stop())
 
 
-@router.post("/capture/preview")
+@capture_router.post("/preview")
 def capture_preview(body: CapturePreviewIn, request: Request) -> dict[str, Any]:
     return _capture_call(lambda: _capture_client(request).set_preview(enabled=body.enabled))
 
 
-@router.post("/capture/pause")
+@capture_router.post("/pause")
 def capture_pause(request: Request) -> dict[str, Any]:
     return _capture_call(_capture_client(request).pause)
 
 
-@router.post("/capture/quit")
+@capture_router.post("/quit")
 def capture_quit(request: Request) -> dict[str, Any]:
     return _capture_call(_capture_client(request).quit)
 
 
-@router.post("/capture/convert")
+@capture_router.post("/convert")
 def capture_convert(request: Request) -> dict[str, Any]:
     """Build the training dataset from the current episode edits."""
     return _capture_call(lambda: _capture_client(request).convert())
 
 
-@router.get("/capture/stream/{camera}")
+@capture_router.get("/stream/{camera}")
 def capture_stream(camera: str, request: Request) -> StreamingResponse:
     """Relay one upstream MJPEG preview to the browser."""
     client = _capture_client(request)
@@ -1142,3 +1176,6 @@ def piper_replay_release_lease(
 ) -> dict[str, Any]:
     """Explicitly release the held lease of a resolved operation."""
     return _service(request).piper_replay_release_lease(operation_id)
+
+
+router.include_router(capture_router)

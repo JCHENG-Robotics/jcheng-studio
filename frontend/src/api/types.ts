@@ -1396,6 +1396,24 @@ export interface CaptureProgress {
 
 export type CaptureDatasetKind = "observation" | "dual";
 
+export interface AgxOperatorStatus {
+  native_available: boolean;
+  reported_manual_ready: boolean | null;
+  physical_estop: boolean | null;
+  domains: Record<string, string | null>;
+}
+
+export interface AgxNrpStatus {
+  workbench_url: string;
+  connected: boolean;
+  stale: boolean;
+  as_of: string | null;
+  software_estop: "NORMAL" | "LATCHED" | "RESET_READY" | null;
+  physical_estop: boolean | null;
+  motion_blocked: boolean | null;
+  episode_state: string | null;
+}
+
 export interface CaptureStatus {
   imu?: { accel?: number[]; gyro?: number[] } | null;
   teleop?: { ready: boolean; state: string };
@@ -1631,4 +1649,23 @@ export interface DataCollectionPayload {
   scenes: DataCollectionScene[];
   datasets: DataCollectionDataset[];
   notes?: string[];
+}
+
+export interface PiperFeedback {
+  unit: string;
+  interface: string;
+  fresh: boolean;
+  age_ms: number | null;
+  joints_deg: Record<string, number>;
+  controller: {
+    ctrl_mode: number;
+    name: string;
+    motion_status: number;
+    mode_feed: number;
+    fault: boolean;
+    err_code: number;
+    joint_limit_bits: number;
+    joint_comm_bits: number;
+  } | null;
+  gripper: { position_raw: number; effort_raw: number; status_code: number } | null;
 }
