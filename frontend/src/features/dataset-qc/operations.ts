@@ -29,10 +29,14 @@ export function initialOperations(title: string): Operations {
   };
 }
 
-export function loadOperations(key: string, title: string) {
+export function loadOperations(key: string, title: string, previousTitle = title) {
   try {
     const raw = localStorage.getItem(key);
-    if (raw) return schema.parse(JSON.parse(raw));
+    if (raw) {
+      const state = schema.parse(JSON.parse(raw));
+      return { ...state, types: state.types.map((type) =>
+        type.id === "default" && type.name === previousTitle ? { ...type, name: title } : type) };
+    }
   } catch {
     // Keep the original snapshot usable when the local workspace is unavailable.
   }

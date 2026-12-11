@@ -299,7 +299,7 @@ function Workspace({ snapshot, captureLink, headerExtra, banner }: WorkspaceProp
   const storageKey = `studio.qc-preview:${JSON.stringify([dataset.id, dataset.revision])}`;
   const [stored, setStored] = useState(() => loadReviews(storageKey));
   const opsKey = `${storageKey}:operations`;
-  const [ops, setOps] = useState(() => loadOperations(opsKey, dataset.title));
+  const [ops, setOps] = useState(() => loadOperations(opsKey, dataset.taskTitle ?? dataset.title, dataset.title));
   const [page, setPage] = useState<Page>("overview");
   const [filter, setFilter] = useState<Filter>("all");
   const [batchId, setBatchId] = useState("");

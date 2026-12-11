@@ -145,8 +145,9 @@ function Database(props: SharedProps) {
     ...row,
     scenario: row.batch.scenario ?? snapshot.dataset.scenario ?? "未标注场景",
   }));
-  const scenarios = [...new Set(allBatches.map((row) => row.scenario))];
-  const scenario = scenarioChoice || (scenarios.length === 1 ? scenarios[0] : "");
+  const assignedScenarios = [...new Set(allBatches.map((row) => row.scenario))];
+  const scenarios = [...new Set(["零售", "矿区", "实验室", ...assignedScenarios])];
+  const scenario = scenarioChoice || (assignedScenarios.length === 1 ? assignedScenarios[0] : "");
   const sceneBatches = allBatches.filter((row) => row.scenario === scenario);
   const tasks = [...new Set(sceneBatches.map((row) => row.type))];
   const task = taskChoice || (tasks.length === 1 ? tasks[0] : "");
@@ -177,11 +178,11 @@ function Database(props: SharedProps) {
         }}><option value="">选择任务</option>{tasks.map((name) => <option key={name}>{name}</option>)}</select></label>
       </div>
       {!allBatches.length && <p className="qc-ops-note">当前快照暂无数据批次。</p>}
-      {allBatches.length > 0 && !task && <p className="qc-ops-note">先选择场景，再选择任务查看数据。</p>}
+      {allBatches.length > 0 && !task && <p className="qc-ops-note">{scenario && tasks.length === 0 ? "此场景暂无已载入的数据。" : "先选择场景，再选择任务查看数据。"}</p>}
     </Panel>
     {task && <Panel title="资产明细">
       <p className="qc-ops-note">{scenario}{scenario === snapshot.dataset.scenario && snapshot.dataset.scenarioId ? `（${snapshot.dataset.scenarioId}）` : ""}
-        {" / "}{task}{task === snapshot.dataset.title && snapshot.dataset.taskId ? `（${snapshot.dataset.taskId}）` : ""}
+        {" / "}{task}{task === (snapshot.dataset.taskTitle ?? snapshot.dataset.title) && snapshot.dataset.taskId ? `（${snapshot.dataset.taskId}）` : ""}
         {" / "}{snapshot.dataset.id}</p>
       <div className="qc-ops-toolbar qc-filters">
         {["回合资产","批次资产","任务资产"].map((label) => <button key={label} aria-pressed={tab===label} onClick={() => setTab(label)}>{label}</button>)}

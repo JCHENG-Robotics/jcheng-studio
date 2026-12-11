@@ -30,6 +30,7 @@ export const snapshotSchema = z.object({
     scenario: z.string().trim().min(1).optional(),
     scenarioId: z.string().trim().min(1).optional(),
     taskId: z.string().trim().min(1).optional(),
+    taskTitle: z.string().trim().min(1).optional(),
     dateLabel: z.string(),
     format: z.string(),
     sample: z.boolean(),
