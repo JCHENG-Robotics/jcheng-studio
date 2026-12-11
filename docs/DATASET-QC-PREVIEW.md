@@ -93,3 +93,12 @@ browsed as metadata.
 The confirmation section retains unresolved dataset names and original task
 labels. Unrecognized scenario values from imported snapshots remain in that
 section as batches, with a link into their review queue.
+
+## Episode preview clips
+
+An episode camera reference can include a relative `preview` such as
+`episode-media/067-top.mp4`. The player loads that short clip directly and
+switches with the selected camera. Keep the media directory alongside the
+offline HTML, or serve it beside the Studio entry point when importing the
+snapshot into Studio. The original clip location remains expandable for
+review of the full episode interval.

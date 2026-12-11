@@ -7,6 +7,7 @@ const videoSchema = z.object({
   path: z.string().min(1),
   start: z.number().finite().nonnegative(),
   end: z.number().finite().positive(),
+  preview: z.string().regex(/^episode-media\/[0-9]+-(top|wrist)\.mp4$/).optional(),
 }).refine((video) => video.start < video.end);
 
 const episodeSchema = z.object({

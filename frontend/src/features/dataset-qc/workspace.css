@@ -465,3 +465,9 @@
 .qc-pcp-audit-checks dt { color: var(--qc-muted); font-size: 12px; }
 .qc-pcp-audit-checks dd { margin: 3px 0 0; font-weight: 650; }
 @media (max-width: 760px) { .qc-pcp-switch { min-height: 44px; } }
+
+.qc-episode-preview video { display: block; width: 100%; aspect-ratio: 4 / 3;
+  object-fit: contain; border-radius: 8px; background: #192b25; }
+.qc-episode-preview .qc-form-note { margin-top: 5px; }
+.qc-original-location { margin-top: 8px; }
+.qc-original-location summary { cursor: pointer; color: var(--qc-muted); font-size: 12px; padding-block: 5px; }

@@ -130,6 +130,18 @@ function ReviewForm({ episode, previous, reviewer, save, close }: {
   );
 }
 
+function EpisodePreview({ video, camera }: {video: string; camera: Camera}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="qc-episode-preview">
+      {failed ? <p className="qc-no-media" role="status">预览短片暂不可用，可打开原片继续审查。</p> :
+        <video controls playsInline preload="metadata" src={`./${video}#t=0.001`}
+          aria-label={`${cameraLabels[camera]}回合短片`} onError={() => setFailed(true)} />}
+      <p className="qc-form-note">回合末段 · 最长 8 秒</p>
+    </div>
+  );
+}
+
 function EpisodeDetail({ episode, batch, review, onReview, setNotice, playback }: {
   episode?: Episode;
   batch?: { name: string; timeLabel: string };
@@ -171,7 +183,7 @@ function EpisodeDetail({ episode, batch, review, onReview, setNotice, playback }
         <div><strong>{review ? "本机审核依据" : "录像初审观察"}</strong><p>{review?.note || episode.note || "暂无观察记录。"}</p></div>
       </div>
       <section className="qc-media" aria-label="视频证据">
-        <div className="qc-media-title"><Icon name="video" size={17}/><h3>原片定位</h3></div>
+        <div className="qc-media-title"><Icon name="video" size={17}/><h3>{video?.preview ? "回合短片" : "原片定位"}</h3></div>
         <div className="qc-segmented" aria-label="相机视角">
           {(["top", "wrist"] as const).map((view) => (
             <button type="button" key={view} aria-pressed={camera === view} onClick={() => setCamera(view)}>
@@ -179,14 +191,18 @@ function EpisodeDetail({ episode, batch, review, onReview, setNotice, playback }
             </button>
           ))}
         </div>
+        {video?.preview && <EpisodePreview key={video.preview} video={video.preview} camera={camera} />}
         {video ? (
-          <div className="qc-video-ref">
+          <details className="qc-original-location" open={!video.preview}>
+            <summary>原片定位</summary>
+            <div className="qc-video-ref">
             <code title={video.path}>{video.path}</code>
             <div className="qc-timeline" aria-hidden="true" />
             <div className="qc-video-times"><span>{videoTime(video.start)}</span><span>{videoTime(video.end)}</span></div>
             <button type="button" className="qc-copy" onClick={() => void copyLocation()}><Icon name="copy" size={15} />复制视频定位</button>
-            {playback && <LocalClip key={camera} video={video} />}
-          </div>
+              {playback && <LocalClip key={camera} video={video} />}
+            </div>
+          </details>
         ) : <p className="qc-no-media">当前快照没有此视角的录像定位。</p>}
       </section>
       <button type="button" className="qc-button qc-primary qc-review-button" onClick={onReview}>
