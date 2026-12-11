@@ -166,7 +166,7 @@ def create_app(
     )
 
     app.state.capture_targets = (
-        configured_targets(app.state.capture, resolved.capture_timeout_s)
+        configured_targets(resolved.capture_timeout_s)
         if resolved.device_id == "agilex.piper-x" else {}
     )
 

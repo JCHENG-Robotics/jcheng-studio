@@ -42,7 +42,7 @@ function CollectionLive() {
       <div className="qc-ops-body qc-ops-form">
         <label>采集主机
           <select aria-label="采集主机" value={selected} disabled={!targets} onChange={(event) => select(event.target.value)}>
-            {(targets ?? [{ id: "orin-ckw", label: "Orin · ckw", configured: false }]).map((item) =>
+            {(targets ?? [{ id: "orin-ckw", label: "本机 · ckw", configured: false }]).map((item) =>
               <option key={item.id} value={item.id}>{item.label}{targets && !item.configured ? "（待接入）" : ""}</option>)}
           </select>
         </label>

@@ -7,12 +7,12 @@ from .capture_web import CaptureWebClient, CaptureWebError
 TARGETS = {
     "titan-agx": "钛虎 AGX",
     "thor": "Thor · ums-piper",
-    "orin-ckw": "Orin · ckw",
+    "orin-ckw": "本机 · ckw",
     "orin-ti5robot": "Orin · ti5robot",
 }
 
 
-def configured_targets(default, timeout_s):
+def configured_targets(timeout_s):
     clients = {}
     for target in TARGETS:
         prefix = "JCHENG_CAPTURE_" + target.upper().replace("-", "_")
@@ -21,8 +21,6 @@ def configured_targets(default, timeout_s):
             clients[target] = CaptureWebClient(
                 url, token=os.getenv(f"{prefix}_TOKEN"), timeout_s=timeout_s
             )
-    if default is not None:
-        clients.setdefault("orin-ckw", default)
     return clients
 
 

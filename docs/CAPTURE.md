@@ -185,10 +185,11 @@ SDK 调用参数和驱动返回值可用于追溯命令。从臂反馈用于核�
 | --- | --- | --- |
 | 钛虎 AGX | `JCHENG_CAPTURE_TITAN_AGX_URL` | `JCHENG_CAPTURE_TITAN_AGX_TOKEN` |
 | Thor | `JCHENG_CAPTURE_THOR_URL` | `JCHENG_CAPTURE_THOR_TOKEN` |
-| Orin · ckw | `JCHENG_CAPTURE_ORIN_CKW_URL` | `JCHENG_CAPTURE_ORIN_CKW_TOKEN` |
+| 本机 · ckw | `JCHENG_CAPTURE_ORIN_CKW_URL` | `JCHENG_CAPTURE_ORIN_CKW_TOKEN` |
 | Orin · ti5robot | `JCHENG_CAPTURE_ORIN_TI5ROBOT_URL` | `JCHENG_CAPTURE_ORIN_TI5ROBOT_TOKEN` |
 
 URL 使用 `http://127.0.0.1:<本机转发端口>`。未配置的主机会显示「待接入」。
-现有 `JCHENG_CAPTURE_URL/TOKEN` 也是 Orin · ckw 入口的默认配置。
 两个 SSH 账号如果指向同一台设备，可以指向同一个采集服务和令牌。
 钛虎 AGX 的 ERCS 采集端需先提供此文档中的采集 API，才能接入页面。
+本机 · ckw 使用明确配置的本机录制服务。旧的默认采集地址可能指向远程 Orin，
+所以该地址不会自动作为本机入口使用。
