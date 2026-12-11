@@ -4,13 +4,14 @@
 > relay, local trajectory store, preview token and mock-gateway tests are
 > implemented.
 >
-> **2026-12-08 current behavior:** replay is **select → preflight → explicit
-> execute**, not one click. The command must validate against the published
-> `jcheng-interfaces` v0.9.0 schema before any lease/dispatch; the current
-> command does not (it omits per-point velocities/accelerations and carries a
-> non-contract `holder` field), so `validate`/`execute` refuse with
-> `REPLAY_CONTRACT_INVALID` until the contract owners reconcile the shape
-> (ST-23). Do not add zero velocities or change motion semantics in the Studio.
+> **2026-12-11 wire contract:** the command must validate against the
+> published `jcheng-interfaces` v0.9.0 schema before any lease or dispatch.
+> Studio sends the lease holder as the `holder` query parameter on both
+> System motion routes. The gateway must support this parameter and binds it
+> to its native lease check. Piecewise-linear PiPER targets have position-only
+> waypoints, so the required `velocities` and `accelerations` arrays are empty.
+> System derives segment speed from positions and elapsed time and retains
+> its configured limits. Empty arrays do not assert zero motion derivatives.
 > Capture absence (`NOT_CONFIGURED`) also blocks by default; only an explicit
 > deployment sole-writer attestation may allow it. The 2026-11-30 one-click
 > description below is **historical**.
@@ -175,9 +176,8 @@ explicitly.
    (device, trajectory hash, contract/profile, duration, confirmation phrase),
    then acknowledge and press **执行回放**. The Studio calls the system
    `validate` first and only on approval submits `execute`; a rejected
-   validation moves nothing. Since 2026-12-08 the command contract gate can
-   still refuse with `REPLAY_CONTRACT_INVALID` (the current command does); that
-   is a fail-closed boundary, not a transient error. The physical power cutoff
+   validation moves nothing. A malformed command fails with
+   `REPLAY_CONTRACT_INVALID` before dispatch. The physical power cutoff
    and the stop must already be in place before any click.
 6. **系统停止** calls the existing `POST /v1/motion/stop` proxy (latches the
    system stop; no lease). On `UNKNOWN`, do not retry: inspect the arm, the

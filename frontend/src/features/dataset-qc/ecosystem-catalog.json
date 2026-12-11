@@ -180,6 +180,15 @@
               "left arm picks up the cookie package, hands it to the right arm, right arm places it in the blue box"
             ],
             "intakeNote": "原生数据验证通过，录像暂缺"
+          },
+          {
+            "id": "1119",
+            "quantity": "100 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "已确认任务归属，待按双臂交接复核"
           }
         ]
       }
@@ -212,15 +221,6 @@
             "labels": [
               "LAB_TRAY_INSERTION"
             ]
-          },
-          {
-            "id": "1119",
-            "quantity": "100 条回合",
-            "kind": "LeRobot v3.0",
-            "labels": [
-              "整理桌面"
-            ],
-            "intakeNote": "已登记抽检，待看片"
           },
           {
             "id": "1123-50",

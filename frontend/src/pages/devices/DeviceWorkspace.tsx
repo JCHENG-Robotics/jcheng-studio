@@ -34,6 +34,7 @@ export function DeviceWorkspace() {
     );
   }
 
+  const localWorkstation = device.binding.kind === "local_workstation";
   const activeDevice = catalog.devices.find(
     (item) => item.id === catalog.active_device_id,
   );
@@ -46,7 +47,9 @@ export function DeviceWorkspace() {
             <Link to="/">设备</Link>
             <span>/</span>
             <span>{device.display_name}</span>
-            {device.active ? (
+            {localWorkstation ? (
+              <StatusChip tone="info" label="本机工作站" />
+            ) : device.active ? (
               <StatusChip tone="ok" label="当前控制台" detail="active console" />
             ) : (
               <StatusChip
@@ -72,13 +75,13 @@ export function DeviceWorkspace() {
       {actionError && (
         <ErrorBanner message={actionError} onDismiss={() => setActionError(null)} />
       )}
-      {!device.active && (
+      {!device.active && !localWorkstation && (
         <div className="banner banner-warning">
           <strong>{device.binding.kind === "agx_nrp" ? "当前未切换到钛虎 AGX 控制台。" : "此工作区当前是档案视图。"}</strong>
           <span>
             当前控制台是 {activeDevice?.display_name ?? catalog.active_device_id}。
             {device.binding.kind === "agx_nrp"
-              ? " NRP 镜像可继续查看；采集需要切换控制台。"
+              ? " NRP 状态和数据采集可以独立使用。"
               : device.platform_status === "planned"
               ? " 该设备仍处于 Planned / 身份门禁，切换控制台也不会启用运行面。"
               : consoles

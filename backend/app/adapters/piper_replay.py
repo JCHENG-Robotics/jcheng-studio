@@ -22,9 +22,10 @@ import json
 import math
 import re
 import time
+from threading import Lock
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import urlencode, quote
 from urllib.request import ProxyHandler, Request, build_opener
 
 from .loopback import require_loopback
@@ -77,7 +78,6 @@ def trajectory_command(
     contract: dict[str, Any],
     trajectory: dict[str, Any],
     lease_id: str,
-    holder: str,
     source: str,
     intent_id: str,
     idempotency_key: str,
@@ -93,7 +93,6 @@ def trajectory_command(
         "intent_id": intent_id,
         "idempotency_key": idempotency_key,
         "lease_id": lease_id,
-        "holder": holder,
         "source": source,
         "kind": "JOINT_TRAJECTORY",
         "profile": REPLAY_PROFILE,
@@ -103,6 +102,11 @@ def trajectory_command(
             "points": [
                 {
                     "positions": [float(value) for value in point["positions"]],
+                    # PiPER uses piecewise-linear position waypoints. Empty
+                    # arrays express unspecified derivatives; System estimates
+                    # segment speed from measured waypoint deltas and timing.
+                    "velocities": [],
+                    "accelerations": [],
                     "time_from_start": float(point["time_from_start"]),
                 }
                 for point in points
@@ -134,12 +138,18 @@ class PiperReplayClient:
         token: str | None = None,
         timeout_s: float = 5.0,
         expected_contract_hash: str | None = EXPECTED_CONTRACT_HASH,
+        request_interval_s: float = 0.0,
     ) -> None:
         self.base_url = require_loopback(base_url, "piper replay gateway")
         self.token = token.strip() if token else None
         self.timeout_s = float(timeout_s)
         self.expected_contract_hash = expected_contract_hash
         self._opener = build_opener(ProxyHandler({}))
+        if not math.isfinite(request_interval_s) or request_interval_s < 0:
+            raise ValueError("invalid replay request interval")
+        self._request_interval = request_interval_s
+        self._request_lock = Lock()
+        self._next_request = 0.0
 
     # -- transport ---------------------------------------------------------
     def _request(
@@ -163,6 +173,12 @@ class PiperReplayClient:
         request = Request(
             f"{self.base_url}{path}", data=data, headers=headers, method=method
         )
+        if self._request_interval:
+            with self._request_lock:
+                remaining = self._next_request - time.monotonic()
+                if remaining > 0:
+                    time.sleep(remaining)
+                self._next_request = time.monotonic() + self._request_interval
         try:
             with self._opener.open(
                 request, timeout=timeout_s or self.timeout_s
@@ -299,8 +315,9 @@ class PiperReplayClient:
         return payload
 
     # -- the two motion intents -------------------------------------------
-    def validate(self, command: dict[str, Any]) -> dict[str, Any]:
-        payload = self._request("POST", "/v1/motion/validate", command)
+    def validate(self, command: dict[str, Any], *, holder: str) -> dict[str, Any]:
+        path = "/v1/motion/validate?" + urlencode({"holder": holder})
+        payload = self._request("POST", path, command)
         if not isinstance(payload.get("approved"), bool):
             raise PiperReplayError(
                 "validation.approved must be a boolean", code="INVALID_PAYLOAD"
@@ -312,12 +329,13 @@ class PiperReplayClient:
         command: dict[str, Any],
         *,
         idempotency_key: str,
+        holder: str,
         timeout_s: float | None = None,
     ) -> dict[str, Any]:
         duration = float(command.get("duration_s") or 0.0)
         payload = self._request(
             "POST",
-            "/v1/motion/execute",
+            "/v1/motion/execute?" + urlencode({"holder": holder}),
             command,
             timeout_s=timeout_s or max(self.timeout_s, duration + EXECUTE_MARGIN_S),
             idempotency_key=idempotency_key,

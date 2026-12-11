@@ -91,9 +91,6 @@ export function TitanAgxOverview() {
           <KeyValue label="录制回合">{current ? status.episode_state ?? "未知" : "未知"}</KeyValue>
         </div>
       </Card>
-      <Card title="数据采集" subtitle="头部、左腕和右腕相机与 ERCS 回合">
-        <Link className="button button-primary" to="/capture-workbench?target=titan-agx">打开钛虎 AGX 采集工作台</Link>
-      </Card>
       <Card title="原生控制域状态" subtitle="直接读取 ERCS Operator">
         {operatorProblem && <p role="status">{operatorProblem}</p>}
         <div className="kv-list">
@@ -106,6 +103,7 @@ export function TitanAgxOverview() {
       </Card>
       <Card title="设备操控" subtitle="使用 AGX 原有 ERCS Operator">
         <p>双臂、夹爪、机身、头部和底盘操作由 ERCS 检查授权、租约与安全状态。</p>
+        <Link className="button button-primary" to="/devices/rokae.ar5/control">进入机器人控制</Link>
         {status && <a className="button" href={status.workbench_url} target="_blank" rel="noreferrer">
           打开原生 NRP 工作台
         </a>}

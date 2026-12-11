@@ -43,7 +43,7 @@ export function DevicePicker() {
 
   const select = async (device: DeviceEntry) => {
     setActionError(null);
-    if (device.active) {
+    if (device.active || device.binding.kind === "local_workstation") {
       navigate(`/devices/${device.id}`);
       return;
     }

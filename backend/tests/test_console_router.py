@@ -202,3 +202,66 @@ def test_console_catalog_validates_against_the_device_catalog(
     )
     with pytest.raises(ConsoleCatalogError):
         load_console_catalog(legacy_on_other_device, device_catalog)
+
+
+def test_capture_target_survives_device_switch(settings: Settings, clock, monkeypatch) -> None:
+    class Recorder:
+        connected = False
+
+        def status(self):
+            return {"connected": self.connected, "mode": "recording" if self.connected else "idle"}
+
+        def connect(self):
+            self.connected = True
+            return self.status()
+
+    agx = Recorder()
+    piper = Recorder()
+    monkeypatch.setattr(
+        "app.router.configured_targets",
+        lambda timeout: {"titan-agx": agx, "orin-ti5robot": piper},
+    )
+    consoles = _mock_consoles(settings.db_path.parent)
+    with _router_client(settings, clock, consoles) as client:
+        targets = client.get("/api/capture/targets").json()
+        assert client.post("/api/capture/connect?target=titan-agx").json()["connected"]
+        assert client.get("/api/consoles").json()["active_device_id"] == "hiwonder.armpi-ultra"
+
+        for device in ("rokae.ar5", "agilex.piper-x"):
+            switched = client.post("/api/active-device", json={"device_id": device, "confirm": True})
+            assert switched.status_code == 200, switched.text
+            assert client.get("/api/capture/targets").json() == targets
+            assert client.get("/api/capture/status?target=titan-agx").json()["connected"]
+            assert not client.get("/api/capture/status?target=orin-ti5robot").json()["connected"]
+
+        assert client.post("/api/capture/connect?target=unknown").status_code == 404
+
+
+@pytest.mark.parametrize("gateway_configured", [False, True])
+def test_switch_from_piper_without_reachable_gateway(
+    settings: Settings, clock, monkeypatch, gateway_configured: bool
+) -> None:
+    if gateway_configured:
+        monkeypatch.setenv("ARMPI_GATEWAY_V1_URL", "http://127.0.0.1:1")
+    else:
+        monkeypatch.delenv("ARMPI_GATEWAY_V1_URL", raising=False)
+    consoles = _write_consoles(
+        settings.db_path.parent,
+        [
+            {"device_id": "agilex.piper-x", "mode": "hardware", "gateway_v1": True, "piper_replay": True},
+            {"device_id": "rokae.ar5", "mode": "mock"},
+        ],
+    )
+    with _router_client(settings, clock, consoles) as client:
+        piper = client.app.state.router["children"]["agilex.piper-x"]
+        monkeypatch.setattr(
+            piper.state.service, "piper_replay_status",
+            lambda: {"enabled": True, "reachable": False},
+        )
+        result = client.post("/api/active-device", json={"device_id": "rokae.ar5", "confirm": True})
+        if gateway_configured:
+            assert result.status_code == 409
+            assert result.json()["error"]["details"]["reason"] == "STATUS_UNKNOWN"
+        else:
+            assert result.status_code == 200, result.text
+            assert result.json()["active_device_id"] == "rokae.ar5"

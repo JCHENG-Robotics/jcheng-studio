@@ -45,9 +45,14 @@ from .console_config import (
 )
 from .domain.device_catalog import load_device_catalog
 from .domain.enums import Mode
+from .adapters.capture_targets import configured_targets
+from .adapters.capture_web import CaptureWebClient
 from .adapters.gateway_v1 import SAFETY_STATES
+from .api.routes import capture_router
 from .errors import ServiceError
 from .main import SPAStaticFiles, create_app
+from .workstation import register_workstation
+from .dexhand_sim import register_dexhand_sim
 
 ROUTER_PATHS = ("/api/consoles", "/api/active-device")
 ROUTER_PREFIX = "/api/router/"
@@ -132,9 +137,8 @@ def child_settings(base: Settings, console: ConsoleConfig) -> Settings:
 def _busy_reason(console: ConsoleConfig, child: FastAPI) -> str | None:
     """Return why the current console must not be switched away from.
 
-    Any state that cannot be proven healthy and idle is fail-closed. Only an
-    explicit ``reachable=True`` plus a contract-valid idle safety state allows
-    a switch; missing/unknown fields are never interpreted as Idle.
+    A configured replay gateway must report a valid idle safety state.
+    With no replay gateway configured, only local leases can block switching.
     """
 
     service = getattr(child.state, "service", None)
@@ -147,14 +151,15 @@ def _busy_reason(console: ConsoleConfig, child: FastAPI) -> str | None:
     if snapshot:
         return "LEASE_ACTIVE"
     if console.device_id == "rokae.ar5":
-        capture = getattr(child.state, "capture_targets", {}).get("titan-agx")
-        if capture is not None:
+        workbench = child.state.agx_workbench
+        if workbench is not None and workbench.control_enabled:
             try:
-                if capture.status().get("mode") not in {"idle", "disconnected"}:
-                    return "CAPTURE_CONNECTED"
-            except (OSError, RuntimeError, ValueError):
+                lease = workbench.status()["lease_active"]
+            except (OSError, ValueError):
                 return "STATUS_UNKNOWN"
-    if not console.piper_replay:
+            if lease is not False:
+                return "LEASE_ACTIVE" if lease is True else "STATUS_UNKNOWN"
+    if not console.piper_replay or not child.state.settings.gateway_v1_url:
         return None
     try:
         status = service.piper_replay_status()
@@ -186,11 +191,6 @@ def _status_busy_reason(status: Any) -> str | None:
         return "SAFETY_FAULT"
     if state not in {"DISARMED", "ARMED_IDLE"}:
         return "STATUS_UNKNOWN"
-    capture = status.get("capture_connected", False)
-    if not isinstance(capture, bool):
-        return "STATUS_UNKNOWN"
-    if capture:
-        return "CAPTURE_CONNECTED"
     return None
 
 
@@ -271,7 +271,7 @@ class DeviceProxyMiddleware:
             if (
                 path.startswith("/api")
                 and path not in ROUTER_PATHS
-                and not path.startswith(ROUTER_PREFIX)
+                and not path.startswith((ROUTER_PREFIX, "/api/capture/"))
                 and not is_stop
                 and not is_auth
             ):
@@ -424,6 +424,12 @@ def create_router_app(
     app.state.settings = base
     app.state.console_catalog = console_catalog
     app.state.router = state
+    app.state.capture_targets = configured_targets(base.capture_timeout_s)
+    app.state.capture = (
+        CaptureWebClient(base.capture_url, token=base.capture_token, timeout_s=base.capture_timeout_s)
+        if base.capture_url else None
+    )
+    app.include_router(capture_router, prefix="/api")
 
     app.add_middleware(
         CORSMiddleware,
@@ -434,6 +440,8 @@ def create_router_app(
             "Content-Type",
             "Idempotency-Key",
             "X-Armpi-Token",
+            "X-ERCS-UI-SESSION",
+            "X-ERCS-AUTH-SESSION",
             DEVICE_HEADER,
             CONTEXT_HEADER,
         ],
@@ -464,6 +472,11 @@ def create_router_app(
                 }
             },
         )
+
+    workstation_port = _raw_env("JCHENG_WORKSTATION_PORT")
+    register_workstation(app, int(workstation_port) if workstation_port else None)
+    if workstation_port:
+        register_dexhand_sim(app)
 
     @app.get("/api/consoles")
     def consoles(request: Request) -> dict[str, Any]:
@@ -504,7 +517,6 @@ def create_router_app(
             confirm_required = (
                 current.motion_capable
                 or target.motion_capable
-                or busy == "CAPTURE_CONNECTED"
             )
             if confirm_required and not body.confirm:
                 raise ServiceError(
