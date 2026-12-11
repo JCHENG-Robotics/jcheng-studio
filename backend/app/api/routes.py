@@ -7,13 +7,14 @@ business actions with structured validation results.
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import (
     APIRouter,
     Body,
     Depends,
     Header,
+    HTTPException,
     Query,
     Request,
     Response,
@@ -21,9 +22,10 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from .. import __version__
+from ..adapters.capture_targets import TARGETS
 from ..adapters.capture_web import CaptureWebClient, CaptureWebError
 from ..adapters.gateway_v1 import EXPECTED_CONTRACT_HASH
 from ..auth import scope_authenticated
@@ -35,7 +37,10 @@ from ..legacy_error import legacy_motion_error
 from ..service import RobotService
 from ..system_intent import require_system_intent
 
+from .ckw_review import router as ckw_review_router
+
 router = APIRouter(prefix="/api")
+router.include_router(ckw_review_router)
 
 
 def _ws_authorized(websocket: WebSocket) -> bool:
@@ -855,14 +860,25 @@ class CaptureEpisodePatchIn(BaseModel):
 
 class CaptureEpisodeStartIn(BaseModel):
     task: str = Field(min_length=1, max_length=200)
+    dataset_kind: Literal["observation", "dual"] | None = None
 
 
 class CaptureEpisodeStopIn(BaseModel):
     save: bool = True
 
 
+class CapturePreviewIn(BaseModel):
+    enabled: StrictBool
+
+
 def _capture_client(request: Request) -> CaptureWebClient:
-    client = getattr(request.app.state, "capture", None)
+    target = request.query_params.get("target")
+    if target is not None and target not in TARGETS:
+        raise ServiceError("CAPTURE_TARGET_UNKNOWN", "采集主机不存在。", status_code=404)
+    client = (request.app.state.capture_targets.get(target)
+              if target is not None else getattr(request.app.state, "capture", None))
+    if target is not None and client is None:
+        raise ServiceError("CAPTURE_TARGET_UNCONFIGURED", "这台主机还没有接入采集服务。", status_code=503)
     if client is None:
         raise ServiceError(
             "CAPTURE_NOT_CONFIGURED",
@@ -886,6 +902,14 @@ def _capture_call(call: Any) -> dict[str, Any]:
         ) from exc
 
 
+@router.get("/capture/targets")
+def capture_targets(request: Request) -> dict[str, Any]:
+    return {"targets": [
+        {"id": target, "label": label, "configured": target in request.app.state.capture_targets}
+        for target, label in TARGETS.items()
+    ]}
+
+
 @router.get("/capture/status")
 def capture_status(request: Request) -> dict[str, Any]:
     """Connection, dataset summary and conversion progress from the service."""
@@ -898,8 +922,10 @@ def capture_tasks(request: Request) -> dict[str, Any]:
 
 
 @router.get("/capture/episodes")
-def capture_episodes(request: Request) -> dict[str, Any]:
-    return _capture_call(_capture_client(request).episodes)
+def capture_episodes(request: Request, allow_legacy_status: bool = False) -> dict[str, Any]:
+    return _capture_call(
+        lambda: _capture_client(request).episodes(allow_legacy_status=allow_legacy_status)
+    )
 
 
 @router.patch("/capture/episodes/{index}")
@@ -923,7 +949,10 @@ def capture_episode_delete(index: int, request: Request) -> dict[str, Any]:
 
 @router.post("/capture/episode/start")
 def capture_episode_start(body: CaptureEpisodeStartIn, request: Request) -> dict[str, Any]:
-    return _capture_call(lambda: _capture_client(request).episode_start(body.task))
+    if body.dataset_kind is not None and request.query_params.get("target") != "titan-agx":
+        raise HTTPException(status_code=422, detail="Dataset kind is only configurable for Titan AGX")
+    options = {"dataset_kind": body.dataset_kind} if body.dataset_kind is not None else {}
+    return _capture_call(lambda: _capture_client(request).episode_start(body.task, **options))
 
 
 @router.post("/capture/connect")
@@ -950,6 +979,21 @@ def capture_teleop_start(request: Request) -> dict[str, Any]:
 @router.post("/capture/teleop/stop")
 def capture_teleop_stop(request: Request) -> dict[str, Any]:
     return _capture_call(lambda: _capture_client(request).teleop_stop())
+
+
+@router.post("/capture/preview")
+def capture_preview(body: CapturePreviewIn, request: Request) -> dict[str, Any]:
+    return _capture_call(lambda: _capture_client(request).set_preview(enabled=body.enabled))
+
+
+@router.post("/capture/pause")
+def capture_pause(request: Request) -> dict[str, Any]:
+    return _capture_call(_capture_client(request).pause)
+
+
+@router.post("/capture/quit")
+def capture_quit(request: Request) -> dict[str, Any]:
+    return _capture_call(_capture_client(request).quit)
 
 
 @router.post("/capture/convert")

@@ -17,6 +17,7 @@ Endpoints (capture service v1):
 - ``DELETE /api/episodes/{i}``    mark an episode deleted for the training export
 - ``POST /api/convert``           build the training dataset from the edits
 - ``POST /api/episode/start|stop``, ``POST /api/teleop/start|stop``
+- ``POST /api/preview|pause|quit``  preview encoding, pause following, graceful close
 - ``GET  /api/stream/{cam}``      MJPEG preview (proxied by the Studio)
 """
 
@@ -119,6 +120,8 @@ class CaptureWebClient:
     # -- read --------------------------------------------------------------
     def status(self) -> dict[str, Any]:
         payload = self._request("GET", "/api/status")
+        if isinstance(payload.get("connected"), bool) and isinstance(payload.get("mode"), str):
+            payload.setdefault("ok", True)
         episodes = payload.get("episodes")
         if isinstance(episodes, list):
             payload.setdefault("episode_count", len(episodes))
@@ -127,8 +130,31 @@ class CaptureWebClient:
     def tasks(self) -> dict[str, Any]:
         return self._request("GET", "/api/tasks")
 
-    def episodes(self) -> dict[str, Any]:
-        return self._request("GET", "/api/episodes")
+    def episodes(self, *, allow_legacy_status: bool = False) -> dict[str, Any]:
+        try:
+            return self._request("GET", "/api/episodes")
+        except CaptureWebError as exc:
+            if not allow_legacy_status or exc.status != 404:
+                raise
+        # Older Orin builds expose recordings inline and have no edit/convert API.
+        status = self.status()
+        rows = status.get("episodes")
+        if status.get("ok") is not True or not isinstance(rows, list):
+            raise CaptureWebError("legacy capture status has no episode list")
+        return {
+            "ok": True,
+            "editable": False,
+            "episodes": [
+                {
+                    "index": row["index"],
+                    "task": row["task"],
+                    "frames": row["frames"],
+                    "duration_s": row.get("seconds"),
+                }
+                for row in rows
+                if isinstance(row, dict) and {"index", "task", "frames"} <= row.keys()
+            ],
+        }
 
     def probe(self) -> dict[str, Any]:
         """A shallow reachability/identity probe for the settings page."""
@@ -168,8 +194,11 @@ class CaptureWebClient:
         return self.patch_episode(index, excluded=False)
 
     # -- capture control ---------------------------------------------------
-    def episode_start(self, task: str) -> dict[str, Any]:
-        return self._request("POST", "/api/episode/start", {"task": task})
+    def episode_start(self, task: str, *, dataset_kind: str | None = None) -> dict[str, Any]:
+        body = {"task": task}
+        if dataset_kind is not None:
+            body["dataset_kind"] = dataset_kind
+        return self._request("POST", "/api/episode/start", body)
 
     def connect(self) -> dict[str, Any]:
         return self._request("POST", "/api/connect", {})
@@ -185,6 +214,33 @@ class CaptureWebClient:
 
     def teleop_stop(self) -> dict[str, Any]:
         return self._request("POST", "/api/teleop/stop", {})
+
+    def set_preview(self, *, enabled: bool) -> dict[str, Any]:
+        return self._request("POST", "/api/preview", {"enabled": enabled})
+
+    def pause(self) -> dict[str, Any]:
+        return self._request("POST", "/api/pause", {})
+
+    def quit(self) -> dict[str, Any]:
+        # The upstream quit can implicitly save an active recording. Require its
+        # explicit disposition first and avoid queueing quit during conversion.
+        status = self.status()
+        conversion = status.get("conversion") or {}
+        progress = status.get("progress") or {}
+        if (
+            status.get("ok") is not True
+            or status.get("mode") not in {"idle", "disconnected", "converted"}
+            or not isinstance(conversion, dict)
+            or not isinstance(progress, dict)
+            or status.get("recording") is True
+            or conversion.get("state") == "running"
+            or (progress.get("active") is True and progress.get("phase") != "完成")
+        ):
+            raise CaptureWebError(
+                "stop recording or teaching and wait for finalization before quitting",
+                status=409,
+            )
+        return self._request("POST", "/api/quit", {})
 
     def convert(self) -> dict[str, Any]:
         """Ask the capture service to build the training dataset.
@@ -213,4 +269,4 @@ class CaptureWebClient:
         except URLError as exc:
             raise CaptureWebError(f"stream {camera} unreachable: {exc.reason}") from exc
         content_type = response.headers.get("Content-Type", "multipart/x-mixed-replace")
-        return CaptureStream(content_type=content_type, read=response.read, close=response.close)
+        return CaptureStream(content_type=content_type, read=response.read1, close=response.close)

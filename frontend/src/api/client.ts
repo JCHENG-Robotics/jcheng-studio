@@ -7,6 +7,7 @@ import type {
   CameraReference,
   CameraReferenceList,
   CapabilitiesPayload,
+  CaptureDatasetKind,
   CaptureEpisodePayload,
   CaptureEpisodesPayload,
   CaptureStatus,
@@ -564,55 +565,10 @@ export const api = {
       body: JSON.stringify({ note }),
     });
   },
-  // PiPER capture service (operator side, HTTP only). The Studio relays.
-  async captureStatus(): Promise<CaptureStatus> {
-    return request<CaptureStatus>("/api/capture/status");
+  async captureTargets() {
+    return request<{ targets: { id: string; label: string; configured: boolean }[] }>("/api/capture/targets");
   },
-  async captureTasks(): Promise<CaptureTasks> {
-    return request<CaptureTasks>("/api/capture/tasks");
-  },
-  async captureEpisodes(): Promise<CaptureEpisodesPayload> {
-    return request<CaptureEpisodesPayload>("/api/capture/episodes");
-  },
-  async capturePatchEpisode(
-    index: number,
-    payload: { task?: string; note?: string; excluded?: boolean },
-  ): Promise<CaptureEpisodePayload> {
-    return request<CaptureEpisodePayload>(`/api/capture/episodes/${index}`, {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    });
-  },
-  async captureDeleteEpisode(index: number): Promise<Record<string, unknown>> {
-    return request(`/api/capture/episodes/${index}`, { method: "DELETE" });
-  },
-  async captureStartEpisode(task: string): Promise<Record<string, unknown>> {
-    return request("/api/capture/episode/start", {
-      method: "POST",
-      body: JSON.stringify({ task }),
-    });
-  },
-  async captureConnect(): Promise<Record<string, unknown>> {
-    return request("/api/capture/connect", { method: "POST" });
-  },
-  async captureDisconnect(): Promise<Record<string, unknown>> {
-    return request("/api/capture/disconnect", { method: "POST" });
-  },
-  async captureStopEpisode(save: boolean): Promise<Record<string, unknown>> {
-    return request("/api/capture/episode/stop", {
-      method: "POST",
-      body: JSON.stringify({ save }),
-    });
-  },
-  async captureTeleopStart(): Promise<Record<string, unknown>> {
-    return request("/api/capture/teleop/start", { method: "POST" });
-  },
-  async captureTeleopStop(): Promise<Record<string, unknown>> {
-    return request("/api/capture/teleop/stop", { method: "POST" });
-  },
-  async captureConvert(): Promise<Record<string, unknown>> {
-    return request("/api/capture/convert", { method: "POST" });
-  },
+  ...captureApi(),
   // PiPER X replay: validate/execute intents forwarded to the system gateway.
   async piperReplayStatus(): Promise<PiperReplayStatus> {
     return request<PiperReplayStatus>("/api/piper/replay/status");
@@ -711,9 +667,7 @@ export const api = {
   async logout(): Promise<{ authenticated: boolean }> {
     return request("/api/auth/logout", { method: "POST" });
   },
-  captureStreamUrl(camera: string): string {
-    return `${API_BASE}/api/capture/stream/${encodeURIComponent(camera)}`;
-  },
+
   wsUrl(path: string): string {
     const base = API_BASE || window.location.origin;
     const query = contextQuery();
@@ -730,3 +684,79 @@ export const api = {
   parseEvent,
   isAbortError,
 };
+
+/** Bind recording reads, writes and video to one capture host. */
+export function captureApi(target?: string) {
+  const targetPath = (path: string) => target
+    ? `${path}${path.includes("?") ? "&" : "?"}target=${encodeURIComponent(target)}`
+    : path;
+  const captureRequest = <T>(path: string, options?: RequestInit) => request<T>(targetPath(path), options);
+
+  return {
+    // PiPER capture service (operator side, HTTP only). The Studio relays.
+    async captureStatus(): Promise<CaptureStatus> {
+      return captureRequest<CaptureStatus>("/api/capture/status");
+    },
+    async captureTasks(): Promise<CaptureTasks> {
+      return captureRequest<CaptureTasks>("/api/capture/tasks");
+    },
+    async captureEpisodes(allowLegacyStatus = false): Promise<CaptureEpisodesPayload> {
+      const query = allowLegacyStatus ? "?allow_legacy_status=true" : "";
+      return captureRequest<CaptureEpisodesPayload>(`/api/capture/episodes${query}`);
+    },
+    async capturePatchEpisode(
+      index: number,
+      payload: { task?: string; note?: string; excluded?: boolean },
+    ): Promise<CaptureEpisodePayload> {
+      return captureRequest<CaptureEpisodePayload>(`/api/capture/episodes/${index}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+    },
+    async captureDeleteEpisode(index: number): Promise<Record<string, unknown>> {
+      return captureRequest(`/api/capture/episodes/${index}`, { method: "DELETE" });
+    },
+    async captureStartEpisode(task: string, datasetKind?: CaptureDatasetKind): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/episode/start", {
+        method: "POST",
+        body: JSON.stringify({ task, dataset_kind: datasetKind }),
+      });
+    },
+    async captureConnect(): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/connect", { method: "POST" });
+    },
+    async captureDisconnect(): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/disconnect", { method: "POST" });
+    },
+    async captureStopEpisode(save: boolean): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/episode/stop", {
+        method: "POST",
+        body: JSON.stringify({ save }),
+      });
+    },
+    async captureTeleopStart(): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/teleop/start", { method: "POST" });
+    },
+    async captureTeleopStop(): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/teleop/stop", { method: "POST" });
+    },
+    async captureSetPreview(enabled: boolean): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/preview", {
+        method: "POST",
+        body: JSON.stringify({ enabled }),
+      });
+    },
+    async capturePause(): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/pause", { method: "POST" });
+    },
+    async captureQuit(): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/quit", { method: "POST" });
+    },
+    async captureConvert(): Promise<Record<string, unknown>> {
+      return captureRequest("/api/capture/convert", { method: "POST" });
+    },
+    captureStreamUrl(camera: string): string {
+      return `${API_BASE}${targetPath(`/api/capture/stream/${encodeURIComponent(camera)}`)}`;
+    },
+  };
+}

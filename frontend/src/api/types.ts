@@ -1385,26 +1385,52 @@ export interface CaptureConversion {
   output?: string | null;
 }
 
+export interface CaptureProgress {
+  active: boolean;
+  phase?: string;
+  detail?: string;
+  done?: number;
+  total?: number;
+  elapsed_s?: number;
+}
+
+export type CaptureDatasetKind = "observation" | "dual";
+
 export interface CaptureStatus {
+  imu?: { accel?: number[]; gyro?: number[] } | null;
+  teleop?: { ready: boolean; state: string };
+  dataset_kind?: CaptureDatasetKind | null;
   ok: boolean;
   connected: boolean;
   mode: string | null;
   recording?: boolean;
   task?: string | null;
-  episodes?: number;
+  episodes?: number | { index: number; task: string; frames: number; seconds?: number }[];
   episode_count?: number;
+  episode_index?: number;
   frames?: number;
+  elapsed_s?: number;
+  fps?: number;
+  loop_hz?: number;
+  loop_jitter_ms?: number;
+  loop_worst_ms?: number;
+  preview_enabled?: boolean;
+  progress?: CaptureProgress | null;
+  problems?: string[];
+  error?: string | null;
   dataset?: string | null;
   cameras?: string[];
   conversion?: CaptureConversion | null;
 }
 
 export interface CaptureEpisode {
+  dataset_kind?: CaptureDatasetKind;
+  accepted_teleop_events?: number | null;
   index: number;
   task: string;
   frames: number;
   duration_s?: number | null;
-  excluded: boolean;
+  excluded?: boolean;
   note?: string | null;
   saved_at?: string | null;
 }
@@ -1416,6 +1442,7 @@ export interface CaptureTasks {
 
 export interface CaptureEpisodesPayload {
   ok: boolean;
+  editable?: boolean;
   episodes: CaptureEpisode[];
 }
 

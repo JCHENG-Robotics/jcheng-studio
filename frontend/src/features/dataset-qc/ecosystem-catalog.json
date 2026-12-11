@@ -1,0 +1,364 @@
+{
+  "scenarios": {
+    "零售": [
+      {
+        "name": "货架取饮料瓶",
+        "datasets": [
+          {
+            "id": "jcr-mmr-002-20260814-coke-17",
+            "quantity": "17 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Take a 500ml bottle of Coca-Cola from the shelf"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260817-coke-29",
+            "quantity": "29 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Take a 500ml bottle of Coca-Cola from the shelf"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260818-coke-sprite-102",
+            "quantity": "102 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Take a 500ml bottle of Sprite from the shelf",
+              "Take a 500ml bottle of Coca-Cola from the shelf"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260819-0826-cumulative-181",
+            "quantity": "181 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Sprite",
+              "Coca-Cola",
+              "BE WTR",
+              "Vita Lemon Tea"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260827-0828-bewtr-200",
+            "quantity": "200 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "BE WTR"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260827-0831-cumulative-226",
+            "quantity": "226 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "BE WTR",
+              "Coca-Cola",
+              "Sprite"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20261003-dualarm-278",
+            "quantity": "278 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "BE WTR",
+              "Coca-Cola",
+              "Sprite",
+              "Fanta"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20261012-color-63",
+            "quantity": "63 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "BE WTR",
+              "Coca-Cola",
+              "Fanta",
+              "Sprite"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20261014-dualarm-64",
+            "quantity": "64 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "BE WTR",
+              "Coca-Cola",
+              "Sprite",
+              "Fanta"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20261015-dualarm-41",
+            "quantity": "41 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "BE WTR",
+              "Sprite",
+              "Fanta",
+              "Coca-Cola"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260811-coke-80",
+            "quantity": "80 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Coca-Cola"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260812-morning-coke-80",
+            "quantity": "80 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Coca-Cola"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260806-coke-20",
+            "quantity": "20 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Coca-Cola"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260806-sprite-39",
+            "quantity": "39 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Sprite"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260810-coke-140",
+            "quantity": "140 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Coca-Cola"
+            ]
+          },
+          {
+            "id": "jcr-mmr-002-20260815-coke-1",
+            "quantity": "1 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "Coca-Cola"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "商品整理",
+        "datasets": [
+          {
+            "id": "own-real-piper_x-20261129-000004",
+            "quantity": "51 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "商品整理"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Merchandise shelf organizing workcell",
+        "datasets": []
+      },
+      {
+        "name": "桌面商品双臂交接",
+        "datasets": [
+          {
+            "id": "jcr-mmr-002-20261109-cookie-22",
+            "quantity": "22 条回合",
+            "kind": "jcheng.dataset.v1",
+            "labels": [
+              "left arm picks up the cookie package, hands it to the right arm, right arm places it in the blue box"
+            ],
+            "intakeNote": "原生数据验证通过，录像暂缺"
+          }
+        ]
+      }
+    ],
+    "矿区": [
+      {
+        "name": "Ore sorting workcell",
+        "datasets": [
+          {
+            "id": "synthetic_20261127",
+            "quantity": "39 张图像",
+            "kind": "合成视觉数据",
+            "labels": []
+          }
+        ]
+      }
+    ],
+    "实验室": [
+      {
+        "name": "Reagent vial transfer workcell",
+        "datasets": []
+      },
+      {
+        "name": "放置托盘",
+        "datasets": [
+          {
+            "id": "261209_labpick_clean",
+            "quantity": "179 条回合",
+            "kind": "示教数据",
+            "labels": [
+              "LAB_TRAY_INSERTION"
+            ]
+          },
+          {
+            "id": "1119",
+            "quantity": "100 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "已登记抽检，待看片"
+          },
+          {
+            "id": "1123-50",
+            "quantity": "50 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "已登记抽检，待看片"
+          },
+          {
+            "id": "1124-100",
+            "quantity": "101 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "已登记抽检，待看片"
+          },
+          {
+            "id": "1127",
+            "quantity": "86 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "原片路径未确认"
+          },
+          {
+            "id": "1127-20",
+            "quantity": "20 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "原片路径未确认"
+          },
+          {
+            "id": "1127-merged-local",
+            "quantity": "106 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "已登记抽检，待看片 · 合并或备份，单独隔离，保留原始副本"
+          },
+          {
+            "id": "piper_20261127_194139",
+            "quantity": "9 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "原片路径未确认"
+          },
+          {
+            "id": "piper_20261127_215127.bak-before-delete-8-17",
+            "quantity": "22 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "原片路径未确认 · 合并或备份，单独隔离，保留原始副本"
+          },
+          {
+            "id": "1205-20-DAgger",
+            "quantity": "19 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "仅找到元数据，缺回合数据文件 · 策略或 DAgger 批次，需核实采集来源与人工介入"
+          },
+          {
+            "id": "rollout_task1_20261203_105046",
+            "quantity": "18 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "仅找到元数据，缺回合数据文件 · 策略或 DAgger 批次，需核实采集来源与人工介入"
+          },
+          {
+            "id": "rollout_task1_20261205_131810",
+            "quantity": "0 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "空集 · 策略或 DAgger 批次，需核实采集来源与人工介入"
+          },
+          {
+            "id": "rollout_task1_round0_20261205_132202",
+            "quantity": "1 条回合",
+            "kind": "LeRobot v3.0",
+            "labels": [
+              "整理桌面"
+            ],
+            "intakeNote": "仅找到元数据，缺回合数据文件 · 策略或 DAgger 批次，需核实采集来源与人工介入"
+          }
+        ]
+      },
+      {
+        "name": "tray-target offline benchmark",
+        "datasets": [
+          {
+            "id": "tray_pose_20261202",
+            "quantity": "90 张图像",
+            "kind": "视觉标注",
+            "labels": [
+              "tray-target offline benchmark"
+            ],
+            "intakeNote": "视觉数据，已核对图像与标注配对"
+          }
+        ]
+      }
+    ]
+  },
+  "pending": [
+    {
+      "id": "jcr-mmr-002-20260812-dualarm-123",
+      "quantity": "123 条回合",
+      "kind": "jcheng.dataset.v1",
+      "labels": [
+        "dual arm manipulation"
+      ],
+      "task": "dual arm manipulation",
+      "reason": "只有通用双臂操作标签，需确认场景和具体任务。"
+    },
+    {
+      "id": "jcr-mmr-002-20260815-dualarm-117",
+      "quantity": "117 条回合",
+      "kind": "jcheng.dataset.v1",
+      "labels": [
+        "dual arm manipulation"
+      ],
+      "task": "dual arm manipulation",
+      "reason": "只有通用双臂操作标签，需确认场景和具体任务。"
+    }
+  ]
+}
