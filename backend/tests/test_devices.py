@@ -31,6 +31,7 @@ def test_catalog_covers_the_pivot_devices() -> None:
     assert catalog.device_ids() == (
         "hiwonder.armpi-ultra",
         "agilex.piper-x",
+        "agilex.piper-x-dexhand021s",
         "rokae.ar5",
     )
     piper = catalog.get_device("agilex.piper-x")
@@ -78,8 +79,16 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
     assert set(devices) == {
         "hiwonder.armpi-ultra",
         "agilex.piper-x",
+        "agilex.piper-x-dexhand021s",
         "rokae.ar5",
     }
+
+    combo = devices["agilex.piper-x-dexhand021s"]
+    assert combo["active"] is False
+    assert combo["binding"]["kind"] == "local_workstation"
+    assert [(fn["id"], fn["route"], fn["status"]) for fn in combo["functions"]] == [
+        ("workstation", "", "available"),
+    ]
 
     armpi = devices["hiwonder.armpi-ultra"]
     assert armpi["active"] is True

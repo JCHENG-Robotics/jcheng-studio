@@ -34,6 +34,7 @@ export function DeviceWorkspace() {
     );
   }
 
+  const localWorkstation = device.binding.kind === "local_workstation";
   const activeDevice = catalog.devices.find(
     (item) => item.id === catalog.active_device_id,
   );
@@ -46,7 +47,9 @@ export function DeviceWorkspace() {
             <Link to="/">设备</Link>
             <span>/</span>
             <span>{device.display_name}</span>
-            {device.active ? (
+            {localWorkstation ? (
+              <StatusChip tone="info" label="本机工作站" />
+            ) : device.active ? (
               <StatusChip tone="ok" label="当前控制台" detail="active console" />
             ) : (
               <StatusChip
@@ -72,7 +75,7 @@ export function DeviceWorkspace() {
       {actionError && (
         <ErrorBanner message={actionError} onDismiss={() => setActionError(null)} />
       )}
-      {!device.active && (
+      {!device.active && !localWorkstation && (
         <div className="banner banner-warning">
           <strong>此工作区当前是档案视图。</strong>
           <span>

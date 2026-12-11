@@ -32,7 +32,7 @@
 #   offline         the data source has no samples
 
 schema_version: 1
-catalog_version: "2026-11-28"
+catalog_version: "2026-12-11"
 default_device: hiwonder.armpi-ultra
 
 source: >-
@@ -332,6 +332,43 @@ devices:
         access: static
         implementation: available
         description: 完整档案、关节表、来源、固件差异、配件、能力、阶段前置与功能状态。
+
+  - id: agilex.piper-x-dexhand021s
+    display_name: PiPER X + DexHand021 S
+    vendor: AgileX / DexRobot
+    model: PiPER X + DexHand021 S
+    category: manipulation_cell
+    platform_status: experimental
+    data_status: partial
+    summary: PiPER X 单臂、DexHand021 S 三指手、D435i 与 USB 手部相机的本地抓取工作站。
+    profile_ref: jcheng-devices/registry/devices/agilex.piper-x.yaml
+    profile_sha256: "67c9c957a86e61382b9f0f7282e2899186eae17208829f5fd30a4e81cbf2a1b2"
+    binding:
+      kind: local_workstation
+      note: 由本机工作站实时报告连接、反馈及网关准入状态。单臂动作经专用安全网关执行。
+    capabilities:
+      - arm.position_control
+      - arm.joint_feedback
+      - sensor.rgb_stream
+      - sensor.depth_stream
+    accessories:
+      - id: dexrobot.dexhand021s
+        display_name: DexHand021 S
+        note: 独立 CAN-FD 总线。触觉与马达反馈依赖该链路，实机手指控制待接入。
+        profile_ref: jcheng-devices/registry/devices/dexrobot.dexhand021s.yaml
+        profile_sha256: "52db492c6bb74b684722096eee79c1ab497616a960753d501a76f7b38455ef16"
+    sources:
+      - https://github.com/agilexrobotics/pyAgxArm
+      - https://github.com/DexRobot/dexhand_sdk_cpp
+      - https://github.com/realsenseai/librealsense
+    functions:
+      - id: workstation
+        title: 抓取工作站
+        route: ""
+        capability: arm.position_control
+        access: intent
+        requires_gateway: true
+        description: 连接并切换 CAN 模式，校验六轴目标，查看姿态预设、相机和灵巧手反馈。
 
   - id: rokae.ar5
     display_name: Rokae AR5
