@@ -7,6 +7,7 @@ import {
 import { DispatchSummary, OperationsPanel, type OpsPage } from "./OperationsPanel";
 import { loadOperations, now, reasonCodes, type Operations } from "./operations";
 import { LocalClip } from "./LocalClip";
+import { WorkspaceBrand } from "./WorkspaceBrand";
 import "./workspace.css";
 
 type Page = "overview" | "batches" | "episodes" | "records" | OpsPage;
@@ -302,6 +303,7 @@ function Queue({ episodes, totals, batches, filter, setFilter, batchId, setBatch
 
 type WorkspaceProps = {
   snapshot: QcSnapshot;
+  homeTo?: string;
   captureLink?: ReactNode;
   initialPage?: "overview" | "episodes" | "database";
   headerExtra?: ReactNode;
@@ -318,7 +320,7 @@ export function QcWorkspace(props: WorkspaceProps) {
   return <Workspace key={`${dataset.id}:${dataset.revision}`} {...props} />;
 }
 
-function Workspace({ snapshot, captureLink, headerExtra, banner, initialPage = "overview" }: WorkspaceProps) {
+function Workspace({ snapshot, homeTo, captureLink, headerExtra, banner, initialPage = "overview" }: WorkspaceProps) {
   const { dataset, batches, episodes } = snapshot;
   const storageKey = `studio.qc-preview:${JSON.stringify([dataset.id, dataset.revision])}`;
   const [stored, setStored] = useState(() => loadReviews(storageKey));
@@ -442,7 +444,7 @@ function Workspace({ snapshot, captureLink, headerExtra, banner, initialPage = "
         content?.scrollIntoView();
       }}>跳到数据审查内容</a>
       <aside className="qc-sidebar">
-        <div className="qc-brand"><span className="qc-brand-mark"><Icon name="logo" size={22} /></span><div><b>JCHENG</b><span>STUDIO</span></div></div>
+        <WorkspaceBrand homeTo={homeTo} />
         <p className="qc-nav-caption">数据工作区</p>
         <nav className="qc-nav" aria-label="数据工作区">
           {navigation.map(({ id, label, icon }) => (

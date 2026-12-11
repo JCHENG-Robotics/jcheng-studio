@@ -33,6 +33,10 @@
   padding: 24px 14px 17px; background: var(--workbench-rail); color: var(--workbench-rail-text);
 }
 .qc-brand { display: flex; align-items: center; gap: 12px; padding: 3px 11px 0; }
+.qc-sidebar > a.qc-brand { align-self: flex-start; }
+a.qc-brand { border-radius: 8px; text-decoration: none; }
+a.qc-brand:hover b { text-decoration: underline; text-underline-offset: 3px; }
+a.qc-brand:focus-visible { outline-color: var(--workbench-mark); }
 .qc-brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; background: var(--workbench-mark); color: var(--workbench-rail); }
 .qc-brand b { display: block; color: #f1faf4; font-size: 16px; letter-spacing: .065em; font-weight: 760; line-height: 1.26; }
 .qc-brand div > span { color: #accebb; font: 700 10px/1.4 var(--workbench-mono); letter-spacing: .22em; }
