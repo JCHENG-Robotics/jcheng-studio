@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "./Icons";
+import ecosystemCatalog from "./ecosystem-catalog.json";
 import { downloadJson, downloadText, localId, now, roles, shortDate, taskStatus, type Operations } from "./operations";
 import { episodeLabel, effectiveVerdict, verdictLabels, type LocalReview, type QcSnapshot } from "./model";
 
@@ -132,10 +133,22 @@ function Dispatch({ snapshot, state, save, reviews, navigate }: SharedProps) {
   </Panel>;
 }
 
+const catalogScenarios = Object.keys(ecosystemCatalog.scenarios);
+const scenarioNames: Record<string, string> = {
+  retail: "零售", mining: "矿区", laboratory: "实验室",
+  "实验室（laboratory）": "实验室", lab_tray_placement: "实验室", "实验室放置托盘": "实验室",
+};
+
+function reviewScenario(value: string | undefined) {
+  if (!value) return "";
+  if (catalogScenarios.includes(value)) return value;
+  return scenarioNames[value] ?? "";
+}
+
 function Database(props: SharedProps) {
   const { snapshot, state, reviews, openEpisode, openBatch, save, navigate } = props;
-  const [scenarioChoice, setScenario] = useState("");
-  const [taskChoice, setTask] = useState("");
+  const [scenarioChoice, setScenario] = useState<string>();
+  const [taskChoice, setTask] = useState<string>();
   const [tab, setTab] = useState("回合资产");
   const [query, setQuery] = useState("");
   const [batch, setBatch] = useState("");
@@ -143,14 +156,17 @@ function Database(props: SharedProps) {
   const [limit, setLimit] = useState(15);
   const allBatches = batchRows(props).map((row) => ({
     ...row,
-    scenario: row.batch.scenario ?? snapshot.dataset.scenario ?? "未标注场景",
+    scenario: reviewScenario(row.batch.scenario ?? snapshot.dataset.scenarioId ?? snapshot.dataset.scenario),
   }));
-  const assignedScenarios = [...new Set(allBatches.map((row) => row.scenario))];
-  const scenarios = [...new Set(["零售", "矿区", "实验室", ...assignedScenarios])];
-  const scenario = scenarioChoice || (assignedScenarios.length === 1 ? assignedScenarios[0] : "");
+  const assignedScenarios = [...new Set(allBatches.map((row) => row.scenario).filter(Boolean))];
+  const unresolvedBatches = allBatches.filter((row) => !row.scenario);
+  const scenario = scenarioChoice ?? (assignedScenarios.length === 1 ? assignedScenarios[0] : "");
   const sceneBatches = allBatches.filter((row) => row.scenario === scenario);
-  const tasks = [...new Set(sceneBatches.map((row) => row.type))];
-  const task = taskChoice || (tasks.length === 1 ? tasks[0] : "");
+  const catalogTasks = Object.entries(ecosystemCatalog.scenarios).find(([name]) => name === scenario)?.[1] ?? [];
+  const snapshotTasks = [...new Set(sceneBatches.map((row) => row.type))];
+  const tasks = [...new Set([...catalogTasks.map((entry) => entry.name), ...snapshotTasks])];
+  const task = taskChoice ?? (snapshotTasks.length === 1 ? snapshotTasks[0] : tasks.length === 1 ? tasks[0] : "");
+  const catalogTask = catalogTasks.find((entry) => entry.name === task);
   const batches = sceneBatches.filter((row) => row.type === task);
   const batchIds = new Set(batches.map((row) => row.batch.id));
   function resetData() {
@@ -171,8 +187,8 @@ function Database(props: SharedProps) {
     <Panel title="按场景与任务浏览">
       <div className="qc-ops-toolbar qc-ops-fields">
         <label>场景<select aria-label="场景" value={scenario} onChange={(event) => {
-          setScenario(event.target.value); setTask(""); resetData();
-        }}><option value="">选择场景</option>{scenarios.map((name) => <option key={name}>{name}</option>)}</select></label>
+          setScenario(event.target.value); setTask(undefined); resetData();
+        }}><option value="">选择场景</option>{catalogScenarios.map((name) => <option key={name}>{name}</option>)}</select></label>
         <label>任务<select aria-label="任务" value={task} disabled={!scenario} onChange={(event) => {
           setTask(event.target.value); resetData();
         }}><option value="">选择任务</option>{tasks.map((name) => <option key={name}>{name}</option>)}</select></label>
@@ -180,7 +196,15 @@ function Database(props: SharedProps) {
       {!allBatches.length && <p className="qc-ops-note">当前快照暂无数据批次。</p>}
       {allBatches.length > 0 && !task && <p className="qc-ops-note">{scenario && tasks.length === 0 ? "此场景暂无已载入的数据。" : "先选择场景，再选择任务查看数据。"}</p>}
     </Panel>
-    {task && <Panel title="资产明细">
+    {catalogTask && <Panel title="数据集">
+      <Table columns={["数据集", "数据量", "类型", "原始标签", "审查状态"]}
+        empty="已有任务定义，暂无可确认属于该任务的数据集。"
+        rows={catalogTask.datasets.map((item) => [
+          item.id, item.quantity, item.kind, item.labels.join(" / ") || "—",
+          batches.length > 0 && snapshot.dataset.id === item.id ? "已载入回合" : "目录记录",
+        ])} />
+    </Panel>}
+    {batches.length > 0 && <Panel title="资产明细">
       <p className="qc-ops-note">{scenario}{scenario === snapshot.dataset.scenario && snapshot.dataset.scenarioId ? `（${snapshot.dataset.scenarioId}）` : ""}
         {" / "}{task}{task === (snapshot.dataset.taskTitle ?? snapshot.dataset.title) && snapshot.dataset.taskId ? `（${snapshot.dataset.taskId}）` : ""}
         {" / "}{snapshot.dataset.id}</p>
@@ -215,6 +239,19 @@ function Database(props: SharedProps) {
           return [type.name,matching.length,count,ok,fail,count-ok-fail,"待准入",<Action label="管理任务类型" onClick={()=>navigate("types")}/>];
         })}/>}
     </Panel>}
+    <Panel title="归属待确认">
+      <details className="qc-ops-body">
+        <summary>{ecosystemCatalog.pending.length} 条目录数据集待确认{unresolvedBatches.length > 0 && ` · ${unresolvedBatches.length} 个本地批次待确认`}</summary>
+        <Table columns={["待确认数据集", "原任务名", "数据量", "需确认内容"]}
+          rows={[
+            ...ecosystemCatalog.pending.map((item) => [item.id, item.task, item.quantity, item.reason]),
+            ...unresolvedBatches.map((row) => [
+              snapshot.dataset.id, row.type, `${row.episodes.length} 条回合`,
+              <Action label={`${row.batch.name} · 查看回合`} onClick={() => openBatch(row.batch.id)} />,
+            ]),
+          ]} />
+      </details>
+    </Panel>
   </>;
 }
 

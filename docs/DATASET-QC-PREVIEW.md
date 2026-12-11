@@ -79,3 +79,17 @@ collection plan without connecting to the device.
 - Keep batch visual review, structure verification and formal dataset
   admission as separate fields. Learning remains the authority for training
   admission and the final export.
+
+## Ecosystem data catalog
+
+The data library groups repository tasks under retail, mining and laboratory.
+Its bundled catalog is a metadata projection of the Learning collection
+inventory, scenario profiles and Perception dataset cards. Directory rows
+carry the listed dataset size and source task labels. Counts may include
+overlapping, merged or backup sets. The current review snapshot supplies the
+episode records and review controls. Catalog rows without that snapshot can be
+browsed as metadata.
+
+The confirmation section retains unresolved dataset names and original task
+labels. Unrecognized scenario values from imported snapshots remain in that
+section as batches, with a link into their review queue.
