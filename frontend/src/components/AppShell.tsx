@@ -118,7 +118,7 @@ export function AppShell() {
 
   return (
     <div className={`app-shell density-${preferences.density}`}>
-      <header className="topbar">
+      <aside className="studio-rail">
         <Link to="/" className="brand">
           <span className="brand-mark">JCS</span>
           <div>
@@ -127,244 +127,247 @@ export function AppShell() {
           </div>
         </Link>
 
-        <Link to="/data-collection" className="device-switcher" title="查看已采集的数采数据集">
-          <span className="topbar-label">数采数据</span>
-          <span className="device-switcher-value">
-            <strong>数据集清单</strong>
-          </span>
-          <span className="device-switcher-hint">查看</span>
-        </Link>
+        <nav className="studio-workspaces" aria-label="数据工作台">
+          <Link to="/" className={currentDeviceId ? "nav-link" : "nav-link nav-link-active"} aria-current={currentDeviceId ? undefined : "page"}>
+            设备选择
+          </Link>
+        </nav>
 
-        <Link to="/" className="device-switcher" title="返回设备选择">
-          <span className="topbar-label">当前设备</span>
-          <span className="device-switcher-value">
-            <strong>{currentDevice?.display_name ?? "设备选择"}</strong>
-            {currentDevice && (
-              <DeviceStatusChip
-                status={currentDevice.binding.status}
-                detail={currentDevice.binding.detail}
-              />
+        {currentDevice && <DeviceSidebar device={currentDevice} />}
+      </aside>
+
+      <div className="studio-content">
+        <header className="topbar">
+          <Link to="/" className="device-switcher" title="返回设备选择">
+            <span className="topbar-label">当前设备</span>
+            <span className="device-switcher-value">
+              <strong>{currentDevice?.display_name ?? "设备选择"}</strong>
+              {currentDevice && (
+                <DeviceStatusChip
+                  status={currentDevice.binding.status}
+                  detail={currentDevice.binding.detail}
+                />
+              )}
+            </span>
+            <span className="device-switcher-hint">切换</span>
+          </Link>
+
+          <div className="topbar-status">
+            {armPiActive ? (
+              <>
+                <div className="topbar-field">
+                  <span className="topbar-label">后端机器人</span>
+                  <strong>{robot?.robot_id ?? "—"}</strong>
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">来源</span>
+                  <SourceBadge source={sourceLabel} />
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">连接</span>
+                  <StatusChip
+                    tone={connectionTone(robot?.connection_state)}
+                    label={
+                      robot?.connection_state
+                        ? connectionLabel(robot.connection_state)
+                        : "未连接"
+                    }
+                    detail={robot?.connection_state}
+                  />
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">控制权</span>
+                  <strong className="mono">
+                    {lease
+                      ? lease.session_id.slice(0, 8)
+                      : robot?.control_owner
+                        ? robot.control_owner.slice(0, 8)
+                        : "无"}
+                  </strong>
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">反馈时延</span>
+                  <StatusChip
+                    tone={
+                      feedbackAge === null
+                        ? "neutral"
+                        : feedbackAge > 500
+                          ? "fault"
+                          : "ok"
+                    }
+                    label={formatAge(feedbackAge)}
+                  />
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">故障</span>
+                  <StatusChip
+                    tone={
+                      faultLevel === "critical"
+                        ? "critical"
+                        : faultLevel === "fault"
+                          ? "fault"
+                          : faultLevel === "warning"
+                            ? "warning"
+                            : "ok"
+                    }
+                    label={
+                      faultLevel
+                        ? `${severityLabel(faultLevel)} (${robot?.faults.length ?? 0})`
+                        : "无"
+                    }
+                    detail={faultLevel ?? undefined}
+                  />
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">安全门禁</span>
+                  <StatusChip
+                    tone={ready ? "ok" : "warning"}
+                    label={ready ? "就绪" : "已阻止"}
+                    detail={diagnostics?.safety.blockers.join(", ")}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="topbar-field">
+                  <span className="topbar-label">后端设备</span>
+                  <strong>
+                    {activeDevice?.display_name ??
+                      catalog?.active_device_id ??
+                      "—"}
+                  </strong>
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">绑定</span>
+                  {activeDevice ? (
+                    <DeviceStatusChip
+                      status={activeDevice.binding.status}
+                      detail={activeDevice.binding.detail}
+                    />
+                  ) : (
+                    <StatusChip tone="neutral" label="未知" />
+                  )}
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">本地适配器</span>
+                  <strong className="mono">ArmPi（未绑定）</strong>
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">运动权威</span>
+                  <StatusChip
+                    tone="warning"
+                    label="无"
+                    detail="当前绑定设备没有运动路径；本地 ArmPi 适配器不是该设备的权威"
+                  />
+                </div>
+                <div className="topbar-field">
+                  <span className="topbar-label">设备访问</span>
+                  <strong className="mono">none</strong>
+                </div>
+              </>
             )}
-          </span>
-          <span className="device-switcher-hint">切换</span>
-        </Link>
+            <Button
+              variant="danger"
+              onClick={() => void handleStop()}
+              disabled={stopBusy || !stopConfigured}
+              title={
+                stopConfigured
+                  ? "向当前设备的 System 请求停止/锁存；HTTP 成功不等于物理停止确认。Studio 不是硬件急停，不承诺位置保持。"
+                  : "该设备没有已登记的系统停止通道；legacy 停止已退役。请按现场规程处置。"
+              }
+            >
+              {stopBusy ? "停止请求中…" : "系统软件停止"}
+            </Button>
+            {auth.required && (
+              <Button variant="ghost" onClick={() => void auth.logout()}>
+                退出登录
+              </Button>
+            )}
+          </div>
+        </header>
 
-        <div className="topbar-status">
+        {!wsConnected && (
+          <div className="ws-banner">
+            状态 WebSocket 未连接；页面会使用 HTTP 轮询回退。请检查后端是否运行。
+          </div>
+        )}
+        {versionMismatch && (
+          <div className="ws-banner">
+            前后端构建版本不一致：界面 {__STUDIO_UI_VERSION__}，后端{" "}
+            {buildInfo?.product_version}。请确认部署的是同一构建。
+          </div>
+        )}
+        {error && <div className="global-error">{error}</div>}
+        {contextError && (
+          <div className="error-banner">
+            <span>{contextError}</span>
+            <button type="button" className="link-button" onClick={dismissContextError}>
+              关闭
+            </button>
+          </div>
+        )}
+        {stopError && (
+          <div className="error-banner">
+            <span>停止请求失败：{stopError}</span>
+            <button type="button" className="link-button" onClick={() => setStopError(null)}>
+              关闭
+            </button>
+          </div>
+        )}
+        {stopResult && (
+          <div className="stop-banner">
+            <StatusChip
+              tone={stopResult.accepted ? "warning" : "fault"}
+              label={
+                stopResult.accepted
+                  ? "STOP_REQUESTED · 网关已接受"
+                  : "STOP_REQUESTED · 网关未接受"
+              }
+              detail={stopResult.device_id}
+            />
+            <span>
+              目标 {stopResult.device_id ?? catalog?.active_device_id ?? "—"}；
+              物理停止未确认（{stopResult.physical_confirmation ?? "unverified"}）。
+              HTTP 成功不等于物理停止；Studio 不是硬件急停。
+            </span>
+            <button type="button" className="link-button" onClick={() => setStopResult(null)}>
+              关闭
+            </button>
+          </div>
+        )}
+
+        <div className="layout device-layout">
+          <main className="page-content">
+            <Outlet />
+          </main>
+        </div>
+
+        <footer className="statusbar">
+          <span>后端设备：{catalog?.active_device_id ?? "—"}</span>
+          <span>当前设备：{currentDevice?.display_name ?? "未选择"}</span>
           {armPiActive ? (
             <>
-              <div className="topbar-field">
-                <span className="topbar-label">后端机器人</span>
-                <strong>{robot?.robot_id ?? "—"}</strong>
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">来源</span>
-                <SourceBadge source={sourceLabel} />
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">连接</span>
-                <StatusChip
-                  tone={connectionTone(robot?.connection_state)}
-                  label={
-                    robot?.connection_state
-                      ? connectionLabel(robot.connection_state)
-                      : "未连接"
-                  }
-                  detail={robot?.connection_state}
-                />
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">控制权</span>
-                <strong className="mono">
-                  {lease
-                    ? lease.session_id.slice(0, 8)
-                    : robot?.control_owner
-                      ? robot.control_owner.slice(0, 8)
-                      : "无"}
-                </strong>
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">反馈时延</span>
-                <StatusChip
-                  tone={
-                    feedbackAge === null
-                      ? "neutral"
-                      : feedbackAge > 500
-                        ? "fault"
-                        : "ok"
-                  }
-                  label={formatAge(feedbackAge)}
-                />
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">故障</span>
-                <StatusChip
-                  tone={
-                    faultLevel === "critical"
-                      ? "critical"
-                      : faultLevel === "fault"
-                        ? "fault"
-                        : faultLevel === "warning"
-                          ? "warning"
-                          : "ok"
-                  }
-                  label={
-                    faultLevel
-                      ? `${severityLabel(faultLevel)} (${robot?.faults.length ?? 0})`
-                      : "无"
-                  }
-                  detail={faultLevel ?? undefined}
-                />
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">安全门禁</span>
-                <StatusChip
-                  tone={ready ? "ok" : "warning"}
-                  label={ready ? "就绪" : "已阻止"}
-                  detail={diagnostics?.safety.blockers.join(", ")}
-                />
-              </div>
+              <span>模式：{modeLabel(mode)}</span>
+              <span>映射：{robot?.mapping_version ?? "—"}</span>
+              <span>限位：{robot?.limit_version ?? "—"}</span>
             </>
           ) : (
-            <>
-              <div className="topbar-field">
-                <span className="topbar-label">后端设备</span>
-                <strong>
-                  {activeDevice?.display_name ??
-                    catalog?.active_device_id ??
-                    "—"}
-                </strong>
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">绑定</span>
-                {activeDevice ? (
-                  <DeviceStatusChip
-                    status={activeDevice.binding.status}
-                    detail={activeDevice.binding.detail}
-                  />
-                ) : (
-                  <StatusChip tone="neutral" label="未知" />
-                )}
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">本地适配器</span>
-                <strong className="mono">ArmPi（未绑定）</strong>
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">运动权威</span>
-                <StatusChip
-                  tone="warning"
-                  label="无"
-                  detail="当前绑定设备没有运动路径；本地 ArmPi 适配器不是该设备的权威"
-                />
-              </div>
-              <div className="topbar-field">
-                <span className="topbar-label">设备访问</span>
-                <strong className="mono">none</strong>
-              </div>
-            </>
+            <span>本地适配器：ArmPi（未绑定为当前设备）</span>
           )}
-          <Button
-            variant="danger"
-            onClick={() => void handleStop()}
-            disabled={stopBusy || !stopConfigured}
-            title={
-              stopConfigured
-                ? "向当前设备的 System 请求停止/锁存；HTTP 成功不等于物理停止确认。Studio 不是硬件急停，不承诺位置保持。"
-                : "该设备没有已登记的系统停止通道；legacy 停止已退役。请按现场规程处置。"
-            }
-          >
-            {stopBusy ? "停止请求中…" : "系统软件停止"}
-          </Button>
-          {auth.required && (
-            <Button variant="ghost" onClick={() => void auth.logout()}>
-              退出登录
-            </Button>
-          )}
-        </div>
-      </header>
-
-      {!wsConnected && (
-        <div className="ws-banner">
-          状态 WebSocket 未连接；页面会使用 HTTP 轮询回退。请检查后端是否运行。
-        </div>
-      )}
-      {versionMismatch && (
-        <div className="ws-banner">
-          前后端构建版本不一致：界面 {__STUDIO_UI_VERSION__}，后端{" "}
-          {buildInfo?.product_version}。请确认部署的是同一构建。
-        </div>
-      )}
-      {error && <div className="global-error">{error}</div>}
-      {contextError && (
-        <div className="error-banner">
-          <span>{contextError}</span>
-          <button type="button" className="link-button" onClick={dismissContextError}>
-            关闭
-          </button>
-        </div>
-      )}
-      {stopError && (
-        <div className="error-banner">
-          <span>停止请求失败：{stopError}</span>
-          <button type="button" className="link-button" onClick={() => setStopError(null)}>
-            关闭
-          </button>
-        </div>
-      )}
-      {stopResult && (
-        <div className="stop-banner">
-          <StatusChip
-            tone={stopResult.accepted ? "warning" : "fault"}
-            label={
-              stopResult.accepted
-                ? "STOP_REQUESTED · 网关已接受"
-                : "STOP_REQUESTED · 网关未接受"
-            }
-            detail={stopResult.device_id}
-          />
           <span>
-            目标 {stopResult.device_id ?? catalog?.active_device_id ?? "—"}；
-            物理停止未确认（{stopResult.physical_confirmation ?? "unverified"}）。
-            HTTP 成功不等于物理停止；Studio 不是硬件急停。
+            最近事件：
+            {lastEvent
+              ? formatClock(lastEvent.wall_time, preferences.timeMode)
+              : "—"}
           </span>
-          <button type="button" className="link-button" onClick={() => setStopResult(null)}>
-            关闭
-          </button>
-        </div>
-      )}
-
-      <div className="layout device-layout">
-        {currentDevice && <DeviceSidebar device={currentDevice} />}
-        <main className="page-content">
-          <Outlet />
-        </main>
+          <span>
+            产品：{buildInfo?.product_version ?? "—"} · 前端：{__STUDIO_UI_VERSION__}
+            {" · "}API：{buildInfo?.api_version ?? "—"}
+          </span>
+          <span>源码：{buildInfo?.studio_commit?.slice(0, 12) ?? "unknown"}</span>
+          <span>时钟：{preferences.timeMode === "utc" ? "UTC" : "本地"}</span>
+        </footer>
       </div>
-
-      <footer className="statusbar">
-        <span>后端设备：{catalog?.active_device_id ?? "—"}</span>
-        <span>当前设备：{currentDevice?.display_name ?? "未选择"}</span>
-        {armPiActive ? (
-          <>
-            <span>模式：{modeLabel(mode)}</span>
-            <span>映射：{robot?.mapping_version ?? "—"}</span>
-            <span>限位：{robot?.limit_version ?? "—"}</span>
-          </>
-        ) : (
-          <span>本地适配器：ArmPi（未绑定为当前设备）</span>
-        )}
-        <span>
-          最近事件：
-          {lastEvent
-            ? formatClock(lastEvent.wall_time, preferences.timeMode)
-            : "—"}
-        </span>
-        <span>
-          产品：{buildInfo?.product_version ?? "—"} · 前端：{__STUDIO_UI_VERSION__}
-          {" · "}API：{buildInfo?.api_version ?? "—"}
-        </span>
-        <span>源码：{buildInfo?.studio_commit?.slice(0, 12) ?? "unknown"}</span>
-        <span>时钟：{preferences.timeMode === "utc" ? "UTC" : "本地"}</span>
-      </footer>
     </div>
   );
 }

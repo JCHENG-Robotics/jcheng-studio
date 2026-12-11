@@ -20,7 +20,6 @@ import { PiperJoints } from "./PiperJoints";
 import { PiperOverview } from "./PiperOverview";
 import { PiperPlanned } from "./PiperPlanned";
 import { PiperProfile } from "./PiperProfile";
-import { PiperTeach } from "./PiperTeach";
 
 const ARMPI_SURFACES: Record<string, ComponentType> = {
   overview: Dashboard,
@@ -49,6 +48,9 @@ export function DeviceSurface() {
   }
 
   const route = surface ?? "";
+  if (device.id === "agilex.piper-x" && route === "teach") {
+    return <Navigate to={`/devices/${device.id}`} replace />;
+  }
   // The replay surface merged into the joints page on 2026-11-30. Keep old
   // bookmarks working and carry ?trajectory= over to the merged page.
   if (device.id === "agilex.piper-x" && route === "execute") {
@@ -92,8 +94,6 @@ export function DeviceSurface() {
         return <PiperProfile device={device} />;
       case "diagnostics":
         return <PiperDiagnostics device={device} />;
-      case "teach":
-        return <PiperTeach />;
       case "replay":
         return <PiperPlanned device={device} item={item} />;
       case "execute":
