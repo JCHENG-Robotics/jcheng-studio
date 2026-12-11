@@ -80,6 +80,7 @@ a.qc-brand:focus-visible { outline-color: var(--workbench-mark); }
 .qc-icon-button:not(:disabled):hover { background: #eff5f1; }
 
 .qc-main { max-width: 1540px; margin: 0 auto; padding: 24px 30px 22px; }
+.qc-collection-main { max-width: none; }
 .qc-main:focus { outline: none; }
 .qc-page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 19px; }
 .qc-page-heading h1 { font-size: clamp(25px, 3vw, 32px); line-height: 1.22; font-weight: 755; letter-spacing: -.035em; }

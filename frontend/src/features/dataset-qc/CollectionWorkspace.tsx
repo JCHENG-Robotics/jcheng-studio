@@ -61,7 +61,7 @@ function loadPlans() {
   return { plan: saved ?? (earlier.length === 1 ? earlier[0].plan : defaults), earlier };
 }
 
-export function CollectionWorkspace({ live, children, homeTo }: { live?: ReactNode; children: ReactNode; homeTo?: string }) {
+export function CollectionWorkspace({ live, children, homeTo, homeHref }: { live?: ReactNode; children: ReactNode; homeTo?: string; homeHref?: string }) {
   const [{ plan: initialPlan, earlier }] = useState(loadPlans);
   const [plan, setPlan] = useState(initialPlan);
   const [formVersion, setFormVersion] = useState(0);
@@ -109,7 +109,7 @@ export function CollectionWorkspace({ live, children, homeTo }: { live?: ReactNo
         main?.scrollIntoView();
       }}>跳到数据采集内容</a>
       <aside className="qc-sidebar">
-        <WorkspaceBrand homeTo={homeTo} />
+        <WorkspaceBrand homeTo={homeTo} homeHref={homeHref} />
         <p className="qc-nav-caption">数据工作区</p>
         <nav className="qc-nav" aria-label="采集页内导航">
           <button type="button" onClick={() => document.getElementById("capture-main")?.scrollIntoView()}>
@@ -128,7 +128,7 @@ export function CollectionWorkspace({ live, children, homeTo }: { live?: ReactNo
           <div className="qc-breadcrumb"><span>Studio</span><Icon name="chevron" size={13}/><span>数据采集工作台</span></div>
           <nav className="qc-topbar-actions" aria-label="工作台导航">{children}</nav>
         </header>
-        <main className="qc-main" id="capture-main" tabIndex={-1}>
+        <main className="qc-main qc-collection-main" id="capture-main" tabIndex={-1}>
           <div className="qc-page-heading">
             <div><h1>数据采集工作台</h1></div>
           </div>

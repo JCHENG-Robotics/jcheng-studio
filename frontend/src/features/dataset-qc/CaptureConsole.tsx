@@ -122,14 +122,13 @@ export function CaptureConsole({
   ] : handCamera ? [
     cameraViews[0],
     { id: "hand", label: "手部相机" },
-    ...cameras.filter((id) => id !== "hand" && id !== "top").map((id) => ({ id, label: id === "depth" ? "深度相机" : id === "ir" ? "红外相机" : id })),
   ] : singleWrist ? [
     cameraViews[0],
     { id: wristId, label: "腕部相机" },
     ...cameras.filter((id) => id !== "top" && !wristIds.includes(id)).map((id) => ({ id, label: id })),
   ] : [...cameraViews, ...cameras.filter((id) => !cameraViews.some((camera) => camera.id === id))
     .map((id) => ({ id, label: id === "right_wrist" ? "右腕部相机" : id }))];
-  const hasFeed = connected && cameras.length > 0 && status?.preview_enabled !== false;
+  const hasFeed = connected && views.some(({ id }) => cameras.includes(id)) && status?.preview_enabled !== false;
   const label = !online ? heading : finishing ? "正在收尾" : conversionDone ? "已转换" :
     status?.mode === "saving" ? "正在保存" : recording ? "录制中" : teaching ? "示教中" :
     connected ? "设备已连接" : "设备未连接";
