@@ -8,10 +8,10 @@ from glob import glob
 import json
 import logging
 from pathlib import Path
-import select
 import socket
 import sqlite3
 import struct
+import subprocess
 import threading
 import time
 
@@ -40,6 +40,7 @@ class Recorder:
         self.stop = threading.Event()
         self.latest = {}
         self.images = {}
+        self.camera_busy = set()
         self.connected = False
         self.preview = True
         self.error = None
@@ -52,7 +53,10 @@ class Recorder:
         self.workers = []
 
     def launch(self):
-        sources = [(self.receive_can, ()), (self.receive_camera, (self.primary, self.options.camera))]
+        sources = [(self.receive_can, (self.options.arm, True)),
+                   (self.receive_camera, (self.primary, self.options.camera))]
+        if not self.options.arm_only:
+            sources.append((self.receive_can, (self.options.hand, False)))
         if self.options.top:
             sources.append((self.receive_camera, ("top", self.options.top)))
         for target, args in sources:
@@ -60,46 +64,47 @@ class Recorder:
             worker.start()
             self.workers.append(worker)
 
-    def run_can(self):
-        sockets = {}
+    @staticmethod
+    def interface_up(name):
         try:
-            interfaces = (self.options.arm,) if self.options.arm_only else (self.options.arm, self.options.hand)
-            for name in interfaces:
-                bus = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
-                sockets[bus] = name
-                if name == self.options.hand:
-                    bus.setsockopt(socket.SOL_CAN_RAW, 5, 1)  # CAN_RAW_FD_FRAMES
-                bus.bind((name,))
-            while not self.stop.is_set():
-                readable, _, _ = select.select(sockets, [], [], 0.2)
-                for bus in readable:
-                    frame = bus.recv(72)
-                    stamp = time.monotonic_ns()
-                    can_id, size = struct.unpack_from("=IB", frame)
-                    if can_id & ~0x7FF:
-                        continue
-                    data = frame[8:8 + size]
-                    arm = sockets[bus] == self.options.arm
-                    with self.lock:
-                        if ((arm and can_id in ARM + (0x2A8,) and size == 8) or
-                                (not arm and can_id in HAND and size >= 52)):
-                            self.latest[can_id] = (stamp, data)
-                        if self.episode:
-                            self.episode["db"].execute(
-                                "INSERT INTO can_frames VALUES (?, ?, ?, ?)",
-                                (stamp, sockets[bus], can_id, data),
-                            )
-        finally:
-            for bus in sockets:
-                bus.close()
+            return bool(int(Path(f"/sys/class/net/{name}/flags").read_text(), 16) & 1)
+        except (OSError, ValueError):
+            return False
 
-    def receive_can(self):
+    def receive_can(self, name, arm):
         while not self.stop.is_set():
-            try:
-                self.run_can()
-            except OSError:
-                logging.exception("CAN acquisition failed")
-                self.stop.wait(1)
+            if self.interface_up(name):
+                try:
+                    self.run_can(name, arm)
+                except OSError as exc:
+                    logging.warning("CAN acquisition on %s: %s", name, exc)
+            self.stop.wait(1)
+
+    def run_can(self, name, arm):
+        with socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW) as bus:
+            if not arm:
+                bus.setsockopt(socket.SOL_CAN_RAW, 5, 1)  # CAN_RAW_FD_FRAMES
+            bus.bind((name,))
+            bus.settimeout(0.2)
+            while not self.stop.is_set():
+                try:
+                    frame = bus.recv(72)
+                except TimeoutError:
+                    continue
+                stamp = time.monotonic_ns()
+                can_id, size = struct.unpack_from("=IB", frame)
+                if can_id & ~0x7FF:
+                    continue
+                data = frame[8:8 + size]
+                with self.lock:
+                    if ((arm and can_id in ARM + (0x2A8,) and size == 8) or
+                            (not arm and can_id in HAND and size >= 52)):
+                        self.latest[can_id] = (stamp, data)
+                    if self.episode:
+                        self.episode["db"].execute(
+                            "INSERT INTO can_frames VALUES (?, ?, ?, ?)",
+                            (stamp, name, can_id, data),
+                        )
 
     def receive_camera(self, role, device):
         while not self.stop.is_set():
@@ -107,6 +112,19 @@ class Recorder:
             if len(matches) != 1:
                 self.stop.wait(1)
                 continue
+            if self.options.check_camera_owners:
+                node = str(Path(matches[0]).resolve())
+                owners = subprocess.run(
+                    ["fuser", node], capture_output=True, text=True, check=False,
+                ).stdout.split()
+                with self.lock:
+                    if owners:
+                        self.camera_busy.add(role)
+                    else:
+                        self.camera_busy.discard(role)
+                if owners:
+                    self.stop.wait(1)
+                    continue
             camera = cv2.VideoCapture(matches[0], cv2.CAP_V4L2)
             if not camera.isOpened():
                 camera.release()
@@ -175,16 +193,23 @@ class Recorder:
         now = time.monotonic_ns()
         problems = []
         primary = self.images.get(self.primary)
-        if not primary or now - primary[0] > 1_000_000_000:
-            problems.append("腕部相机尚未收到图像" if self.options.arm_only else "手部相机尚未收到图像")
-        if self.options.top and not self.top_ready():
+        camera_label = "腕部相机" if self.options.arm_only else "手部相机"
+        if self.primary in self.camera_busy:
+            problems.append(f"{camera_label}正被其他进程占用")
+        elif not primary or now - primary[0] > 1_000_000_000:
+            problems.append(f"{camera_label}尚未收到图像")
+        if "top" in self.camera_busy:
+            problems.append("俯视相机正被其他进程占用")
+        elif self.options.top and not self.top_ready():
             problems.append("俯视相机未收到画面，同步录制需要两路相机")
         sources = [(ARM, "PiPER 关节")]
         if not self.options.arm_only:
             sources.append((HAND, "灵巧手电机或触觉"))
         for ids, label in sources:
             if any(key not in self.latest or now - self.latest[key][0] > MAX_AGE_NS for key in ids):
-                problems.append(f"{label}反馈超时")
+                interface = self.options.arm if ids == ARM else self.options.hand
+                problems.append(f"{label}反馈超时" if self.interface_up(interface)
+                                else f"{label}离线（{interface} 未启用或未识别）")
         return problems
 
     def status(self):
@@ -357,6 +382,7 @@ def create_app(recorder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-camera-owners", action="store_true", help="Wait for other camera processes to release V4L2 nodes")
     parser.add_argument("--arm-only", action="store_true", help="Record a single PiPER with a wrist camera and no DexHand")
     parser.add_argument("--arm", default="can0")
     parser.add_argument("--hand", default="kcan4")
