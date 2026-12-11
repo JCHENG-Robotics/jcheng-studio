@@ -23,7 +23,10 @@ export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
     }
   }
   return <QcWorkspace snapshot={snapshot} homeTo="/"
-    captureLink={<Link className="qc-button" to="/capture-workbench">数据采集工作台</Link>}
+    captureLink={<>
+      <Link className="qc-button" to="/data-review/ckw">本机 ckw 回合审核</Link>
+      <Link className="qc-button" to="/capture-workbench">数据采集工作台</Link>
+    </>}
     headerExtra={<>
       <label className="qc-button qc-import-snapshot">导入快照
         <input aria-label="导入质检快照" type="file" accept="application/json,.json" onChange={(event)=>void importSnapshot(event)}/>

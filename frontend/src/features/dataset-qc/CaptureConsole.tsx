@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import type { CaptureDatasetKind, CaptureEpisode, CaptureStatus } from "../../api/types";
 import { Icon } from "./Icons";
 import {
@@ -45,11 +46,12 @@ interface Props {
   notice?: string;
 }
 
-function EpisodeRow({ episode, onSave, busy, readOnly }: {
+function EpisodeRow({ episode, onSave, busy, readOnly, reviewLink }: {
   episode: CaptureEpisode;
   onSave?: CaptureActions["saveEpisode"];
   busy: boolean;
   readOnly: boolean;
+  reviewLink?: string;
 }) {
   const [editing, setEditing] = useState(false);
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -61,7 +63,7 @@ function EpisodeRow({ episode, onSave, busy, readOnly }: {
   }
   return <>
     <tr>
-      <th scope="row">回合 {episode.index}</th><td>{episode.task}{episode.dataset_kind === "dual" && <div className="qc-form-note">
+      <th scope="row">回合 {episode.index}</th><td>{reviewLink ? <Link to={reviewLink}>{episode.task} · 审核</Link> : episode.task}{episode.dataset_kind === "dual" && <div className="qc-form-note">
         {episode.accepted_teleop_events == null ? "动作未核验" :
           episode.accepted_teleop_events === 0 ? "无已接收的遥操作动作" : `已接收遥操作动作 · ${episode.accepted_teleop_events} 条`}
       </div>}</td><td>{episode.frames}</td>
@@ -259,7 +261,8 @@ export function CaptureConsole({
             <thead><tr>{["回合", "任务", "帧数", "时长", ...(readOnly ? [] : ["转换选择", "备注", "操作"])]
               .map((field) => <th key={field} scope="col">{field}</th>)}</tr></thead>
             <tbody>{episodes.map((episode) => <EpisodeRow key={JSON.stringify([status?.dataset, episode.index, episode.saved_at])}
-              episode={episode} onSave={canEdit ? actions?.saveEpisode : undefined} busy={busy} readOnly={readOnly} />)}</tbody>
+              episode={episode} reviewLink={handCamera && actions ? `/data-review/ckw?episode=${episode.index}` : undefined}
+              onSave={canEdit ? actions?.saveEpisode : undefined} busy={busy} readOnly={readOnly} />)}</tbody>
           </table>
         </div> : <p className="qc-ops-note">{episodes ? "当前采集会话暂无回合。" : "暂无已连接的采集会话记录。"}</p>}
       </section>

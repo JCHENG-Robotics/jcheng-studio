@@ -11,6 +11,7 @@ import { DeviceWorkspace } from "./pages/devices/DeviceWorkspace";
 import type { QcSnapshot } from "./features/dataset-qc/model";
 
 const DataReview = lazy(() => import("./pages/DataReview").then(({ DataReview }) => ({ default: DataReview })));
+const CkwReview = lazy(() => import("./pages/CkwReview").then(({ CkwReview }) => ({ default: CkwReview })));
 const DataCapture = lazy(() => import("./pages/DataCapture").then(({ DataCapture }) => ({ default: DataCapture })));
 
 const ARMPI = "hiwonder.armpi-ultra";
@@ -29,6 +30,11 @@ function StudioRoutes() {
         <Route path="data-review" element={
           <Suspense fallback={<p className="page-loading" role="status">正在加载数据审查工作台…</p>}>
             <DataReview snapshot={reviewSnapshot} onSnapshotChange={setReviewSnapshot} />
+          </Suspense>
+        } />
+        <Route path="data-review/ckw" element={
+          <Suspense fallback={<p className="page-loading" role="status">正在加载本机回合…</p>}>
+            <CkwReview />
           </Suspense>
         } />
         <Route path="capture-workbench" element={

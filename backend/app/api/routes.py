@@ -37,7 +37,10 @@ from ..legacy_error import legacy_motion_error
 from ..service import RobotService
 from ..system_intent import require_system_intent
 
+from .ckw_review import router as ckw_review_router
+
 router = APIRouter(prefix="/api")
+router.include_router(ckw_review_router)
 
 
 def _ws_authorized(websocket: WebSocket) -> bool:

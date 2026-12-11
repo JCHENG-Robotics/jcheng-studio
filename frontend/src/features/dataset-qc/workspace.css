@@ -446,3 +446,10 @@ a.qc-brand:focus-visible { outline-color: var(--workbench-mark); }
 .qc-episode-preview .qc-form-note { margin-top: 5px; }
 .qc-original-location { margin-top: 8px; }
 .qc-original-location summary { cursor: pointer; color: var(--workbench-muted); font-size: 12px; padding-block: 5px; }
+
+.qc-review-playback { display: flex; align-items: center; gap: 12px; margin-block: 14px; }
+.qc-review-playback input { flex: 1; min-width: 0; accent-color: var(--workbench-primary); }
+.qc-review-playback output { min-width: 75px; text-align: right; font-variant-numeric: tabular-nums; }
+.qc-review-telemetry { gap: 16px; }
+.qc-review-telemetry section { border-top: 1px solid var(--workbench-border); padding-top: 8px; }
+.qc-camera-view .qc-depth-review-image { filter: brightness(14); }
