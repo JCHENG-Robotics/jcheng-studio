@@ -43,18 +43,20 @@ The Studio inventory page opens the data analysis workspace at
 `/#/data-analysis?view=collection`. The same section in the offline preview
 supports plan editing and JSON export.
 
-The analysis workspace has its own collection console. Studio reads status,
-task suggestions, and episode metadata from the active PiPER console. Its
-controls request connection, teaching, recording, episode metadata updates and
-conversion through the existing capture relay. Dual camera previews are opened
-explicitly by the operator. Each write checks the current capture state first
-and uses the existing Studio device context. Collection plans are browser-local
-planning records; they do not configure the recorder.
+The collection console uses the active PiPER device and the authenticated
+[PiPER capture relay](CAPTURE.md). Collection plans stay in the browser.
 
-The console expects the [PiPER capture API](CAPTURE.md) with episode listing,
-metadata edits and conversion. The legacy recorder variant has a narrower API.
-The standalone preview shows the controls in their offline state. It can save
-and export a collection plan without contacting the device.
+| Earlier panel capability | Dedicated collection console |
+| --- | --- |
+| Connect, disconnect, teaching, task presets, record, save or discard | In-panel controls check fresh service state and wait for observable asynchronous transitions. |
+| Camera previews and operator diagnostics | Shows every reported camera, the local preview toggle, the shared Orin preview switch, startup checks, frame count, elapsed time, FPS and loop timing. |
+| Orin pause and graceful shutdown | Pause stops following with torque held and leaves recording disposition to the service. Quit requires recording and teaching to stop; then the panel shows service progress and only confirms completion when reported. |
+| Studio episode task, note, exclusion and restore | Editable on builds with the episode API. Older builds expose a read-only session list and duration from status. |
+| Training conversion | Available on builds with the episode and conversion API. Shows service progress, result, message and output path. Conversion closes the recording session. |
+
+Start the capture stack with `tools/studio/start_capture.sh --open` to open the
+dedicated console directly. The standalone preview can save and export a
+collection plan without connecting to the device.
 
 ## Studio integration
 

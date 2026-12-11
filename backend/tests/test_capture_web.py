@@ -54,12 +54,22 @@ class _CaptureHandler(BaseHTTPRequestHandler):
         self._record(body)
         path = urlsplit(self.path).path
         if method == "GET" and path == "/api/status":
+            if self.server.legacy:  # type: ignore[attr-defined]
+                self._send(200, {
+                    "connected": True,
+                    "mode": self.server.mode,
+                    "episode_index": 1,
+                    "episodes": [{"index": 0, "task": "托盘插入", "frames": 45, "seconds": 1.5}],
+                    "preview_enabled": False,
+                    "loop_hz": 30.0,
+                })
+                return
             self._send(
                 200,
                 {
                     "ok": True,
                     "connected": True,
-                    "mode": "recording",
+                    "mode": self.server.mode,
                     "dataset": "/tmp/ds",
                     "episodes": 2,
                     "conversion": {"state": "idle"},
@@ -67,9 +77,12 @@ class _CaptureHandler(BaseHTTPRequestHandler):
             )
             return
         if method == "GET" and path == "/api/tasks":
-            self._send(200, {"ok": True, "tasks": ["矿石分拣", "整理桌面"]})
+            self._send(200, {"tasks": ["矿石分拣", "整理桌面"]})
             return
         if method == "GET" and path == "/api/episodes":
+            if self.server.legacy:  # type: ignore[attr-defined]
+                self._send(404, {"error": "No separate episode API"})
+                return
             self._send(
                 200,
                 {
@@ -99,6 +112,9 @@ class _CaptureHandler(BaseHTTPRequestHandler):
             "/api/episode/stop",
             "/api/teleop/start",
             "/api/teleop/stop",
+            "/api/preview",
+            "/api/pause",
+            "/api/quit",
         }:
             self._send(200, {"ok": True, "path": path, "body": body})
             return
@@ -136,6 +152,8 @@ class _CaptureHandler(BaseHTTPRequestHandler):
 def capture_server():
     server = ThreadingHTTPServer(("127.0.0.1", 0), _CaptureHandler)
     server.requests = []  # type: ignore[attr-defined]
+    server.mode = "recording"  # type: ignore[attr-defined]
+    server.legacy = False  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -237,3 +255,33 @@ def test_upstream_client_error_maps_to_400(capture_server) -> None:
     with pytest.raises(CaptureWebError) as excinfo:
         client.status()
     assert excinfo.value.status == 401
+
+
+def test_legacy_status_and_episode_read_only_fallback(capture_server) -> None:
+    capture_server.legacy = True
+    with TestClient(create_app(settings=_settings(capture_server))) as client:
+        status = client.get("/api/capture/status").json()
+        assert status["ok"] is True
+        assert status["episode_count"] == 1
+        assert status["preview_enabled"] is False
+        assert status["loop_hz"] == 30.0
+        assert client.get("/api/capture/episodes").status_code == 400
+        assert client.get("/api/capture/episodes?allow_legacy_status=true").json() == {
+            "ok": True,
+            "editable": False,
+            "episodes": [{"index": 0, "task": "托盘插入", "frames": 45, "duration_s": 1.5}],
+        }
+
+
+def test_routes_guard_quit_and_relay_preview_and_pause(capture_server) -> None:
+    with TestClient(create_app(settings=_settings(capture_server))) as client:
+        assert client.post("/api/capture/preview", json={"enabled": "false"}).status_code == 422
+        assert client.post("/api/capture/preview", json={"enabled": False}).json()["body"] == {"enabled": False}
+        assert client.post("/api/capture/pause").json()["path"] == "/api/pause"
+        for mode in ("recording", "teleop", "saving", "finalizing"):
+            capture_server.mode = mode
+            response = client.post("/api/capture/quit")
+            assert response.json()["error"]["details"]["upstream_status"] == 409
+        assert not any(r["path"] == "/api/quit" for r in capture_server.requests)
+        capture_server.mode = "converted"
+        assert client.post("/api/capture/quit").json()["path"] == "/api/quit"

@@ -21,7 +21,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from .. import __version__
 from ..adapters.capture_web import CaptureWebClient, CaptureWebError
@@ -861,6 +861,10 @@ class CaptureEpisodeStopIn(BaseModel):
     save: bool = True
 
 
+class CapturePreviewIn(BaseModel):
+    enabled: StrictBool
+
+
 def _capture_client(request: Request) -> CaptureWebClient:
     client = getattr(request.app.state, "capture", None)
     if client is None:
@@ -898,8 +902,10 @@ def capture_tasks(request: Request) -> dict[str, Any]:
 
 
 @router.get("/capture/episodes")
-def capture_episodes(request: Request) -> dict[str, Any]:
-    return _capture_call(_capture_client(request).episodes)
+def capture_episodes(request: Request, allow_legacy_status: bool = False) -> dict[str, Any]:
+    return _capture_call(
+        lambda: _capture_client(request).episodes(allow_legacy_status=allow_legacy_status)
+    )
 
 
 @router.patch("/capture/episodes/{index}")
@@ -950,6 +956,21 @@ def capture_teleop_start(request: Request) -> dict[str, Any]:
 @router.post("/capture/teleop/stop")
 def capture_teleop_stop(request: Request) -> dict[str, Any]:
     return _capture_call(lambda: _capture_client(request).teleop_stop())
+
+
+@router.post("/capture/preview")
+def capture_preview(body: CapturePreviewIn, request: Request) -> dict[str, Any]:
+    return _capture_call(lambda: _capture_client(request).set_preview(enabled=body.enabled))
+
+
+@router.post("/capture/pause")
+def capture_pause(request: Request) -> dict[str, Any]:
+    return _capture_call(_capture_client(request).pause)
+
+
+@router.post("/capture/quit")
+def capture_quit(request: Request) -> dict[str, Any]:
+    return _capture_call(_capture_client(request).quit)
 
 
 @router.post("/capture/convert")

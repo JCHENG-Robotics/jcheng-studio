@@ -207,7 +207,7 @@ start_all() {
     else
         start_studio
     fi
-    local url="http://127.0.0.1:$STUDIO_PORT/devices/agilex.piper-x/teach"
+    local url="http://127.0.0.1:$STUDIO_PORT/#/data-analysis?view=collection"
     cat <<EOF
 
 PiPER capture surface: $url

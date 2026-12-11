@@ -571,8 +571,9 @@ export const api = {
   async captureTasks(): Promise<CaptureTasks> {
     return request<CaptureTasks>("/api/capture/tasks");
   },
-  async captureEpisodes(): Promise<CaptureEpisodesPayload> {
-    return request<CaptureEpisodesPayload>("/api/capture/episodes");
+  async captureEpisodes(allowLegacyStatus = false): Promise<CaptureEpisodesPayload> {
+    const query = allowLegacyStatus ? "?allow_legacy_status=true" : "";
+    return request<CaptureEpisodesPayload>(`/api/capture/episodes${query}`);
   },
   async capturePatchEpisode(
     index: number,
@@ -609,6 +610,18 @@ export const api = {
   },
   async captureTeleopStop(): Promise<Record<string, unknown>> {
     return request("/api/capture/teleop/stop", { method: "POST" });
+  },
+  async captureSetPreview(enabled: boolean): Promise<Record<string, unknown>> {
+    return request("/api/capture/preview", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
+  },
+  async capturePause(): Promise<Record<string, unknown>> {
+    return request("/api/capture/pause", { method: "POST" });
+  },
+  async captureQuit(): Promise<Record<string, unknown>> {
+    return request("/api/capture/quit", { method: "POST" });
   },
   async captureConvert(): Promise<Record<string, unknown>> {
     return request("/api/capture/convert", { method: "POST" });

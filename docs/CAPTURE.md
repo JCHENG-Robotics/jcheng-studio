@@ -8,9 +8,9 @@
 > validation, not training data; the wrist-camera power-cycle failure mode was
 > not exercised.
 
-The PiPER X workspace exposes a `teach` surface at
-`/devices/agilex.piper-x/teach`. It is the visualization and edit front end for
-the operator-side capture service (`piper_web.py` on the Orin). Studio never
+Start at `/#/data-analysis?view=collection` in Studio for the dedicated
+collection console. The earlier PiPER X `teach` route remains available at
+`/devices/agilex.piper-x/teach`. Both use the operator-side capture service (`piper_web.py` on the Orin). Studio never
 opens a camera, CAN bus or DDS domain; every action is HTTP on loopback with a
 shared token.
 
@@ -23,6 +23,7 @@ browser (Studio surface)
   POST /api/capture/episode/start|stop         (recording control)
   PATCH/DELETE /api/capture/episodes/{i}       (edit / exclude one episode)
   POST /api/capture/convert                    (build the training dataset)
+  POST /api/capture/preview|pause|quit         (dedicated console controls)
         │  Studio backend (urllib, loopback + X-Piper-Token)
         ▼
   capture service (piper_web.py, Orin)
