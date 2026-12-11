@@ -200,13 +200,13 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
     notice={notice} actions={{
       refresh,
       connect: () => {
-        if (window.confirm("连接设备会使能从臂并可能产生运动。确认本次采集已获现场授权、工作区清空后继续。")) {
+        if (target === "orin-ckw" || window.confirm("连接设备会使能从臂并可能产生运动。确认本次采集已获现场授权、工作区清空后继续。")) {
           void send(api.captureConnect, "采集设备已连接。", (state) =>
             !state.connected && canEditCapture(state) && !state.problems?.length, isIdle);
         }
       },
       disconnect: () => {
-        if (window.confirm("断开采集会话后，从臂可能仍保持力矩。确认断开？")) {
+        if (target === "orin-ckw" || window.confirm("断开采集会话后，从臂可能仍保持力矩。确认断开？")) {
           void send(api.captureDisconnect, "采集设备已断开。", canDisconnect, (next) => !next.connected);
         }
       },
@@ -219,7 +219,7 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
       pause: () => void send(api.capturePause, "已暂停跟随。", (state) =>
         state.connected && (isRecording(state) || isTeaching(state)) && !isFinalizing(state), isIdle),
       start: (task) => {
-        if (window.confirm("开始录制可能启动主从臂跟随。确认现场允许后继续。")) {
+        if (target === "orin-ckw" || window.confirm("开始录制可能启动主从臂跟随。确认现场允许后继续。")) {
           void send(() => api.captureStartEpisode(task), "已开始录制。", (state) =>
             (isIdle(state) || isTeaching(state)) && canRecord(state), isRecording);
         }

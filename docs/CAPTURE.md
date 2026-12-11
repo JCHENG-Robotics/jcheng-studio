@@ -203,3 +203,27 @@ Thor 的 Studio 入口使用本机 `127.0.0.1:18084` 转发至 Thor 的 `127.0.0
 FlowDAgger 继续使用 `8081`。Thor 上的 `jcheng-studio-thor-capture.service` 目前
 以待机模式运行。端口独立，机械臂和相机仍须独占使用。在开启实采前先交接设备，
 确认其他任务已释放 CAN 控制和相机，再启动采集硬件体检。
+
+### 本机 · ckw 的同步原始回合
+
+本机采集服务入口为 `tools/studio/ckw_capture.py`。依赖 OpenCV、FastAPI 和
+Uvicorn，以及两路可读取的 SocketCAN 接口和一台 V4L2 手部相机。设置
+`JCHENG_CAPTURE_ORIN_CKW_URL=http://127.0.0.1:18087` 启动 Studio。
+
+```bash
+python tools/studio/ckw_capture.py \
+  --arm can0 --hand kcan4 \
+  --camera /dev/v4l/by-id/usb-Generic_USB_camera_200901010001-video-index0 \
+  --root ~/.local/share/jcheng/ckw-capture
+```
+
+录制器被动读取 CAN，使用主机单调时钟标记收到的反馈和读出的相机图像。
+`observations` 每行包含一张手部 JPEG、六轴反馈角度（毫度）、四路手部传感器
+原始角度，以及带时间戳的关节、电机和触觉 CAN 反馈。每路状态均须在相机读出
+之前到达，且距相机读出不超过 150 ms，否则该图像计入回合元数据中的丢帧数。
+`can_frames` 独立保留回合中的原始标准数据帧。时间戳表示主机观测时间，
+相机曝光和设备内部采样时间需要硬件时钟才能测得。
+
+每次保存生成一个 `episode-*.sqlite3` 文件，回合列表在服务重启后从这些文件加载。
+原始观察回合可用于提取和后续整理。训练动作、外部控制指令及特定训练格式转换
+需要独立的采集或转换流程。
