@@ -334,50 +334,49 @@ devices:
         description: 完整档案、关节表、来源、固件差异、配件、能力、阶段前置与功能状态。
 
   - id: rokae.ar5
-    display_name: Rokae AR5
-    vendor: Rokae
-    model: AR5
-    category: arm
-    platform_status: planned
+    display_name: 钛虎 AGX
+    vendor: 钛虎
+    model: AGX / ERCS
+    category: mobile_manipulator
+    platform_status: experimental
     data_status: partial
-    summary: >-
-      7 自由度力控人形臂，EtherCAT。生态第二阶段双臂；身份门禁（P4）未通过，
-      本地无 SDK、URDF、控制器或实测数据，不写后端代码。
-    profile_ref: jcheng-devices/registry/devices/rokae.ar5.yaml
-    profile_sha256: "3667d1800f72c80784acd2a08ce580812fd7754be32d4461c3b08b087783ba14"
-    profile_version: "0.3.0"
+    summary: 双臂、夹爪、机身、头部和底盘由 ERCS 管理；Studio 提供 NRP 状态和数据采集入口。
+    profile_ref: ERCS 操作台与 NRP 接口
     binding:
-      kind: none
-      note: 无本地接入；P4 六项身份门禁全部未确认前保持 planned。
+      kind: agx_nrp
+      note: NRP 镜像提供只读状态；动作、租约与停止由原 ERCS 操作台负责。
     capabilities:
-      - arm.position_control
       - arm.joint_feedback
+      - arm.position_control
     facts:
-      - {label: 自由度, value: "7（厂商公布）"}
-      - {label: 额定负载, value: "5 kg（厂商公布）"}
-      - {label: 工作半径, value: "683 mm（厂商公布）"}
-      - {label: 总线, value: "EtherCAT（厂商公布；主站/实时性未确认）"}
-      - {label: 力控, value: "关节力矩传感器标配（厂商公布）"}
-      - {label: 验证状态, value: "Unverified：无本地资产"}
+      - {label: 控制栈, value: "ERCS Core / Operator"}
+      - {label: 状态接口, value: "NRP ERCS 只读镜像"}
+      - {label: 录制素材, value: "头部、左腕、右腕 RGB 与 ERCS 状态"}
+      - {label: 采集模式, value: "观测与原生遥操作回合"}
     contexts:
-      - {label: 身份门禁, value: "厂商/型号、控制器拓扑、SDK 与许可、EtherCAT 实时性、URDF/符号/限位、夹爪，六项待确认。"}
-      - {label: 平台角色, value: "第二阶段双臂；单臂只读与 plan-only 在 P5。"}
-    sources:
-      - "https://www.rokae.com/en/product/show/595/"
+      - {label: 运动授权, value: "ERCS 负责操作员、租约和安全检查。"}
+      - {label: 物理急停, value: "以 ERCS 刷新的硬件报告为准；未知状态视为未知。"}
+      - {label: 工作区键, value: "沿用旧注册键以兼容现有控制台和书签。"}
+    sources: []
     functions:
       - id: overview
         title: 总览
         route: ""
         capability: arm.joint_feedback
         access: read
-        implementation: planned
-        phase: P4
-        description: 身份门禁清单与平台计划；不接后端。
+        implementation: available
+        description: NRP 镜像、急停知识状态与录制回合。
+      - id: capture
+        title: 数据采集
+        route: "capture"
+        capability: arm.joint_feedback
+        access: read
+        implementation: available
+        description: 进入钛虎 AGX 的三路相机预览和 NRP 录制工作台。
       - id: profile
         title: 设备档案
         route: "profile"
         capability: arm.position_control
         access: static
-        implementation: planned
-        phase: P4
-        description: 厂商公开事实与未确认项；不是本地能力声明。
+        implementation: available
+        description: 现场控制栈、状态来源和控制边界。

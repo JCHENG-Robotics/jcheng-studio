@@ -12,9 +12,9 @@ TARGETS = {
 }
 
 
-def configured_targets(timeout_s):
+def configured_targets(timeout_s, *, targets=TARGETS):
     clients = {}
-    for target in TARGETS:
+    for target in targets:
         prefix = "JCHENG_CAPTURE_" + target.upper().replace("-", "_")
         url = os.getenv(f"{prefix}_URL", "").strip()
         if url:

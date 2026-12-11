@@ -565,6 +565,10 @@ export const api = {
       body: JSON.stringify({ note }),
     });
   },
+  async agxNrpStatus() {
+    return request<import("./types").AgxNrpStatus>("/api/agx/nrp-status");
+  },
+
   async captureTargets() {
     return request<{ targets: { id: string; label: string; configured: boolean }[] }>("/api/capture/targets");
   },

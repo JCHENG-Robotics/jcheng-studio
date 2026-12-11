@@ -175,16 +175,10 @@ class DeviceOperations:
         active_device_id: str,
     ) -> dict[str, str]:
         kind = device.binding_kind
+        if kind == "agx_nrp":
+            return {"kind": kind, "status": READ_ONLY, "detail": device.binding_note}
         if kind == "none" or device.platform_status == "planned":
-            return {
-                "kind": kind,
-                "status": PLANNED,
-                "detail": (
-                    "P4 身份门禁未通过；不接后端，不写运行时代码。"
-                    if device.id.startswith("rokae.")
-                    else device.binding_note
-                ),
-            }
+            return {"kind": kind, "status": PLANNED, "detail": device.binding_note}
         if not active:
             return {
                 "kind": kind,
@@ -295,6 +289,8 @@ class DeviceOperations:
             return PLANNED, f"运行面未实现{phase}；入口保留，避免功能消失。"
         if function.access == "static":
             return AVAILABLE, "设备档案为只读快照，不需要运行时接入。"
+        if device.binding_kind == "agx_nrp":
+            return READ_ONLY, device.binding_note
         if not active:
             if device.platform_status == "planned":
                 return PLANNED, "身份门禁未通过；不接后端。"

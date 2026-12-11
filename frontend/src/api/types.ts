@@ -1396,6 +1396,17 @@ export interface CaptureProgress {
 
 export type CaptureDatasetKind = "observation" | "dual";
 
+export interface AgxNrpStatus {
+  workbench_url: string;
+  connected: boolean;
+  stale: boolean;
+  as_of: string | null;
+  software_estop: boolean | null;
+  physical_estop: boolean | null;
+  motion_blocked: boolean | null;
+  episode_state: string | null;
+}
+
 export interface CaptureStatus {
   teleop?: { ready: boolean; state: string };
   dataset_kind?: CaptureDatasetKind | null;

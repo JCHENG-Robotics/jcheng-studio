@@ -146,6 +146,14 @@ def _busy_reason(console: ConsoleConfig, child: FastAPI) -> str | None:
         return "STATUS_UNKNOWN"
     if snapshot:
         return "LEASE_ACTIVE"
+    if console.device_id == "rokae.ar5":
+        capture = getattr(child.state, "capture_targets", {}).get("titan-agx")
+        if capture is not None:
+            try:
+                if capture.status().get("mode") not in {"idle", "disconnected"}:
+                    return "CAPTURE_CONNECTED"
+            except (OSError, RuntimeError, ValueError):
+                return "STATUS_UNKNOWN"
     if not console.piper_replay:
         return None
     try:

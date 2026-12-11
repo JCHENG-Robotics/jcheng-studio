@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any, Callable
@@ -18,6 +19,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from . import __version__
+from .adapters.agx_nrp import AgxNrpClient
 from .adapters.capture_web import CaptureWebClient
 from .adapters.capture_targets import CaptureGroup, configured_targets
 from .adapters.hardware import HardwareAdapter
@@ -165,10 +167,14 @@ def create_app(
         else None
     )
 
-    app.state.capture_targets = (
-        configured_targets(resolved.capture_timeout_s)
-        if resolved.device_id == "agilex.piper-x" else {}
-    )
+    if resolved.device_id == "agilex.piper-x":
+        app.state.capture_targets = configured_targets(resolved.capture_timeout_s)
+    elif resolved.device_id == "rokae.ar5":
+        app.state.capture_targets = configured_targets(resolved.capture_timeout_s, targets=("titan-agx",))
+    else:
+        app.state.capture_targets = {}
+    nrp_url = os.getenv("JCHENG_AGX_NRP_URL", "").strip()
+    app.state.agx_nrp = AgxNrpClient(nrp_url) if nrp_url else None
 
     if cors:
         app.add_middleware(

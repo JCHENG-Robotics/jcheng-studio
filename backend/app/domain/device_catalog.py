@@ -24,7 +24,7 @@ import yaml
 
 CATALOG_SCHEMA_VERSION = 1
 
-BINDING_KINDS = {"local_armpi", "gateway_v1", "none"}
+BINDING_KINDS = {"local_armpi", "gateway_v1", "agx_nrp", "none"}
 PLATFORM_STATUSES = {"frozen", "experimental", "planned"}
 DATA_STATUSES = {"measured", "partial", "unknown"}
 ACCESS_MODES = {"read", "intent", "offline", "static"}

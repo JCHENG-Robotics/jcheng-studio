@@ -12,8 +12,8 @@ import { TaskTakeover } from "../TaskTakeover";
 import { TeleopPanel } from "../Teleop";
 import { TrajectoryInspector } from "../TrajectoryInspector";
 import { VisualWorkbench } from "../VisualWorkbench";
-import { Ar5Overview } from "./Ar5Overview";
-import { Ar5Profile } from "./Ar5Profile";
+import { TitanAgxOverview } from "./TitanAgxOverview";
+import { TitanAgxProfile } from "./TitanAgxProfile";
 import { PiperDiagnostics } from "./PiperDiagnostics";
 import { PiperExecute } from "./PiperExecute";
 import { PiperJoints } from "./PiperJoints";
@@ -106,9 +106,11 @@ export function DeviceSurface() {
   if (device.id === "rokae.ar5") {
     switch (item.id) {
       case "overview":
-        return <Ar5Overview device={device} />;
+        return <TitanAgxOverview />;
+      case "capture":
+        return <Navigate to="/capture-workbench?target=titan-agx" replace />;
       case "profile":
-        return <Ar5Profile device={device} />;
+        return <TitanAgxProfile device={device} />;
       default:
         return <UnavailableSurface device={device.display_name} title={item.title} />;
     }

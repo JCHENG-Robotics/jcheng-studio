@@ -899,6 +899,17 @@ def _capture_call(call: Any) -> dict[str, Any]:
         ) from exc
 
 
+@router.get("/agx/nrp-status")
+def agx_nrp_status(request: Request) -> dict[str, Any]:
+    client = request.app.state.agx_nrp
+    if client is None:
+        raise ServiceError("AGX_NRP_UNCONFIGURED", "钛虎 AGX 的 NRP 镜像尚未配置。", status_code=503)
+    try:
+        return client.status()
+    except (OSError, ValueError) as exc:
+        raise ServiceError("AGX_NRP_UNAVAILABLE", "无法读取钛虎 AGX 的 NRP 镜像。", status_code=502) from exc
+
+
 @router.get("/capture/targets")
 def capture_targets(request: Request) -> dict[str, Any]:
     return {"targets": [

@@ -98,9 +98,14 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
     assert piper_functions["teach"]["status"] == "not_connected"
     assert piper_functions["replay"]["status"] == "planned"
 
-    ar5 = devices["rokae.ar5"]
-    assert ar5["binding"]["status"] == "planned"
-    assert all(function["status"] == "planned" for function in ar5["functions"])
+    agx = devices["rokae.ar5"]
+    assert agx["display_name"] == "钛虎 AGX"
+    assert agx["binding"]["kind"] == "agx_nrp"
+    assert {item["id"]: item["status"] for item in agx["functions"]} == {
+        "overview": "read_only",
+        "capture": "read_only",
+        "profile": "available",
+    }
 
 
 def test_device_detail_and_unknown_device(client) -> None:
