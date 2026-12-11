@@ -31,6 +31,7 @@ interface Props {
   heading?: string;
   singleWrist?: boolean;
   handCamera?: boolean;
+  ercsCapture?: boolean;
   detail?: string;
   status?: CaptureStatus;
   tasks?: string[];
@@ -87,7 +88,7 @@ function EpisodeRow({ episode, onSave, busy, readOnly }: {
 
 export function CaptureConsole({
   heading = "离线预览", detail, status, tasks = [], episodes, readOnly = false, ended = false,
-  actions, busy = false, problem, notice, singleWrist = false, handCamera = false,
+  actions, busy = false, problem, notice, singleWrist = false, handCamera = false, ercsCapture = false,
 }: Props) {
   const [task, setTask] = useState("");
   const [preview, setPreview] = useState(false);
@@ -100,11 +101,16 @@ export function CaptureConsole({
   const conversionDone = status?.conversion?.state === "done";
   const finishing = !!status && isFinalizing(status);
   const available = !!actions && !busy && online;
-  const recordingReady = available && !!status && canRecord(status) && (!handCamera || !status.problems?.length);
+  const observationOnly = handCamera || ercsCapture;
+  const recordingReady = available && !!status && canRecord(status) && (!observationOnly || !status.problems?.length);
   const cameras = status?.cameras ?? [];
   const wristIds = ["wrist", "left_wrist", "right_wrist"];
   const wristId = wristIds.find((id) => cameras.includes(id)) ?? "wrist";
-  const views = handCamera ? [
+  const views = ercsCapture ? [
+    { id: "head", label: "头部相机" },
+    { id: "left_wrist", label: "左腕部相机" },
+    { id: "right_wrist", label: "右腕部相机" },
+  ] : handCamera ? [
     cameraViews[0],
     { id: "hand", label: "手部相机" },
     ...cameras.filter((id) => id !== "hand" && id !== "top").map((id) => ({ id, label: id })),
@@ -202,13 +208,13 @@ export function CaptureConsole({
                 !canEditCapture(status) || !!status.problems?.length} onClick={actions?.connect}>连接设备</button>
               <button type="button" className="qc-button" disabled={!available || !status || !canDisconnect(status)}
                 onClick={actions?.disconnect}>断开设备</button>
-              {!handCamera && <><button type="button" className="qc-button" disabled={!recordingReady || !idle} onClick={actions?.startTeaching}>开始示教</button>
+              {!observationOnly && <><button type="button" className="qc-button" disabled={!recordingReady || !idle} onClick={actions?.startTeaching}>开始示教</button>
               <button type="button" className="qc-button" disabled={!available || !teaching || finishing} onClick={actions?.stopTeaching}>结束示教</button>
               {typeof status?.preview_enabled === "boolean" && <button type="button" className="qc-button qc-capture-pause"
                 disabled={!available || finishing || !connected || (!recording && !teaching)}
                 onClick={actions?.pause}>暂停跟随</button>}</>}
             </div>
-            {!handCamera && typeof status?.preview_enabled === "boolean" && <p className="qc-form-note">暂停跟随时，从臂保持力矩，当前录制由服务保存。</p>}
+            {!observationOnly && typeof status?.preview_enabled === "boolean" && <p className="qc-form-note">暂停跟随时，从臂保持力矩，当前录制由服务保存。</p>}
             <div className="qc-collection-actions">
               <button type="button" className="qc-button qc-primary" disabled={!recordingReady || !(idle || teaching) || !task.trim()}
                 onClick={() => actions?.start(task.trim())}>开始录制</button>
@@ -226,7 +232,7 @@ export function CaptureConsole({
           <div><h2>已录回合</h2><p className="qc-form-note">{episodes ? `${episodes.length} 条 · 回合编号以当前采集列表为准` : "采集服务提供回合列表和备注。"}</p></div>
           {actions && <button type="button" className="qc-button" onClick={actions.refresh}>刷新列表</button>}
         </div>
-        {readOnly && <p className="qc-ops-note">{handCamera ? "每个已保存回合包含手部图像和同一时间轴上的单臂、灵巧手反馈。" : "当前 Orin 版本提供只读回合列表。备注、排除和单独转换需要支持素材管理的服务版本。"}</p>}
+        {readOnly && <p className="qc-ops-note">{handCamera ? "每个已保存回合包含手部图像和同一时间轴上的单臂、灵巧手反馈。" : "当前入口提供只读回合列表。"}</p>}
         {episodes?.length ? <div className="qc-ops-table-wrap" tabIndex={0} role="region" aria-label="采集回合列表">
           <table className={readOnly ? "qc-ops-table qc-capture-readonly" : "qc-ops-table"}>
             <thead><tr>{["回合", "任务", "帧数", "时长", ...(readOnly ? [] : ["转换选择", "备注", "操作"])]
@@ -237,7 +243,7 @@ export function CaptureConsole({
         </div> : <p className="qc-ops-note">{episodes ? "当前采集会话暂无回合。" : "暂无已连接的采集会话记录。"}</p>}
       </section>
 
-      {!handCamera && <section className="qc-panel qc-ops-panel" aria-label="转换和收尾">
+      {!observationOnly && <section className="qc-panel qc-ops-panel" aria-label="转换和收尾">
         <div className="qc-ops-heading">
           <h2>转换和收尾</h2>
           <div className="qc-collection-actions">

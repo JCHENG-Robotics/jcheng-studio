@@ -232,3 +232,18 @@ python tools/studio/ckw_capture.py \
 每次保存生成一个 `episode-*.sqlite3` 文件，回合列表在服务重启后从这些文件加载。
 原始观察回合可用于提取和后续整理。训练动作、外部控制指令及特定训练格式转换
 需要独立的采集或转换流程。
+
+### 钛虎 AGX 的独立采集入口
+
+Studio 通过 `JCHENG_CAPTURE_TITAN_AGX_URL=http://127.0.0.1:18088` 访问 SSH
+转发到 AGX 的 `127.0.0.1:18088`。AGX 上的
+`jcheng-studio-agx-capture.service` 运行 `tools/studio/ercs_capture.py`，
+使用 NRP 自带的录制与素材打包功能。NRP 原服务继续监听 `8766`，Operator 服务继续
+监听 `8765`。适配层从现有 Operator 相机数据流读取预览。
+
+当前入口提供观察回合。它保存头部、左腕、右腕的 RGB 视频及 ERCS 的机器人状态。
+状态和素材沿用 AGX 的原生数据目录。回合列表显示三路相机中最少的帧数，
+每路的独立计数保存在素材清单中。训练用的双流回合仍由 NRP 遥操作流程建立。
+
+两个网页入口共享同一个 NRP 录制器。Studio 在检测到其他活动回合时拒绝开始，
+结束和丢弃前核对当前回合的编号。请从启动本回合的入口结束录制。

@@ -51,7 +51,7 @@ function CollectionLive() {
     </section>
     {target?.configured
       ? <OrinCaptureSession key={`${consoles?.context}:${target.id}`} target={target.id} label={target.label} />
-      : <CaptureConsole handCamera={target?.id === "orin-ckw"}
+      : <CaptureConsole ercsCapture={target?.id === "titan-agx"} handCamera={target?.id === "orin-ckw"}
           singleWrist={target?.id === "thor"}
           detail={target?.id === "orin-ckw" ? "本机 · ckw · PiPER 单臂 + 灵巧手" : undefined}
           heading={target ? `${target.label} · 待接入` : "正在读取采集主机"} />}

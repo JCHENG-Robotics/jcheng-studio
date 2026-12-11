@@ -172,7 +172,7 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
       if (!mounted.current) return false;
       onAccepted?.(before);
       if (expected) {
-        pendingAction.current = { expected, before, deadline: Date.now() + 30000, done: submitted };
+        pendingAction.current = { expected, before, deadline: Date.now() + (target === "titan-agx" ? 200000 : 30000), done: submitted };
         setPending(true);
         setNotice("请求已发送，等待采集服务确认。");
       } else {
@@ -192,7 +192,8 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
     }
   }
 
-  return <CaptureConsole singleWrist={target === "thor"} handCamera={target === "orin-ckw"}
+  const observationOnly = target === "orin-ckw" || target === "titan-agx";
+  return <CaptureConsole ercsCapture={target === "titan-agx"} singleWrist={target === "thor"} handCamera={target === "orin-ckw"}
     detail={target === "orin-ckw" ? "本机 · ckw · PiPER 单臂 + 灵巧手" : label ? `采集主机 · ${label}` : undefined} heading={waiting ? "正在读取采集状态" :
     sessionEnded ? "收尾已完成" : "采集服务当前不可用"}
     status={sessionEnded ? finalizedStatus.current : status} ended={sessionEnded} tasks={tasks} episodes={episodes?.episodes} readOnly={episodes?.editable === false}
@@ -200,13 +201,13 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
     notice={notice} actions={{
       refresh,
       connect: () => {
-        if (target === "orin-ckw" || window.confirm("连接设备会使能从臂并可能产生运动。确认本次采集已获现场授权、工作区清空后继续。")) {
+        if (observationOnly || window.confirm("连接设备会使能从臂并可能产生运动。确认本次采集已获现场授权、工作区清空后继续。")) {
           void send(api.captureConnect, "采集设备已连接。", (state) =>
             !state.connected && canEditCapture(state) && !state.problems?.length, isIdle);
         }
       },
       disconnect: () => {
-        if (target === "orin-ckw" || window.confirm("断开采集会话后，从臂可能仍保持力矩。确认断开？")) {
+        if (observationOnly || window.confirm("断开采集会话后，从臂可能仍保持力矩。确认断开？")) {
           void send(api.captureDisconnect, "采集设备已断开。", canDisconnect, (next) => !next.connected);
         }
       },
@@ -219,7 +220,7 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
       pause: () => void send(api.capturePause, "已暂停跟随。", (state) =>
         state.connected && (isRecording(state) || isTeaching(state)) && !isFinalizing(state), isIdle),
       start: (task) => {
-        if (target === "orin-ckw" || window.confirm("开始录制可能启动主从臂跟随。确认现场允许后继续。")) {
+        if (observationOnly || window.confirm("开始录制可能启动主从臂跟随。确认现场允许后继续。")) {
           void send(() => api.captureStartEpisode(task), "已开始录制。", (state) =>
             (isIdle(state) || isTeaching(state)) && canRecord(state), isRecording);
         }
