@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { AuthGate } from "./components/AuthGate";
@@ -8,6 +9,8 @@ import { DeviceSurface } from "./pages/devices/DeviceSurface";
 import { DeviceWorkspace } from "./pages/devices/DeviceWorkspace";
 import { DataCollection } from "./pages/DataCollection";
 
+const DataAnalysis = lazy(() => import("./pages/DataAnalysis").then(({ DataAnalysis }) => ({ default: DataAnalysis })));
+
 const ARMPI = "hiwonder.armpi-ultra";
 
 function StudioRoutes() {
@@ -15,6 +18,11 @@ function StudioRoutes() {
   return (
     <DeviceCatalogProvider>
       <Routes>
+        <Route path="data-analysis" element={
+          <Suspense fallback={<p className="page-loading">正在加载数据分析工作台…</p>}>
+            <DataAnalysis />
+          </Suspense>
+        } />
         <Route element={<AppShell />}>
           <Route index element={<DevicePicker />} />
           <Route path="data-collection" element={<DataCollection />} />

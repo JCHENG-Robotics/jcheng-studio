@@ -11,7 +11,8 @@ function loadSnapshot() {
 
 const root = createRoot(document.getElementById("root")!);
 try {
-  root.render(<QcWorkspace snapshot={loadSnapshot()} />);
+  const view = new URLSearchParams(window.location.search).get("view");
+  root.render(<QcWorkspace snapshot={loadSnapshot()} initialPage={view === "collection" ? "collection" : "overview"} />);
 } catch {
   root.render(
     <main style={{ maxWidth: 560, margin: "12vh auto", padding: 24, fontFamily: "system-ui" }}>

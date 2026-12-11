@@ -1,4 +1,4 @@
-# Dataset quality workspace preview
+# Data analysis workspace
 
 Run the separate React preview from `frontend`.
 
@@ -36,12 +36,32 @@ Candidate lists capture episode IDs and the snapshot revision. An episode must
 pass both structural and visual checks to enter a candidate list. Formal
 training admission is supplied separately.
 
+## Collection on Studio
+
+The Studio inventory page opens the data analysis workspace at
+`/#/data-analysis`. Select **数据采集** beneath the overview, or open
+`/#/data-analysis?view=collection`. The same section in the offline preview
+supports plan editing and JSON export.
+
+The analysis workspace has its own collection console. Studio reads status,
+task suggestions, and episode metadata from the active PiPER console. Its
+controls request connection, teaching, recording, episode metadata updates and
+conversion through the existing capture relay. Dual camera previews are opened
+explicitly by the operator. Each write checks the current capture state first
+and uses the existing Studio device context. Collection plans are browser-local
+planning records; they do not configure the recorder.
+
+The console expects the [PiPER capture API](CAPTURE.md) with episode listing,
+metadata edits and conversion. The legacy recorder variant has a narrower API.
+The standalone preview shows the controls in their offline state. It can save
+and export a collection plan without contacting the device.
+
 ## Studio integration
 
-- Mount [QcWorkspace](../frontend/src/features/dataset-qc/QcWorkspace.tsx) from
-  the Studio data area. Fetch the inventory through its existing read-only route
-  and adapt Learning QC snapshots into the preview's view model. Version the
-  server DTO independently of this preview schema.
+- [QcWorkspace](../frontend/src/features/dataset-qc/QcWorkspace.tsx) is mounted
+  behind Studio authentication. It can import a compatible QC snapshot file.
+  A future service adapter can provide Learning snapshots through a versioned
+  server DTO.
 - Serve authorized, bounded playback for the selected camera and episode
   through a Studio media endpoint. The UI uses relative references and
   time ranges. Media access and any review writes belong behind Studio auth.

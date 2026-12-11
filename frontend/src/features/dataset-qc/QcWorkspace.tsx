@@ -6,15 +6,17 @@ import {
 } from "./model";
 import { DispatchSummary, OperationsPanel, type OpsPage } from "./OperationsPanel";
 import { loadOperations, now, reasonCodes, type Operations } from "./operations";
+import { CollectionWorkspace } from "./CollectionWorkspace";
 import { LocalClip } from "./LocalClip";
 import "./workspace.css";
 
-type Page = "overview" | "batches" | "episodes" | "records" | OpsPage;
+type Page = "overview" | "collection" | "batches" | "episodes" | "records" | OpsPage;
 type Filter = "all" | Verdict;
 type Camera = "top" | "wrist";
 
 const navigation: { id: Page; label: string; icon: IconName }[] = [
   { id: "overview", label: "工作台", icon: "home" },
+  { id: "collection", label: "数据采集", icon: "video" },
   { id: "database", label: "数据总库", icon: "database" },
   { id: "types", label: "任务类型管理", icon: "collection" },
   { id: "pool", label: "人工质检入口", icon: "video" },
@@ -29,7 +31,7 @@ const utilityNavigation: typeof navigation = [
   { id: "settings", label: "设置", icon: "edit" },
 ];
 const pageTitles: Record<Page, string> = {
-  overview: "数据质检工作台", batches: "采集批次", episodes: "回合审核", records: "本机审核记录",
+  overview: "数据分析工作台", collection: "数据采集", batches: "采集批次", episodes: "回合审核", records: "本机审核记录",
   dispatch: "批次派发", database: "数据总库", types: "任务类型管理", pool: "人工质检入口",
   history: "历史审计", training: "训练数据集", accounts: "账号管理", mine: "个人看板",
   approvals: "复审审批", issues: "问题管理", settings: "设置",
@@ -277,17 +279,26 @@ function Queue({ episodes, totals, batches, filter, setFilter, batchId, setBatch
   );
 }
 
-export function QcWorkspace({ snapshot }: { snapshot: QcSnapshot }) {
-  return <Workspace key={`${snapshot.dataset.id}:${snapshot.dataset.revision}`} snapshot={snapshot} />;
+type WorkspaceProps = {
+  snapshot: QcSnapshot;
+  initialPage?: "overview" | "collection";
+  collectionLive?: ReactNode;
+  headerExtra?: ReactNode;
+  banner?: ReactNode;
+};
+
+export function QcWorkspace(props: WorkspaceProps) {
+  const { dataset } = props.snapshot;
+  return <Workspace key={`${dataset.id}:${dataset.revision}`} {...props} />;
 }
 
-function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
+function Workspace({ snapshot, initialPage = "overview", collectionLive, headerExtra, banner }: WorkspaceProps) {
   const { dataset, batches, episodes } = snapshot;
   const storageKey = `studio.qc-preview:${JSON.stringify([dataset.id, dataset.revision])}`;
   const [stored, setStored] = useState(() => loadReviews(storageKey));
   const opsKey = `${storageKey}:operations`;
   const [ops, setOps] = useState(() => loadOperations(opsKey, dataset.title));
-  const [page, setPage] = useState<Page>("overview");
+  const [page, setPage] = useState<Page>(initialPage);
   const [filter, setFilter] = useState<Filter>("all");
   const [batchId, setBatchId] = useState("");
   const [query, setQuery] = useState("");
@@ -398,7 +409,12 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
 
   return (
     <div className="qc-workspace">
-      <a className="qc-skip" href="#qc-main">跳到数据质检内容</a>
+      <a className="qc-skip" href="#qc-main" onClick={(event) => {
+        event.preventDefault();
+        const content = document.getElementById("qc-main");
+        content?.focus();
+        content?.scrollIntoView();
+      }}>跳到数据分析内容</a>
       <aside className="qc-sidebar">
         <div className="qc-brand"><span className="qc-brand-mark"><Icon name="logo" size={22} /></span><div><b>JCHENG</b><span>STUDIO</span></div></div>
         <p className="qc-nav-caption">数据工作区</p>
@@ -422,8 +438,9 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
 
       <div className="qc-content">
         <header className="qc-topbar">
-          <div className="qc-breadcrumb"><span>Studio</span><Icon name="chevron" size={13}/><span>数据质检</span></div>
+          <div className="qc-breadcrumb"><span>Studio</span><Icon name="chevron" size={13}/><span>数据分析工作台</span></div>
           <div className="qc-topbar-actions">
+            {headerExtra}
             <span className="qc-local-label"><i />{dataset.sample ? "示例模式" : "离线快照"}</span>
             <button type="button" className="qc-button qc-top-secondary" onClick={() => navigate("issues")}>问题反馈</button>
             <button type="button" className="qc-button qc-top-secondary" onClick={() => navigate("dispatch")}>派发任务</button>
@@ -437,6 +454,7 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
             <span className="qc-date"><Icon name="clock" size={16}/>{dataset.dateLabel}</span>
           </div>
 
+          {banner}
           {stored.error && <div className="qc-alert" role="alert">本机审核记录无法读取。页面已加载数据快照，已有记录可在浏览器存储设置中检查。</div>}
 
           {page === "overview" && (
@@ -540,7 +558,10 @@ function Workspace({ snapshot }: { snapshot: QcSnapshot }) {
           )}
 
           {page === "history" && <button className="qc-button qc-history-jump" onClick={()=>navigate("records")}>查看本机审核记录</button>}
-          {page !== "overview" && page !== "episodes" && page !== "batches" && page !== "records" &&
+          {page === "collection" && <CollectionWorkspace snapshot={snapshot} live={collectionLive}
+            onInventory={() => navigate("database")} />}
+
+          {page !== "overview" && page !== "collection" && page !== "episodes" && page !== "batches" && page !== "records" &&
             <OperationsPanel key={page} page={page} {...opsProps} />}
 
           <div className="qc-boundary">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
+import { Link } from "react-router-dom";
 import type { DataCollectionPayload } from "../api/types";
 import { Card, StatusChip } from "../components/ui";
 
@@ -67,9 +68,10 @@ export function DataCollection() {
             本生态已采集的遥操作示教语料。只读视图，数据事实以 jcheng-learning 的记录为准。
           </p>
         </div>
-        {inventory && (
-          <span className="muted">清单生成于 {inventory.generated_at}</span>
-        )}
+        <div className="page-actions">
+          {inventory && <span className="muted">清单生成于 {inventory.generated_at}</span>}
+          <Link className="link-button" to="/data-analysis">打开数据分析工作台</Link>
+        </div>
       </header>
 
       {error && (
