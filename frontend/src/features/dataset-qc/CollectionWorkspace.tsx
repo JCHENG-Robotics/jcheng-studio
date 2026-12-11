@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CaptureConsole } from "./CaptureConsole";
 import { Icon } from "./Icons";
 import { downloadJson } from "./operations";
+import { WorkspaceBrand } from "./WorkspaceBrand";
 import "./workspace.css";
 
 const planSchema = z.object({
@@ -60,7 +61,7 @@ function loadPlans() {
   return { plan: saved ?? (earlier.length === 1 ? earlier[0].plan : defaults), earlier };
 }
 
-export function CollectionWorkspace({ live, children }: { live?: ReactNode; children: ReactNode }) {
+export function CollectionWorkspace({ live, children, homeTo }: { live?: ReactNode; children: ReactNode; homeTo?: string }) {
   const [{ plan: initialPlan, earlier }] = useState(loadPlans);
   const [plan, setPlan] = useState(initialPlan);
   const [formVersion, setFormVersion] = useState(0);
@@ -108,9 +109,7 @@ export function CollectionWorkspace({ live, children }: { live?: ReactNode; chil
         main?.scrollIntoView();
       }}>跳到数据采集内容</a>
       <header className="qc-capture-topbar">
-        <div className="qc-brand"><span className="qc-brand-mark"><Icon name="logo" size={22}/></span>
-          <div><b>JCHENG</b><span>STUDIO</span></div>
-        </div>
+        <WorkspaceBrand homeTo={homeTo} />
         <nav className="qc-collection-actions" aria-label="工作台导航">{children}</nav>
       </header>
       <main className="qc-main qc-collection-main" id="capture-main" tabIndex={-1}>

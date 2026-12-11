@@ -56,7 +56,7 @@ function CollectionLive() {
 }
 
 export function DataCapture() {
-  return <CollectionWorkspace live={<CollectionLive />}>
+  return <CollectionWorkspace homeTo="/" live={<CollectionLive />}>
     <Link className="qc-button" to="/">设备选择</Link>
     <Link className="qc-button" to="/data-review">数据审查工作台</Link>
   </CollectionWorkspace>;

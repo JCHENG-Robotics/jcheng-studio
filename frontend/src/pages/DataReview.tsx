@@ -22,7 +22,7 @@ export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
       setError("无法读取质检快照。请选择兼容的 JSON 文件。");
     }
   }
-  return <QcWorkspace snapshot={snapshot}
+  return <QcWorkspace snapshot={snapshot} homeTo="/"
     captureLink={<Link className="qc-button" to="/capture-workbench">数据采集工作台</Link>}
     headerExtra={<>
       <label className="qc-button qc-import-snapshot">导入快照
