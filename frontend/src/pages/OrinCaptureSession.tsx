@@ -192,8 +192,8 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
     }
   }
 
-  const observationOnly = target === "orin-ckw" || target === "titan-agx";
-  return <CaptureConsole ercsCapture={target === "titan-agx"} singleWrist={target === "thor"} handCamera={target === "orin-ckw"}
+  const observationOnly = target === "orin-ckw" || target === "titan-agx" || target === "orin-ti5robot";
+  return <CaptureConsole ercsCapture={target === "titan-agx"} singleArmObservation={target === "orin-ti5robot"} singleWrist={target === "thor" || target === "orin-ti5robot"} handCamera={target === "orin-ckw"}
     detail={target === "orin-ckw" ? "本机 · ckw · PiPER 单臂 + 灵巧手" : label ? `采集主机 · ${label}` : undefined} heading={waiting ? "正在读取采集状态" :
     sessionEnded ? "收尾已完成" : "采集服务当前不可用"}
     status={sessionEnded ? finalizedStatus.current : status} ended={sessionEnded} tasks={tasks} episodes={episodes?.episodes} readOnly={episodes?.editable === false}

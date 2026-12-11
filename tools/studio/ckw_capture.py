@@ -1,4 +1,4 @@
-"""Read-only PiPER/DexHand recorder. One SQLite file per saved episode."""
+"""Read-only PiPER recorder with optional DexHand. One SQLite file per episode."""
 
 import argparse
 import asyncio
@@ -17,12 +17,13 @@ import time
 
 import cv2
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from starlette.responses import StreamingResponse
+from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
+from starlette.responses import JSONResponse, StreamingResponse
+from starlette.routing import Route
 
 ARM = (0x2A5, 0x2A6, 0x2A7)
 HAND = (0x281, 0x381)
-REQUIRED = ARM + HAND
 MAX_AGE_NS = 150_000_000
 MAX_CAMERA_AGE_NS = 150_000_000
 SCHEMA = "studio.ckw.observation.v2"
@@ -31,6 +32,8 @@ SCHEMA = "studio.ckw.observation.v2"
 class Recorder:
     def __init__(self, options):
         self.options = options
+        self.primary = "wrist" if options.arm_only else "hand"
+        self.required = ARM if options.arm_only else ARM + HAND
         self.root = options.root.expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
@@ -49,7 +52,7 @@ class Recorder:
         self.workers = []
 
     def launch(self):
-        sources = [(self.receive_can, ()), (self.receive_camera, ("hand", self.options.camera))]
+        sources = [(self.receive_can, ()), (self.receive_camera, (self.primary, self.options.camera))]
         if self.options.top:
             sources.append((self.receive_camera, ("top", self.options.top)))
         for target, args in sources:
@@ -60,7 +63,8 @@ class Recorder:
     def run_can(self):
         sockets = {}
         try:
-            for name in (self.options.arm, self.options.hand):
+            interfaces = (self.options.arm,) if self.options.arm_only else (self.options.arm, self.options.hand)
+            for name in interfaces:
                 bus = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
                 sockets[bus] = name
                 if name == self.options.hand:
@@ -77,7 +81,7 @@ class Recorder:
                     data = frame[8:8 + size]
                     arm = sockets[bus] == self.options.arm
                     with self.lock:
-                        if ((arm and can_id in ARM and size == 8) or
+                        if ((arm and can_id in ARM + (0x2A8,) and size == 8) or
                                 (not arm and can_id in HAND and size >= 52)):
                             self.latest[can_id] = (stamp, data)
                         if self.episode:
@@ -127,7 +131,7 @@ class Recorder:
                     ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
                     if ok:
                         encoded = jpeg.tobytes()
-                        if role == "hand":
+                        if role == self.primary:
                             self.accept_image(stamp, encoded, snapshot, top)
                         else:
                             with self.lock:
@@ -138,19 +142,21 @@ class Recorder:
 
     def accept_image(self, stamp, jpeg, snapshot, top):
         with self.lock:
-            self.images["hand"] = (stamp, jpeg)
+            self.images[self.primary] = (stamp, jpeg)
             episode = self.episode
             if episode is None or stamp < episode["start"]:
                 return
             state = {key: value for key, value in snapshot.items()
                      if 0 <= stamp - value[0] <= MAX_AGE_NS}
             paired = top if episode["with_top"] and top and 0 <= stamp - top[0] <= MAX_CAMERA_AGE_NS else None
-            if any(key not in state for key in REQUIRED) or (episode["with_top"] and paired is None):
+            if any(key not in state for key in self.required) or (episode["with_top"] and paired is None):
                 episode["dropped"] += 1
                 return
             joints = [value for key in ARM for value in struct.unpack(">ii", state[key][1])]
-            motor = state[0x281][1]
-            hand_angles = [struct.unpack_from("<h", motor, 14 + 12 * i)[0] for i in range(4)]
+            hand_angles = None
+            if not self.options.arm_only:
+                motor = state[0x281][1]
+                hand_angles = [struct.unpack_from("<h", motor, 14 + 12 * i)[0] for i in range(4)]
             snapshot = {f"{key:03x}": [ts, data.hex()] for key, (ts, data) in state.items()}
             top_stamp, top_jpeg = paired if paired else (None, None)
             episode["db"].execute("INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (
@@ -168,12 +174,15 @@ class Recorder:
     def problems(self):
         now = time.monotonic_ns()
         problems = []
-        hand = self.images.get("hand")
-        if not hand or now - hand[0] > 1_000_000_000:
-            problems.append("手部相机尚未收到图像")
+        primary = self.images.get(self.primary)
+        if not primary or now - primary[0] > 1_000_000_000:
+            problems.append("腕部相机尚未收到图像" if self.options.arm_only else "手部相机尚未收到图像")
         if self.options.top and not self.top_ready():
             problems.append("俯视相机未收到画面，同步录制需要两路相机")
-        for ids, label in ((ARM, "PiPER 关节"), (HAND, "灵巧手电机或触觉")):
+        sources = [(ARM, "PiPER 关节")]
+        if not self.options.arm_only:
+            sources.append((HAND, "灵巧手电机或触觉"))
+        for ids, label in sources:
             if any(key not in self.latest or now - self.latest[key][0] > MAX_AGE_NS for key in ids):
                 problems.append(f"{label}反馈超时")
         return problems
@@ -187,7 +196,7 @@ class Recorder:
             return dict(ok=True, connected=self.connected, mode="recording" if episode else
                         "idle" if self.connected else "disconnected", task=episode["task"] if episode else None,
                         dataset=str(self.root), frames=frames, elapsed_s=elapsed, fps=frames / elapsed if elapsed else 0,
-                        cameras=["top", "hand"] if top_ready else ["hand"],
+                        cameras=["top", self.primary] if top_ready else [self.primary],
                         preview_enabled=self.preview, episodes=list(self.rows),
                         episode_count=len(self.rows), problems=self.problems(), error=self.error)
 
@@ -202,11 +211,12 @@ class Recorder:
         # A partial episode from a stopped process remains available for inspection.
         temporary = temporary.with_name(f"{temporary.stem}-{time.time_ns()}.partial")
         db = sqlite3.connect(temporary, check_same_thread=False)
-        db.executescript("""
+        image_column = "wrist_jpeg" if self.options.arm_only else "hand_jpeg"
+        db.executescript(f"""
             CREATE TABLE episode (details TEXT NOT NULL);
             CREATE TABLE observations (
                 frame_index INTEGER PRIMARY KEY, camera_monotonic_ns INTEGER NOT NULL,
-                hand_jpeg BLOB NOT NULL, piper_joint_mdeg TEXT NOT NULL,
+                {image_column} BLOB NOT NULL, piper_joint_mdeg TEXT NOT NULL,
                 dexhand_sensor_angle_raw TEXT NOT NULL, feedback TEXT NOT NULL,
                 top_monotonic_ns INTEGER, top_jpeg BLOB
             );
@@ -236,10 +246,11 @@ class Recorder:
             raise HTTPException(409, self.error)
         row = dict(index=episode["index"], task=episode["task"], frames=episode["frames"],
                    duration_s=(time.monotonic_ns() - episode["start"]) / 1e9,
-                   saved_at=datetime.now(timezone.utc).isoformat(), schema=SCHEMA,
+                   saved_at=datetime.now(timezone.utc).isoformat(), schema="studio.piper.observation.v1" if self.options.arm_only else SCHEMA,
                    dropped_camera_frames=episode["dropped"], start_monotonic_ns=episode["start"],
                    start_unix_ns=episode["wall_start"], max_feedback_age_ns=MAX_AGE_NS,
-                   arm_can=self.options.arm, hand_can=self.options.hand, camera=self.options.camera,
+                   arm_can=self.options.arm, hand_can=None if self.options.arm_only else self.options.hand, camera=self.options.camera,
+                   camera_role=self.primary,
                    top_camera=self.options.top if episode["with_top"] else None,
                    max_camera_age_ns=MAX_CAMERA_AGE_NS)
         try:
@@ -265,57 +276,60 @@ def create_app(recorder):
         for worker in recorder.workers:
             worker.join(timeout=2)
 
-    app = FastAPI(lifespan=lifespan)
+    async def status(_request):
+        return JSONResponse(recorder.status())
 
-    @app.get("/api/status")
-    def status():
-        return recorder.status()
+    async def tasks(_request):
+        return JSONResponse({"ok": True, "tasks": []})
 
-    @app.get("/api/tasks")
-    def tasks():
-        return {"ok": True, "tasks": []}
+    async def episodes(_request):
+        return JSONResponse({"ok": True, "editable": False, "episodes": recorder.status()["episodes"]})
 
-    @app.get("/api/episodes")
-    def episodes():
-        return {"ok": True, "editable": False, "episodes": recorder.status()["episodes"]}
-
-    @app.post("/api/connect")
-    def connect():
+    async def connect(_request):
         with recorder.lock:
-            if recorder.problems():
-                raise HTTPException(409, "；".join(recorder.problems()))
+            problems = recorder.problems()
+            if problems:
+                raise HTTPException(409, "；".join(problems))
             recorder.connected = True
-        return {"ok": True}
+        return JSONResponse({"ok": True})
 
-    @app.post("/api/disconnect")
-    def disconnect():
+    async def disconnect(_request):
         with recorder.lock:
             if recorder.episode:
                 raise HTTPException(409, "请先结束当前回合")
             recorder.connected = False
-        return {"ok": True}
+        return JSONResponse({"ok": True})
 
-    @app.post("/api/episode/start")
-    def start(payload: dict):
+    async def start(request):
+        payload = await read_payload(request)
         with recorder.lock:
             recorder.start(payload.get("task"))
-        return {"ok": True}
+        return JSONResponse({"ok": True})
 
-    @app.post("/api/episode/stop")
-    def stop(payload: dict):
+    async def stop(request):
+        payload = await read_payload(request)
         with recorder.lock:
             recorder.finish(payload.get("save") is True)
-        return {"ok": True}
+        return JSONResponse({"ok": True})
 
-    @app.post("/api/preview")
-    def preview(payload: dict):
+    async def preview(request):
+        payload = await read_payload(request)
         with recorder.lock:
             recorder.preview = payload.get("enabled") is True
-        return {"ok": True}
+        return JSONResponse({"ok": True})
 
-    @app.get("/api/stream/{camera}")
-    def stream(camera: str):
-        if camera not in ("hand", "top"):
+    async def read_payload(request):
+        try:
+            payload = await request.json()
+        except ValueError as exc:
+            raise HTTPException(422, "需要 JSON 请求") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(422, "需要 JSON 对象")
+        return payload
+
+    async def stream(request):
+        camera = request.path_params["camera"]
+        if camera not in (recorder.primary, "top"):
             raise HTTPException(404, "未知相机")
 
         async def frames():
@@ -330,11 +344,20 @@ def create_app(recorder):
 
         return StreamingResponse(frames(), media_type="multipart/x-mixed-replace; boundary=frame")
 
-    return app
+    return Starlette(lifespan=lifespan, routes=[
+        Route("/api/status", status), Route("/api/tasks", tasks), Route("/api/episodes", episodes),
+        Route("/api/connect", connect, methods=["POST"]),
+        Route("/api/disconnect", disconnect, methods=["POST"]),
+        Route("/api/episode/start", start, methods=["POST"]),
+        Route("/api/episode/stop", stop, methods=["POST"]),
+        Route("/api/preview", preview, methods=["POST"]),
+        Route("/api/stream/{camera}", stream),
+    ])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arm-only", action="store_true", help="Record a single PiPER with a wrist camera and no DexHand")
     parser.add_argument("--arm", default="can0")
     parser.add_argument("--hand", default="kcan4")
     parser.add_argument("--camera", required=True)
@@ -342,7 +365,7 @@ def main():
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18087)
     args = parser.parse_args()
-    if args.arm == args.hand:
+    if not args.arm_only and args.arm == args.hand:
         parser.error("PiPER and DexHand require distinct CAN interfaces")
     uvicorn.run(create_app(Recorder(args)), host="127.0.0.1", port=args.port, timeout_graceful_shutdown=3)
 

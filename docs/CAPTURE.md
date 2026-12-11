@@ -207,7 +207,7 @@ FlowDAgger 继续使用 `8081`。Thor 上的 `jcheng-studio-thor-capture.service
 
 ### 本机 · ckw 的同步原始回合
 
-本机采集服务入口为 `tools/studio/ckw_capture.py`。依赖 OpenCV、FastAPI 和
+本机采集服务入口为 `tools/studio/ckw_capture.py`。依赖 OpenCV、Starlette 和
 Uvicorn，以及两路可读取的 SocketCAN 接口和一台 V4L2 手部相机。设置
 `JCHENG_CAPTURE_ORIN_CKW_URL=http://127.0.0.1:18087` 启动 Studio。
 
@@ -253,3 +253,12 @@ Studio 负责录制的开始、保存和丢弃，遥操作的启停由原操作�
 
 两个网页入口共享同一个 NRP 录制器。Studio 在检测到其他活动回合时拒绝开始，
 结束和丢弃前核对当前回合的编号。请从启动本回合的入口结束录制。
+
+
+### Orin · ti5robot 的单臂采集
+
+Studio 本机 `127.0.0.1:8081` 转发到 Orin 的 `127.0.0.1:18089`。该服务用
+`tools/studio/ckw_capture.py --arm-only --arm can_follower1` 读取单臂反馈，并通过
+`--top` 和 `--camera` 按序列号绑定俯视 Gemini 335L 和腕部 Gemini 305。
+`can_follower1` 是这台 Orin 上单臂适配器的现有接口名。录制器被动读取反馈，并把
+两路图像和关节状态写入同一回合。两路相机都出帧后，工作台才开放同步录制。

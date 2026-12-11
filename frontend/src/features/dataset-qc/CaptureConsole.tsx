@@ -30,6 +30,7 @@ const cameraViews = [
 interface Props {
   heading?: string;
   singleWrist?: boolean;
+  singleArmObservation?: boolean;
   handCamera?: boolean;
   ercsCapture?: boolean;
   detail?: string;
@@ -91,7 +92,7 @@ function EpisodeRow({ episode, onSave, busy, readOnly }: {
 
 export function CaptureConsole({
   heading = "离线预览", detail, status, tasks = [], episodes, readOnly = false, ended = false,
-  actions, busy = false, problem, notice, singleWrist = false, handCamera = false, ercsCapture = false,
+  actions, busy = false, problem, notice, singleWrist = false, singleArmObservation = false, handCamera = false, ercsCapture = false,
 }: Props) {
   const [task, setTask] = useState("");
   const [datasetKind, setDatasetKind] = useState<CaptureDatasetKind>("observation");
@@ -105,7 +106,7 @@ export function CaptureConsole({
   const conversionDone = status?.conversion?.state === "done";
   const finishing = !!status && isFinalizing(status);
   const available = !!actions && !busy && online;
-  const observationOnly = handCamera || ercsCapture;
+  const observationOnly = handCamera || ercsCapture || singleArmObservation;
   const teleopReady = status?.teleop?.ready === true;
   const requiresTeleop = ercsCapture && datasetKind === "dual";
   const recordingReady = available && !!status && canRecord(status) && (!observationOnly || !status.problems?.length);
