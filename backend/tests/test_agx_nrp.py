@@ -7,8 +7,11 @@ import pytest
 from app.adapters.agx_nrp import AgxNrpClient
 
 
-@pytest.mark.parametrize(("age", "upstream_stale"), [(0, False), (30, False), (0, True)])
-def test_agx_mirror_hides_stale_safety(age, upstream_stale, monkeypatch):
+@pytest.mark.parametrize(("age", "upstream_stale", "fresh"), [
+    (0, False, True), (-0.025, False, True), (-2, False, False),
+    (30, False, False), (0, True, False),
+])
+def test_agx_mirror_hides_stale_safety(age, upstream_stale, fresh, monkeypatch):
     client = AgxNrpClient("http://127.0.0.1:18796")
     sampled = datetime.now(timezone.utc) - timedelta(seconds=age)
     mirror = {
@@ -25,7 +28,6 @@ def test_agx_mirror_hides_stale_safety(age, upstream_stale, monkeypatch):
     }
     monkeypatch.setattr(client.opener, "open", lambda *args, **kwargs: io.BytesIO(json.dumps(mirror).encode()))
 
-    fresh = not age and not upstream_stale
     result = client.status()
     assert result["stale"] is not fresh
     assert result["physical_estop"] is None

@@ -10,6 +10,9 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 from .loopback import require_loopback
 
 
+CLOCK_SKEW_BUDGET_MS = 100
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -53,7 +56,9 @@ class AgxNrpClient:
             sampled = datetime.fromisoformat(as_of.replace("Z", "+00:00"))
             if sampled.tzinfo is not None:
                 age_ms = (datetime.now(timezone.utc) - sampled).total_seconds() * 1000
-                fresh = 0 <= age_ms <= budget
+                # Allow small clock offsets while shortening the local
+                # freshness window by the same amount.
+                fresh = -CLOCK_SKEW_BUDGET_MS <= age_ms <= budget - CLOCK_SKEW_BUDGET_MS
         safety = payload.get("safety")
         safety = safety if fresh and isinstance(safety, dict) else {}
         episode = payload.get("episode")
