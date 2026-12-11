@@ -335,3 +335,11 @@ dependency changes only a status and its detail.
   `http://127.0.0.1:8020` (picker, PiPER X overview/profile/joints/teach/
   diagnostics, ArmPi overview and the `/joints` redirect) with mock data only.
   This is a UI check, not hardware validation.
+
+### PiPER X + DexHand021 S workbench
+
+Configure `JCHENG_WORKSTATION_PORT` to the loopback port of the separately
+installed workstation service. Studio renders the device card and proxies a
+fixed set of telemetry, camera, and workstation endpoints. The LAN page offers
+live state and simulation. The workstation adapter accepts hardware commands
+only from the same-origin loopback Studio page.

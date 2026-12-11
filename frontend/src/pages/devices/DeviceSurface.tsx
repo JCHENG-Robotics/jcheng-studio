@@ -16,6 +16,7 @@ import { Ar5Overview } from "./Ar5Overview";
 import { Ar5Profile } from "./Ar5Profile";
 import { PiperDiagnostics } from "./PiperDiagnostics";
 import { PiperExecute } from "./PiperExecute";
+import { PiperDexHandWorkstation } from "./PiperDexHandWorkstation";
 import { PiperJoints } from "./PiperJoints";
 import { PiperOverview } from "./PiperOverview";
 import { PiperPlanned } from "./PiperPlanned";
@@ -77,6 +78,10 @@ export function DeviceSurface() {
         </div>
       </div>
     );
+  }
+
+  if (device.id === "agilex.piper-x-dexhand021s" && item.id === "workstation") {
+    return <PiperDexHandWorkstation />;
   }
 
   if (device.id === "hiwonder.armpi-ultra") {

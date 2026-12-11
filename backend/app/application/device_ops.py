@@ -175,6 +175,8 @@ class DeviceOperations:
         active_device_id: str,
     ) -> dict[str, str]:
         kind = device.binding_kind
+        if kind == "local_workstation":
+            return {"kind": kind, "status": AVAILABLE, "detail": device.binding_note}
         if kind == "none" or device.platform_status == "planned":
             return {
                 "kind": kind,
@@ -293,6 +295,8 @@ class DeviceOperations:
         if function.implementation == "planned":
             phase = f"（{function.phase}）" if function.phase else ""
             return PLANNED, f"运行面未实现{phase}；入口保留，避免功能消失。"
+        if device.binding_kind == "local_workstation":
+            return AVAILABLE, "工作区已注册；实时可用性与安全状态见面板。"
         if function.access == "static":
             return AVAILABLE, "设备档案为只读快照，不需要运行时接入。"
         if not active:

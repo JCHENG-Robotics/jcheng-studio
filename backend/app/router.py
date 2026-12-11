@@ -48,6 +48,7 @@ from .domain.enums import Mode
 from .adapters.gateway_v1 import SAFETY_STATES
 from .errors import ServiceError
 from .main import SPAStaticFiles, create_app
+from .workstation import register_workstation
 
 ROUTER_PATHS = ("/api/consoles", "/api/active-device")
 ROUTER_PREFIX = "/api/router/"
@@ -456,6 +457,9 @@ def create_router_app(
                 }
             },
         )
+
+    workstation_port = _raw_env("JCHENG_WORKSTATION_PORT")
+    register_workstation(app, int(workstation_port) if workstation_port else None)
 
     @app.get("/api/consoles")
     def consoles(request: Request) -> dict[str, Any]:
