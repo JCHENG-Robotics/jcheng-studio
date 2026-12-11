@@ -19,6 +19,7 @@ from starlette.types import Scope
 
 from . import __version__
 from .adapters.capture_web import CaptureWebClient
+from .adapters.capture_targets import CaptureGroup, configured_targets
 from .adapters.hardware import HardwareAdapter
 from .adapters.mock import MockRobotAdapter
 from .api.routes import router
@@ -128,7 +129,9 @@ def create_app(
         # The replay route must know whether the operator-side capture service
         # is connected: both write can_follower1, so a replay while capturing is
         # refused. The client is HTTP-only and loopback-checked at construction.
-        service.capture = app.state.capture
+        capture_clients = [app.state.capture, *app.state.capture_targets.values()]
+        capture_clients = [client for client in capture_clients if client is not None]
+        service.capture = CaptureGroup(capture_clients) if app.state.capture_targets else app.state.capture
         app.state.service = service
         ticker = asyncio.create_task(_ticker(service))
         try:
@@ -160,6 +163,11 @@ def create_app(
         )
         if resolved.capture_url
         else None
+    )
+
+    app.state.capture_targets = (
+        configured_targets(resolved.capture_timeout_s)
+        if resolved.device_id == "agilex.piper-x" else {}
     )
 
     if cors:

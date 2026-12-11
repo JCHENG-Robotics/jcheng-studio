@@ -131,6 +131,8 @@ export function AppShell() {
           <Link to="/" className={currentDeviceId ? "nav-link" : "nav-link nav-link-active"} aria-current={currentDeviceId ? undefined : "page"}>
             设备选择
           </Link>
+          <Link to="/data-review" className="nav-link">数据审查工作台</Link>
+          <Link to="/capture-workbench" className="nav-link">数据采集工作台</Link>
         </nav>
 
         {currentDevice && <DeviceSidebar device={currentDevice} />}

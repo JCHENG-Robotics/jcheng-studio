@@ -1,4 +1,4 @@
-# PiPER capture surface (teach)
+# PiPER data capture
 
 > Status: **Partially verified**, 2026-11-30. Backend and surface are covered by
 > the mock/offline suite. The first real capture session (2026-11-30) exercised
@@ -8,8 +8,7 @@
 > validation, not training data; the wrist-camera power-cycle failure mode was
 > not exercised.
 
-The PiPER X workspace exposes a `teach` surface at
-`/devices/agilex.piper-x/teach`. It is the visualization and edit front end for
+The data capture workbench at `/#/capture-workbench` is the visualization and edit front end for
 the operator-side capture service (`piper_web.py` on the Orin). Studio never
 opens a camera, CAN bus or DDS domain; every action is HTTP on loopback with a
 shared token.
@@ -73,6 +72,8 @@ tools/studio/start_capture.sh --stop --no-convert
 # replace a Studio that was started before /api/capture existed (same repo only)
 tools/studio/start_capture.sh --restart-studio
 ```
+
+Open the data capture workbench from the Studio sidebar.
 
 The capture stack starts the **console router** with
 `ARMPI_DEVICE=agilex.piper-x` as the initial console, so the PiPER workspace is

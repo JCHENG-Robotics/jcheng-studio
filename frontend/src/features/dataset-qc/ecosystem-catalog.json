@@ -1,0 +1,27 @@
+{
+  "scenarios": {
+    "实验室": [
+      {
+        "name": "托盘插入示教",
+        "datasets": [
+          {
+            "id": "sample-tray-insertion",
+            "quantity": "12 条示例回合",
+            "kind": "LeRobot v3 示例",
+            "labels": ["托盘插入示教"]
+          }
+        ]
+      }
+    ]
+  },
+  "pending": [
+    {
+      "id": "sample-unclassified",
+      "quantity": "2 条示例回合",
+      "kind": "示例数据集",
+      "labels": ["未分类"],
+      "task": "未分类",
+      "reason": "示例条目尚未分配场景。"
+    }
+  ]
+}
