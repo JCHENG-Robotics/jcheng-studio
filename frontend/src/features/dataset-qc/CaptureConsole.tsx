@@ -244,7 +244,7 @@ export function CaptureConsole({
         </div>
       </section>
 
-      <section className="qc-panel qc-ops-panel" aria-label="已录回合">
+      <section className="qc-panel qc-ops-panel" id="capture-episodes" aria-label="已录回合">
         <div className="qc-ops-heading">
           <div><h2>已录回合</h2><p className="qc-form-note">{episodes ? `${episodes.length} 条 · 回合编号以当前采集列表为准` : "采集服务提供回合列表和备注。"}</p></div>
           {actions && <button type="button" className="qc-button" onClick={actions.refresh}>刷新列表</button>}

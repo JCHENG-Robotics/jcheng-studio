@@ -101,64 +101,81 @@ export function CollectionWorkspace({ live, children, homeTo }: { live?: ReactNo
   }
 
   return (
-    <div className="qc-workspace qc-collection-workspace">
+    <div className="qc-workspace">
       <a className="qc-skip" href="#capture-main" onClick={(event) => {
         event.preventDefault();
         const main = document.getElementById("capture-main");
         main?.focus();
         main?.scrollIntoView();
       }}>跳到数据采集内容</a>
-      <header className="qc-capture-topbar">
+      <aside className="qc-sidebar">
         <WorkspaceBrand homeTo={homeTo} />
-        <nav className="qc-collection-actions" aria-label="工作台导航">{children}</nav>
-      </header>
-      <main className="qc-main qc-collection-main" id="capture-main" tabIndex={-1}>
-        <div className="qc-page-heading">
-          <div><h1>数据采集工作台</h1></div>
-        </div>
-        {live ?? <CaptureConsole detail="离线预览。采集计划可在本机保存，设备控制在 Studio 中使用。" />}
-        <section className="qc-panel qc-ops-panel qc-collection-plan">
-          <div className="qc-ops-heading"><h2>批次采集计划</h2></div>
-          <div className="qc-ops-body qc-ops-form">
-            {earlier.length > 0 && <label><span id="capture-previous-plan-label">以前保存的计划</span>
-              <select aria-labelledby="capture-previous-plan-label" defaultValue="" onChange={(event) => {
-                const previous = earlier.find((item) => item.key === event.target.value);
-                if (!previous) return;
-                setPlan(previous.plan);
-                setFormVersion((version) => version + 1);
-                setMessage("已载入所选计划。");
-                setError("");
-                event.currentTarget.value = "";
-              }}>
-                <option value="">选择已有计划</option>
-                {earlier.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
-              </select>
-            </label>}
-            <form key={formVersion} className="qc-ops-form" onSubmit={save}>
-              <label>任务名称<input name="task" required maxLength={100} defaultValue={plan.task}/></label>
-              <div className="qc-collection-fields">
-                <label>目标回合数<input name="target" type="number" required min={1} max={1000} defaultValue={plan.targetEpisodes}/></label>
-                <label>帧率（Hz）<input name="fps" type="number" required min={1} max={60} defaultValue={plan.fps}/></label>
-                <label>单回合上限（秒）<input name="limit" type="number" required min={1} max={900} defaultValue={plan.episodeLimitSeconds}/></label>
-              </div>
-              <fieldset className="qc-collection-cameras">
-                <legend>采集视角</legend>
-                <label><input name="camera" type="checkbox" value="top" defaultChecked={plan.cameras.includes("top")}/> 俯视相机</label>
-                <label><input name="camera" type="checkbox" value="left_wrist" defaultChecked={plan.cameras.includes("left_wrist")}/> 腕部相机</label>
-              </fieldset>
-              <p className="qc-form-note">计划保存在本机。实际录制使用上方采集控制和 所选主机的设备参数。</p>
-              {error && <p className="qc-alert" role="alert">{error}</p>}
-              {message && <p className="qc-collection-success" role="status">{message}</p>}
-              <div className="qc-collection-actions">
-                <button type="submit" className="qc-button qc-primary">保存采集计划</button>
-                <button type="button" className="qc-button" onClick={() => downloadJson("piper-collection-plan.json", {
-                  schema: "studio.collection-plan.v1", platform: "piper-x", plan,
-                })}><Icon name="download" size={16}/>导出已保存计划</button>
-              </div>
-            </form>
+        <p className="qc-nav-caption">数据工作区</p>
+        <nav className="qc-nav" aria-label="采集页内导航">
+          <button type="button" onClick={() => document.getElementById("capture-main")?.scrollIntoView()}>
+            采集控制
+          </button>
+          <button type="button" onClick={() => document.getElementById("capture-episodes")?.scrollIntoView()}>
+            已录回合
+          </button>
+          <button type="button" onClick={() => document.getElementById("capture-plan")?.scrollIntoView()}>
+            批次采集计划
+          </button>
+        </nav>
+      </aside>
+      <div className="qc-content">
+        <header className="qc-topbar">
+          <div className="qc-breadcrumb"><span>Studio</span><Icon name="chevron" size={13}/><span>数据采集工作台</span></div>
+          <nav className="qc-topbar-actions" aria-label="工作台导航">{children}</nav>
+        </header>
+        <main className="qc-main" id="capture-main" tabIndex={-1}>
+          <div className="qc-page-heading">
+            <div><h1>数据采集工作台</h1></div>
           </div>
-        </section>
-      </main>
+          {live ?? <CaptureConsole detail="离线预览。采集计划可在本机保存，设备控制在 Studio 中使用。" />}
+          <section className="qc-panel qc-ops-panel" id="capture-plan">
+            <div className="qc-ops-heading"><h2>批次采集计划</h2></div>
+            <div className="qc-ops-body qc-ops-form">
+              {earlier.length > 0 && <label><span id="capture-previous-plan-label">以前保存的计划</span>
+                <select aria-labelledby="capture-previous-plan-label" defaultValue="" onChange={(event) => {
+                  const previous = earlier.find((item) => item.key === event.target.value);
+                  if (!previous) return;
+                  setPlan(previous.plan);
+                  setFormVersion((version) => version + 1);
+                  setMessage("已载入所选计划。");
+                  setError("");
+                  event.currentTarget.value = "";
+                }}>
+                  <option value="">选择已有计划</option>
+                  {earlier.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+                </select>
+              </label>}
+              <form key={formVersion} className="qc-ops-form" onSubmit={save}>
+                <label>任务名称<input name="task" required maxLength={100} defaultValue={plan.task}/></label>
+                <div className="qc-collection-fields">
+                  <label>目标回合数<input name="target" type="number" required min={1} max={1000} defaultValue={plan.targetEpisodes}/></label>
+                  <label>帧率（Hz）<input name="fps" type="number" required min={1} max={60} defaultValue={plan.fps}/></label>
+                  <label>单回合上限（秒）<input name="limit" type="number" required min={1} max={900} defaultValue={plan.episodeLimitSeconds}/></label>
+                </div>
+                <fieldset className="qc-collection-cameras">
+                  <legend>采集视角</legend>
+                  <label><input name="camera" type="checkbox" value="top" defaultChecked={plan.cameras.includes("top")}/> 俯视相机</label>
+                  <label><input name="camera" type="checkbox" value="left_wrist" defaultChecked={plan.cameras.includes("left_wrist")}/> 腕部相机</label>
+                </fieldset>
+                <p className="qc-form-note">计划保存在本机。实际录制使用上方采集控制和 所选主机的设备参数。</p>
+                {error && <p className="qc-alert" role="alert">{error}</p>}
+                {message && <p className="qc-collection-success" role="status">{message}</p>}
+                <div className="qc-collection-actions">
+                  <button type="submit" className="qc-button qc-primary">保存采集计划</button>
+                  <button type="button" className="qc-button" onClick={() => downloadJson("piper-collection-plan.json", {
+                    schema: "studio.collection-plan.v1", platform: "piper-x", plan,
+                  })}><Icon name="download" size={16}/>导出已保存计划</button>
+                </div>
+              </form>
+            </div>
+          </section>
+        </main>
+      </div>
     </div>
   );
 }
