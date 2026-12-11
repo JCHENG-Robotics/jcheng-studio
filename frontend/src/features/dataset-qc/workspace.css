@@ -392,10 +392,9 @@
 .qc-local-clip video { width: 100%; background: #192b25; margin-top: 6px; border-radius: 7px; }
 
 .qc-workspace.qc-collection-workspace { display: block; }
-.qc-collection-main { max-width: 1280px; }
 .qc-capture-topbar {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px;
-  padding: 9px max(20px, calc((100% - 1220px) / 2)); min-height: 62px; background: var(--qc-rail);
+  padding: 9px max(20px, calc((100% - 1480px) / 2)); min-height: 62px; background: var(--qc-rail);
 }
 .qc-capture-topbar .qc-brand { padding: 0; }
 .qc-capture-topbar .qc-button { background: #203b31; border-color: #476456; color: #eef8f1; }
@@ -425,7 +424,7 @@
   .qc-topbar-actions .qc-local-label { display: none; }
 }
 
-.qc-capture-work { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
+.qc-capture-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .qc-capture-camera-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
 .qc-capture-camera-head h3 { font-size: 14px; }
 .qc-capture-cameras { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
@@ -434,11 +433,12 @@
   border-radius: 8px; border: 1px solid #38564b; background: #1c342c; color: #c4d9ce; overflow: hidden; font-size: 12px; }
 .qc-camera-view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .qc-camera strong { font-size: 12px; display: block; margin-top: 5px; }
-.qc-capture-commands { border-left: 1px solid var(--qc-border); padding-left: 18px; }
+.qc-capture-commands { border-top: 1px solid var(--qc-border); padding-top: 16px; }
 .qc-capture-message { margin: 0 16px 12px; }
 .qc-capture-edit { grid-template-columns: 1fr 1fr auto; align-items: end; }
-@media (max-width: 1050px) { .qc-capture-work { grid-template-columns: minmax(0,1fr); } .qc-capture-commands { border-left:0; padding-left:0; } }
-@media (max-width: 760px) { .qc-capture-edit { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .qc-capture-edit, .qc-capture-cameras { grid-template-columns: minmax(0, 1fr); }
+}
 
 .qc-capture-path { overflow-wrap: anywhere; }
 .qc-capture-readouts { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 0; padding: 12px 16px;

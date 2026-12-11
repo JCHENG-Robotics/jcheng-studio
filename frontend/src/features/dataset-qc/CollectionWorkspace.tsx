@@ -145,7 +145,7 @@ export function CollectionWorkspace({ live, children }: { live?: ReactNode; chil
               <fieldset className="qc-collection-cameras">
                 <legend>采集视角</legend>
                 <label><input name="camera" type="checkbox" value="top" defaultChecked={plan.cameras.includes("top")}/> 俯视相机</label>
-                <label><input name="camera" type="checkbox" value="left_wrist" defaultChecked={plan.cameras.includes("left_wrist")}/> 左腕部相机</label>
+                <label><input name="camera" type="checkbox" value="left_wrist" defaultChecked={plan.cameras.includes("left_wrist")}/> 腕部相机</label>
               </fieldset>
               <p className="qc-form-note">计划保存在本机。实际录制使用上方采集控制和 所选主机的设备参数。</p>
               {error && <p className="qc-alert" role="alert">{error}</p>}

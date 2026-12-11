@@ -192,7 +192,7 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
     }
   }
 
-  return <CaptureConsole detail={label ? `采集主机 · ${label}` : undefined} heading={waiting ? "正在读取采集状态" :
+  return <CaptureConsole singleWrist={target === "thor"} detail={label ? `采集主机 · ${label}` : undefined} heading={waiting ? "正在读取采集状态" :
     sessionEnded ? "收尾已完成" : "采集服务当前不可用"}
     status={sessionEnded ? finalizedStatus.current : status} ended={sessionEnded} tasks={tasks} episodes={episodes?.episodes} readOnly={episodes?.editable === false}
     busy={busy || pending || !!closing.current} problem={actionProblem || readProblem || status?.error || listProblem}
