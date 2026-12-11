@@ -134,13 +134,29 @@ function Dispatch({ snapshot, state, save, reviews, navigate }: SharedProps) {
 
 function Database(props: SharedProps) {
   const { snapshot, state, reviews, openEpisode, openBatch, save, navigate } = props;
+  const [scenarioChoice, setScenario] = useState("");
+  const [taskChoice, setTask] = useState("");
   const [tab, setTab] = useState("回合资产");
   const [query, setQuery] = useState("");
   const [batch, setBatch] = useState("");
   const [verdict, setVerdict] = useState("");
   const [limit, setLimit] = useState(15);
-  const batches = batchRows(props);
-  const episodes = snapshot.episodes.filter((e) => (!batch || e.batchId === batch) &&
+  const allBatches = batchRows(props).map((row) => ({
+    ...row,
+    scenario: row.batch.scenario ?? snapshot.dataset.scenario ?? "未标注场景",
+  }));
+  const scenarios = [...new Set(allBatches.map((row) => row.scenario))];
+  const scenario = scenarioChoice || (scenarios.length === 1 ? scenarios[0] : "");
+  const sceneBatches = allBatches.filter((row) => row.scenario === scenario);
+  const tasks = [...new Set(sceneBatches.map((row) => row.type))];
+  const task = taskChoice || (tasks.length === 1 ? tasks[0] : "");
+  const batches = sceneBatches.filter((row) => row.type === task);
+  const batchIds = new Set(batches.map((row) => row.batch.id));
+  function resetData() {
+    setBatch("");
+    setLimit(15);
+  }
+  const episodes = snapshot.episodes.filter((e) => batchIds.has(e.batchId) && (!batch || e.batchId === batch) &&
     (!verdict || effectiveVerdict(e, reviews) === verdict) &&
     (!query.trim() || episodeLabel(e.id).includes(query.trim()) || e.note.includes(query.trim())));
   return <>
@@ -151,14 +167,27 @@ function Database(props: SharedProps) {
       </div>
       <p className="qc-ops-note">MinIO 扫描作业待接入。此处检查已载入的快照索引。</p>
     </Panel>
-    <Panel title="资产明细">
+    <Panel title="按场景与任务浏览">
+      <div className="qc-ops-toolbar qc-ops-fields">
+        <label>场景<select aria-label="场景" value={scenario} onChange={(event) => {
+          setScenario(event.target.value); setTask(""); resetData();
+        }}><option value="">选择场景</option>{scenarios.map((name) => <option key={name}>{name}</option>)}</select></label>
+        <label>任务<select aria-label="任务" value={task} disabled={!scenario} onChange={(event) => {
+          setTask(event.target.value); resetData();
+        }}><option value="">选择任务</option>{tasks.map((name) => <option key={name}>{name}</option>)}</select></label>
+      </div>
+      {!allBatches.length && <p className="qc-ops-note">当前快照暂无数据批次。</p>}
+      {allBatches.length > 0 && !task && <p className="qc-ops-note">先选择场景，再选择任务查看数据。</p>}
+    </Panel>
+    {task && <Panel title="资产明细">
+      <p className="qc-ops-note">{scenario} / {task} / {snapshot.dataset.title}</p>
       <div className="qc-ops-toolbar qc-filters">
         {["回合资产","批次资产","任务资产"].map((label) => <button key={label} aria-pressed={tab===label} onClick={() => setTab(label)}>{label}</button>)}
       </div>
       {tab === "回合资产" && <>
         <div className="qc-ops-toolbar qc-ops-fields">
           <input aria-label="搜索资产" placeholder="搜索回合或备注" value={query} onChange={(e) => {setQuery(e.target.value); setLimit(15);}}/>
-          <select aria-label="资产批次" value={batch} onChange={(e) => {setBatch(e.target.value); setLimit(15);}}><option value="">全部批次</option>{batchOptions(snapshot)}</select>
+          <select aria-label="资产批次" value={batch} onChange={(e) => {setBatch(e.target.value); setLimit(15);}}><option value="">全部批次</option>{batches.map(({batch}) => <option key={batch.id} value={batch.id}>{batch.name}</option>)}</select>
           <select aria-label="资产录像判定" value={verdict} onChange={(e) => {setVerdict(e.target.value); setLimit(15);}}><option value="">全部判定</option><option value="pass">通过</option><option value="pending">待确认</option><option value="fail">失败</option></select>
         </div>
         <Table columns={["回合","任务类型","批次","时长（秒）","帧数","最终状态","判定来源","人工质检","原因码","审核员","更新时间","操作"]}
@@ -177,12 +206,12 @@ function Database(props: SharedProps) {
         rows={batches.map(({batch, type, episodes, duration, pass, fail, counts}) => [batch.name,type,episodes.length,duration.toFixed(1),
           episodes.reduce((n,e)=>n+e.frames,0),`${pass.length+fail.length} / ${episodes.length}`,"待核验",counts.active ? "审核中" : "查看派发总览",<Action label="查看回合" onClick={()=>openBatch(batch.id)}/>])}/>}
       {tab === "任务资产" && <Table columns={["任务类型","批次数","回合数","初审通过","初审失败","待确认","最终可用","操作"]}
-        rows={state.types.map((type) => {
+        rows={state.types.filter((type) => type.name === task).map((type) => {
           const matching=batches.filter(b=>b.type===type.name);
           const count=matching.reduce((n,b)=>n+b.episodes.length,0), ok=matching.reduce((n,b)=>n+b.pass.length,0), fail=matching.reduce((n,b)=>n+b.fail.length,0);
           return [type.name,matching.length,count,ok,fail,count-ok-fail,"待准入",<Action label="管理任务类型" onClick={()=>navigate("types")}/>];
         })}/>}
-    </Panel>
+    </Panel>}
   </>;
 }
 

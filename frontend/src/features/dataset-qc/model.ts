@@ -27,12 +27,13 @@ export const snapshotSchema = z.object({
     revision: z.string().min(1),
     title: z.string().min(1),
     platform: z.string(),
+    scenario: z.string().trim().min(1).optional(),
     dateLabel: z.string(),
     format: z.string(),
     sample: z.boolean(),
     training: z.enum(["pending", "eligible"]),
   }),
-  batches: z.array(z.object({ id: z.string().min(1), name: z.string().min(1), timeLabel: z.string() })),
+  batches: z.array(z.object({ id: z.string().min(1), name: z.string().min(1), timeLabel: z.string(), scenario: z.string().trim().min(1).optional() })),
   episodes: z.array(episodeSchema),
 }).superRefine(({ batches, episodes }, ctx) => {
   const batchIds = new Set(batches.map((batch) => batch.id));
