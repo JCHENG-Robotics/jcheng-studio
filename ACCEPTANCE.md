@@ -53,6 +53,12 @@ environment: **16/16 passed** (Chromium available this round, unlike the
 2026-12-10 inconclusive run). Replay execution remains refused
 (`REPLAY_CONTRACT_INVALID`, ST-23). No calibration or motion claim changes.
 
+## Ubuntu desktop package branch (2026-12-12)
+
+[Studio #63](https://github.com/JCHENG-Robotics/jcheng-studio/pull/63) merged to `codex/studio-unified-current` on 2026-12-12. That branch has an [Ubuntu 24.04 desktop launcher, loopback user service, and `jcheng` .deb builder](https://github.com/JCHENG-Robotics/jcheng-studio/tree/cb38bf2626f8f794fcf68151e183f8e410b9ab80/desktop). The default branch has yet to receive the packaging, and no package release was published.
+
+The branch PR records a successful production frontend build, 14 frontend tests, 22 targeted backend tests, desktop-entry validation, and responses from the installed local service for the device catalog, review API, and three capture-status endpoints. The scope is desktop packaging and endpoint availability. Real capture, physical replay, and ecosystem deployment remain unverified.
+
 ## 2026-12-11 addendum — data workbenches and local workstation
 
 - **AGX and DexHand S-T workspaces (#61)**: AGX NRP/operator/workbench
