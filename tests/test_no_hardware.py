@@ -43,6 +43,13 @@ TEXT_SUFFIXES = {
     ".json",
     ".txt",
 }
+# Documented host-side capture services shipped next to (not inside) the
+# packaged Studio app: docs/CAPTURE.md, and `tools/studio/start_capture.sh`
+# launch them as system services. They are never imported by backend/ or
+# frontend/; keep this list explicit and small.
+HOST_CAPTURE_UTILITIES = {
+    "tools/studio/ckw_capture.py",
+}
 FORBIDDEN = (
     "/dev/",
     "serial.Serial",
@@ -101,6 +108,8 @@ def _scanned_files():
 def test_no_hardware_dds_or_motion_tokens():
     problems = []
     for path in _scanned_files():
+        if path.relative_to(ROOT).as_posix() in HOST_CAPTURE_UTILITIES:
+            continue
         text = path.read_text(encoding="utf-8", errors="replace")
         # /dev/null is a benign output sink (e.g. curl -o), not a device path.
         # Drop only that exact literal; every other /dev/* path still matches.
@@ -152,3 +161,16 @@ def test_gitignore_covers_data_weights_and_sessions():
         "*.env",
     ):
         assert pattern in ignored, f".gitignore missing {pattern}"
+
+
+def test_host_capture_utilities_are_documented_and_not_imported():
+    docs = (ROOT / "docs" / "CAPTURE.md").read_text(encoding="utf-8")
+    for relative in HOST_CAPTURE_UTILITIES:
+        path = ROOT / relative
+        assert path.is_file(), f"stale allowlist entry: {relative}"
+        assert relative in docs, f"{relative} is not described in docs/CAPTURE.md"
+    for name in ("backend", "frontend"):
+        for source in (ROOT / name).rglob("*.py"):
+            assert "tools.studio" not in source.read_text(encoding="utf-8", errors="replace"), (
+                f"{source.relative_to(ROOT)} imports a host capture utility"
+            )
