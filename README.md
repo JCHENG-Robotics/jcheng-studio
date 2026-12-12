@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-12-10. Product version 0.11.0 (the
+> Status: **Experimental** as of 2026-12-11. Product version 0.11.0 (the
 > single source is `VERSION`), on `jcheng-interfaces` v0.9.0
 > (`sha256:e2688e93…`). A deployed PiPER gateway may still report an older
 > contract; the Studio verifies the actual `/v1/contract` hash and refuses
@@ -65,6 +65,13 @@
 > Dependabot alerts were resolved by PR #51 (merged as `2e6c8bb`); a post-merge
 > re-read shows 0 open Dependabot alerts and 0 npm audit vulnerabilities.
 >
+> 2026-12-11: the Studio gains dedicated **data capture** and **data review**
+> workbenches plus a local **PiPER X + DexHand021 S** workstation (all
+> offline/mock verified; no hardware, gateway or capture session was run for
+> them in this repository). The unified workbench styling replaced the old
+> data-collection inventory page and retired the PiPER teaching page. See
+> "Progress through 2026-12-11" below.
+>
 > 2026-12-08 targeted closure: replay `validate` now performs the local
 > command-shape check **before** any lease write; an invalid command makes no
 > `POST/DELETE /v1/leases` and no motion call. Origin comparison is a full
@@ -87,6 +94,57 @@ executed — or rejected — by the system layer.
 ## Offline PiPER X diagnostics (2026-12-08)
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway.
+
+## Ubuntu desktop package branch (2026-12-12)
+
+[Studio #63](https://github.com/JCHENG-Robotics/jcheng-studio/pull/63) merged to `codex/studio-unified-current` on 2026-12-12. That branch has an [Ubuntu 24.04 desktop launcher, loopback user service, and `jcheng` .deb builder](https://github.com/JCHENG-Robotics/jcheng-studio/tree/cb38bf2626f8f794fcf68151e183f8e410b9ab80/desktop). The default branch has yet to receive the packaging, and no package release was published.
+
+## Progress through 2026-12-11
+
+Four commits landed after the 2026-12-10 docs sync:
+
+- **Data capture and review workbenches** ([#59](https://github.com/JCHENG-Robotics/jcheng-studio/pull/59)).
+  New `/#/capture-workbench` and `/#/data-review` workspaces, plus
+  `/#/data-review/ckw` for local episode review. Capture targets are selected
+  per host; the backend exposes `GET /api/capture/targets` and accepts a
+  `target` on capture calls, and a capture group treats an unreported
+  connection state as an error for the replay writer guard. The data-review
+  workbench browses a bundled ecosystem catalog, plays short episode clips and
+  records verdicts; a separate SQLite review store persists local ckw episode
+  reviews with an optimistic revision check. `/#/data-analysis` and
+  `/#/data-collection` redirect to review. The dedicated collection console
+  reuses the PiPER capture relay; older builds fall back to read-only status.
+  This is offline/mock verified. The commit message describes local AGX and
+  RealSense capture work, but no hardware evidence bundle was added here, so
+  no real capture is claimed.
+- **PiPER X + DexHand021 S workstation** ([#60](https://github.com/JCHENG-Robotics/jcheng-studio/pull/60)).
+  A new catalog device (`agilex.piper-x-dexhand021s`, `local_workstation`
+  binding) with a workstation surface that proxies a fixed allowlist to a
+  loopback workstation service: state/status reads, RGB/depth/IR/USB frames,
+  depth probing, and connect/arm/prepare/execute/stop. The proxy is not a
+  generic forwarder; it rejects foreign Origins and payloads over 4 KiB, and a
+  non-loopback page is forced read-only with `remote_read_only=true`. It is
+  mock/offline verified; no workstation service or arm was exercised here.
+- **Unified styling and retirement** ([#57](https://github.com/JCHENG-Robotics/jcheng-studio/pull/57)).
+  The workbench theme is applied across the shell and device pages. The old
+  `/#/data-collection` inventory page is removed and the PiPER teaching page
+  (`/#/devices/agilex.piper-x/teach`) is retired; old links redirect, and the
+  frontend filters a `teach` function still advertised by older backends.
+- **AGX and DexHand S-T workspaces unified** ([#61](https://github.com/JCHENG-Robotics/jcheng-studio/pull/61)).
+  Adds the AGX NRP/operator/workbench adapters, a DexHand mock plant and a
+  dataset-quality preview, unifies the S-T workspaces over the capture and
+  review consoles, and lets the capture workbench choose its capture host.
+  Catalog entries were consolidated accordingly. This is offline/mock
+  verified; no AGX unit, DexHand or real gateway was exercised.
+
+Offline gates re-ran on 2026-12-11 against this tree: repository gate OK
+(document set, manifest, no secrets, links resolve), 15 root/contract tests,
+383 backend tests, 14 frontend unit tests, production build OK (index
+566.97 kB / 169.03 kB gzip; the >500 kB chunk warning remains), consistency,
+build-secret and gate-logic checks OK. The mock browser E2E suite now runs in
+this environment: **16/16 passed**. Replay execution remains refused under
+ST-23 (`REPLAY_CONTRACT_INVALID`); no hardware, device, real gateway or capture
+session was opened.
 
 ## Progress through 2026-12-10
 
@@ -114,7 +172,8 @@ device fact source, a contract or a runtime authority.
 | Device | State | Binding | Workspace |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen (2026-11-28) | local ArmPi adapter | the existing 11 surfaces, read-only/gated as before |
-| `agilex.piper-x` | Experimental, partially verified (Orin unit; registered limits are vendor data) | system `/v1` (P2 read-only + P3 replay gateway; deployed separately) | overview, joints/limits, profile, diagnostics, teach (P3a), replay (P3b), execute (P3c replay surface) |
+| `agilex.piper-x` | Experimental, partially verified (Orin unit; registered limits are vendor data) | system `/v1` (P2 read-only + P3 replay gateway; deployed separately) | overview, joints/limits, profile, diagnostics, replay (P3b), execute (P3c replay surface); the `teach` page is retired and redirects |
+| `agilex.piper-x-dexhand021s` | Experimental, partially verified (local workstation; profile pins are vendor data, no hardware run in this repository) | `local_workstation` (loopback bridge to the operator's local PiPER X + DexHand service; arm motion only through its dedicated safety gateway) | workstation (connect/arm/prepare/execute/stop, pose presets, RGB/depth/IR/USB frames and feedback) |
 | `rokae.ar5` | Planned, P4 identity gate | none | overview and profile only |
 
 The console router (`configs/consoles.yaml`) builds one logical backend per
@@ -176,7 +235,9 @@ repository's boundary. The complete source and exclusion record is in
 | PiPER X replay relay (`validate` + `execute`, one click) | `backend/app/adapters/piper_replay.py`; `backend/app/application/piper_replay_ops.py`; replay panel on the `/joints` page | Mock-gateway verified; first hardware session and real-gateway auto-lease smoke partially verified (system evidence) |
 | PiPER X registered poses and supervised arrival | `configs/devices/catalog.yaml`; `POST /api/piper/replay/poses/{id}/plan` | Partially verified (视野垂直位, 2026-11-30); the click plans only, execution still needs the lease |
 | Real teach-episode export and replay | `tools/piper/export_episode.py` | Partially verified (one EP50 segment, 2026-11-29) |
-| PiPER X capture (teach) surface | `backend/app/adapters/capture_web.py`; `/teach` page; `docs/CAPTURE.md` | Mock/offline verified; first real session 2026-11-30 (1 episode + exclusion + conversion) |
+| PiPER X capture relay and collection console | `backend/app/adapters/capture_web.py`; `/#/capture-workbench`; `docs/CAPTURE.md` | Relay mock/offline verified; first real session 2026-11-30 (1 episode + exclusion + conversion). The old `/teach` page is retired |
+| Data review and capture workbenches | `frontend/src/features/dataset-qc/`; `/#/data-review`, `/#/data-review/ckw`, `/#/capture-workbench`; `docs/DATASET-QC-PREVIEW.md` | Offline/mock verified; the catalog and review store are local, and no hardware capture is claimed |
+| Local PiPER X + DexHand workstation bridge | `backend/app/workstation.py`; `/#/devices/agilex.piper-x-dexhand021s`; `docs/DEVICE_WORKSPACES.md` | Mock/offline verified; requires `JCHENG_WORKSTATION_PORT` and a separately installed loopback service |
 | One-command capture stack | `tools/studio/start_capture.sh` | Operator-run; first real stack run 2026-11-30; starts the Orin service in tmux, a loopback tunnel and a capture-wired Studio |
 | React/TypeScript console with eleven pages, the device picker and per-device workspaces | `frontend/` | Ported; production build passes |
 | Capability registry (always-visible status for every surface) | `backend/app/application/capability_ops.py`; `/capabilities` page | Complete; hardware read-only and demo probes recorded |
@@ -316,7 +377,7 @@ domain.
 | Claim | Status | Evidence |
 |---|---|---|
 | Repository gate, manifest and document set pass | Verified (L0, 2026-11-26) | [`evidence/20261126_replay/`](evidence/20261126_replay/README.md) |
-| Backend suite | Verified (L1, 2026-12-03: 279 passed after the T12-B retirement) | `backend/tests/`; local run with the backend venv |
+| Backend suite | Verified (L1, 2026-12-11: 383 passed) | `backend/tests/`; local run with the backend venv |
 | Capability registry keeps all 19 rows visible in hardware read-only and demo | Verified (L2, hardware read-only + demo, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [evidence](evidence/20261127_capabilities/README.md) |
 | Offline demo mode requires mock, is labelled DEMO and never executes motion | Verified (L1, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [demo payload](evidence/20261127_capabilities/demo-capabilities.json) |
 | Read-only `/v1` REST client (health, contract, state, safety) | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1.py`](backend/tests/test_gateway_v1.py); [evidence](evidence/20261126_gateway_v1/README.md) |
@@ -338,14 +399,17 @@ domain.
 | Real teach-episode export/replay: EP50, 20 points / 24.0 s, `COMPLETED`, bus-verified target, ≤0.14 deg error, leader tx unchanged | Partially verified (L5, hardware, 2026-11-29) | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
 | Registered-pose arrival: 视野垂直位, 2 points / 25.0 s, `COMPLETED`, bus-verified target, ≤0.08 deg error | Partially verified (L5, hardware, 2026-11-30) | [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md) |
 | Physical stop measurement: `STOP_LATCHED` + `ABORTED` (23 ms HTTP stop), firmware emergency_stop/standby, unbraked post-stop motion j2 −10.3° / j3 +6.6° / j4 +15.1°, final outside the envelope; one resume frame clears the e-stop | Partially verified (L5, hardware, 2026-11-30; not a hold or e-stop) | [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md) |
-| Frontend production build passes | Verified (L0, 2026-11-29) | `npm run build`; [console-router evidence](evidence/20261129_console_router/README.md) |
+| Frontend production build passes | Verified (L0, 2026-12-11; index 566.97 kB / 169.03 kB gzip, >500 kB chunk warning) | `npm run build` |
 | No device path, DDS/ROS interface, vendor topic or motion call appears in scanned code, config or scripts | Verified (L0, 2026-11-26) | `tests/test_no_hardware.py`; [gate record](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API paths (preview, execute, peripherals, task plan) | Verified (L2, mock only, 2026-11-26) | `backend/tests/` |
 | T12-A simulation-only execution path | Verified (L1, mock, 2026-12-03) | [`backend/tests/test_simulation_decoupling.py`](backend/tests/test_simulation_decoupling.py); [`backend/tests/test_task.py`](backend/tests/test_task.py) |
 | T12-B legacy motion retirement | Verified (L1/L2, mock, 2026-12-03): `/api/motion/execute`, `/stop` and `/api/chassis/pulse` return 410 `LEGACY_MOTION_DISABLED`; hardware legacy dispatch removed; Mock simulation retained | [`backend/tests/test_legacy_motion_disabled.py`](backend/tests/test_legacy_motion_disabled.py); [`docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md`](docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md); [`docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json`](docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json) |
-| PiPER overview camera feeds and consolidated profile | Verified (L1/L2, mock, 2026-12-03): the overview carries the two camera feeds; the full profile moved after diagnostics | `frontend/src/pages/devices/PiperOverview.tsx`, `PiperProfile.tsx`, `PiperTeach.tsx`; `configs/devices/catalog.yaml` |
+| PiPER overview camera feeds and consolidated profile | Verified (L1/L2, mock, 2026-12-03): the overview carries the two camera feeds; the full profile moved after diagnostics | `frontend/src/pages/devices/PiperOverview.tsx`, `PiperProfile.tsx`; `configs/devices/catalog.yaml` |
 | Independent camera preview relay | Removed (2026-12-03): the relay added the same day was retired; the Studio does not open or preview the PiPER cameras directly | `CHANGELOG.md`; `frontend/src/pages/devices/PiperOverview.tsx` |
-| Playwright browser E2E | Unverified | Not run in this port |
+| Unified workbench styling; data-collection inventory removed; PiPER teaching page retired | Verified (L0/L1, 2026-12-11): production build passes; old links redirect and older backends' `teach` function is filtered | `frontend/src/workbench-theme.css`, `AppShell.tsx`, `devices/DeviceCatalog.tsx`; `frontend/src/App.tsx`; `backend/tests/test_devices.py` |
+| Data capture and review workbenches; capture targets; local ckw episode reviews | Verified (L1/L2, mock/offline, 2026-12-11): 383 backend tests include the new capture/route coverage; the review store is a separate SQLite DB | `backend/app/api/ckw_review.py`, `adapters/capture_targets.py`; `frontend/src/features/dataset-qc/`; `docs/DATASET-QC-PREVIEW.md` |
+| PiPER X + DexHand021 S local workstation bridge | Verified (L1, mock/offline, 2026-12-11): fixed endpoint allowlist, same-origin command check, 4 KiB body bound, non-loopback read-only; no workstation service or arm was exercised | `backend/app/workstation.py`; `frontend/src/pages/devices/PiperDexHandWorkstation.tsx`; `configs/devices/catalog.yaml`; `backend/tests/test_devices.py` |
+| Playwright browser E2E (mock suite) | Verified (L2, mock, 2026-12-11): 16/16 specs passed locally; no hardware or real gateway | `frontend/e2e/`; local `npx playwright test` |
 | Legacy gateway integration (read-only or motion) | Unverified | The legacy adapter is not exercised here |
 | Hardware acceptance (M4) | Verified (L5, one supervised session, 2026-12-01); the stop latch was armed but not triggered | [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md) |
 | Hardware motion | Partially verified (supervised replay + stop test 2026-11-29; real EP50 teach replay 2026-11-29; registered-pose arrival 2026-11-30; physical stop measurement 2026-11-30; M2b joint step 2026-12-01; M4 acceptance 2026-12-01) | `jcheng-system/e2e/reports/20261129_piper_replay/`; [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md); [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md); [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md); [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md); the stop is not a hold or physical e-stop; the 2026-11-30 post-stop pose left the firmware envelope (j2/j3) |
