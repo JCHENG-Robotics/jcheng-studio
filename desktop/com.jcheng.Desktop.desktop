@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Jcheng
+Comment=机器人设备、数据采集与审查工作台
+Exec=/usr/bin/jcheng
+Icon=jcheng
+Terminal=false
+Categories=Science;Robotics;
+StartupNotify=true

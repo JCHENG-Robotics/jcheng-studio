@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom";
-import { Icon } from "./Icons";
+
 
 export function WorkspaceBrand({ homeTo, homeHref }: { homeTo?: string; homeHref?: string }) {
   const brand = (
     <>
-      <span className="qc-brand-mark" aria-hidden="true"><Icon name="logo" size={22} /></span>
-      <div><b>JCHENG</b><span>STUDIO</span></div>
+      <img src="/jcheng.png" alt="" width="38" height="38" style={{ borderRadius: 8 }} />
+      <div><b>Jcheng</b><span>工作台</span></div>
     </>
   );
 

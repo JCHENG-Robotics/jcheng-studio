@@ -9,9 +9,29 @@ export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
   onSnapshotChange: (snapshot: QcSnapshot) => void;
 }) {
   const [search] = useSearchParams();
-  const destination = import.meta.env.VITE_STUDIO_LIVE_REVIEW;
+  const override = import.meta.env.VITE_STUDIO_LIVE_REVIEW;
+  const [localReview, setLocalReview] = useState<string | null>(null);
+  useEffect(() => {
+    if (override) return;
+    const controller = new AbortController();
+    fetch("/api/router/review-workbench", { signal: controller.signal })
+      .then(async (response) => {
+        if (response.ok) return response.json();
+        // Older resident services expose only the mounted review API.
+        if (response.status !== 404) return null;
+        const live = await fetch("/review-workbench/api/review-capabilities", { signal: controller.signal });
+        return live.ok && live.headers.get("content-type")?.includes("application/json")
+          ? { href: "/review-workbench/" } : null;
+      })
+      .then((config) => {
+        if (config?.href === "/review-workbench/") setLocalReview(config.href);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [override]);
+  const destination = override || localReview;
   const view = search.get("view");
-  const target = destination ? new URL(destination) : undefined;
+  const target = destination ? new URL(destination, window.location.origin) : undefined;
   if (target && view === "settings") target.searchParams.set("view", "settings");
   const href = target?.href;
   useEffect(() => {

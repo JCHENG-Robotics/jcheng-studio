@@ -576,10 +576,16 @@ def create_router_app(
             },
         }
 
-    if review_root := os.environ.get("JCHENG_STUDIO_REVIEW_ROOT"):
+    review_root = os.environ.get("JCHENG_STUDIO_REVIEW_ROOT")
+
+    @app.get("/api/router/review-workbench")
+    def review_workbench_location() -> dict[str, str | None]:
+        return {"href": "/review-workbench/" if review_root else None}
+
+    if review_root:
         from .review_workbench import mount_review_workbench
 
-        mount_review_workbench(app, Path(review_root))
+        mount_review_workbench(app, Path(review_root), port=base.port)
 
     if (base.frontend_dist / "index.html").is_file():
         app.mount(
