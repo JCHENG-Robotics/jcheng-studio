@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import type { DeviceEntry } from "../../api/types";
-import { EmptyState, ErrorBanner, StatusChip } from "../../components/ui";
+import { EmptyState, ErrorBanner } from "../../components/ui";
 import { useDeviceCatalog } from "../../devices/DeviceCatalog";
 import {
   DataStatusChip,
   DeviceStatusChip,
-  FunctionSummary,
+  StatusDot,
   PlatformStatusChip,
 } from "../../devices/ui";
 
@@ -15,6 +15,7 @@ export function DevicePicker() {
   const navigate = useNavigate();
   const { catalog, consoles, loading, error, switching, activate, reload } =
     useDeviceCatalog();
+  const [inspectId, setInspectId] = useState<string>();
   const [actionError, setActionError] = useState<string | null>(null);
 
   if (loading && !catalog) {
@@ -76,142 +77,50 @@ export function DevicePicker() {
     }
   };
 
+  const selected = catalog.devices.find((device) => device.id === inspectId)
+    ?? active ?? catalog.devices[0];
+  if (!selected) return <EmptyState title="设备目录为空" />;
+
   return (
-    <div className="page device-picker">
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">选择设备</h1>
-          <p className="page-subtitle">
-            先选设备，再进入它自己的能力工作区。每个工作区只显示该设备特性启用的功能；
-            未接入或未实现的功能保留入口并说明原因，不隐藏。
-          </p>
-        </div>
-        <div className="page-actions">
-          <StatusChip
-            tone="neutral"
-            label={`目录 ${catalog.catalog_version}`}
-            detail={`catalog_hash=${catalog.catalog_hash}`}
-          />
-          <StatusChip
-            tone="info"
-            label={`${catalog.devices.length} 台设备`}
-            detail={catalog.devices.map((device) => device.id).join(", ")}
-          />
-          {consoles && (
-            <StatusChip
-              tone="ok"
-              label={`控制台 ${consoles.consoles.length}`}
-              detail={`config=${consoles.config_hash.slice(0, 19)}…`}
-            />
-          )}
-        </div>
+    <main className="page device-picker fleet-home">
+      <header className="fleet-heading">
+        <h1>设备工作区</h1>
+        <span>{catalog.devices.length} 台已登记设备</span>
       </header>
-
-      {actionError && (
-        <ErrorBanner message={actionError} onDismiss={() => setActionError(null)} />
-      )}
-
-      <div className="banner banner-warning">
-        <strong>运行绑定：{active?.display_name ?? catalog.active_device_id}</strong>
-        <span>
-          {active
-            ? `（${active.binding.detail}）`
-            : "（目录中没有该设备）"}
-        </span>
-        <span className="muted">
-          {consoles
-            ? "选择设备会切换控制台逻辑后端；每个设备有独立的适配器、状态和 DB，运动/租约/停止锁存期间拒绝切换。"
-            : "本页只切换查看；真正的运行时绑定是后端启动参数 ARMPI_DEVICE，切换后需重启后端。"}
-        </span>
-      </div>
-
-      <div className="device-grid">
-        {catalog.devices.map((device) => (
-          <div
-            key={device.id}
-            role="button"
-            tabIndex={0}
-            aria-disabled={switchingConsole}
-            className={`device-card${device.active ? " device-card-active" : ""}${
-              switching === device.id ? " device-card-busy" : ""
-            }`}
-            onClick={() => {
-              if (!switchingConsole) void select(device);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                if (!switchingConsole) void select(device);
-              }
-            }}
-          >
-            <header className="device-card-header">
-              <div>
-                <span className="device-vendor">{device.vendor}</span>
-                <h2 className="device-name">{device.display_name}</h2>
-                <span className="device-id mono">{device.id}</span>
-              </div>
-              <PlatformStatusChip device={device} />
-            </header>
-
-            <p className="device-summary">{device.summary}</p>
-
-            <div className="device-card-status">
-              <DeviceStatusChip
-                status={device.binding.status}
-                detail={device.binding.detail}
-              />
-              {device.active && (
-                <StatusChip tone="ok" label="当前控制台" detail="active console" />
-              )}
-              {consoles && !device.active && (
-                <StatusChip
-                  tone="info"
-                  label="可切换"
-                  detail="console router"
-                />
-              )}
-              <DataStatusChip status={device.data_status} />
-            </div>
-
-            <div className="device-capabilities" aria-label="设备能力">
-              {device.capability_details.map((capability) => (
-                <span key={capability.id} className="device-capability-tag">
-                  {capability.title}
-                </span>
-              ))}
-            </div>
-
-            <dl className="device-facts-compact">
-              {device.facts.slice(0, 4).map((fact) => (
-                <div key={fact.label}>
-                  <dt>{fact.label}</dt>
-                  <dd>{fact.value}</dd>
-                </div>
-              ))}
-            </dl>
-
-            <footer className="device-card-footer">
-              <FunctionSummary device={device} />
-              <span className="device-enter">
-                {switching === device.id
-                  ? "切换中…"
-                  : device.active
-                    ? "进入工作区 →"
-                    : consoles
-                      ? "切换并进入 →"
-                      : "进入工作区 →"}
-              </span>
-            </footer>
+      {actionError && <ErrorBanner message={actionError} onDismiss={() => setActionError(null)} />}
+      <section className="fleet-panel" aria-label="选择设备">
+        <div className="fleet-list" aria-label="设备列表">
+          {catalog.devices.map(device => (
+            <button type="button" key={device.id} aria-pressed={selected.id === device.id}
+              onClick={() => setInspectId(device.id)}>
+              <span>{device.vendor}</span>
+              <strong>{device.display_name}</strong>
+              <StatusDot status={device.binding.status} />
+            </button>
+          ))}
+        </div>
+        <article className="fleet-detail" aria-label="所选设备">
+          <div className="fleet-status"><PlatformStatusChip device={selected} />
+            <DeviceStatusChip status={selected.binding.status} detail={selected.binding.detail} /></div>
+          <h2>{selected.display_name}</h2>
+          <p>{selected.summary}</p>
+          <div className="device-capabilities" aria-label="设备能力">
+            {selected.capability_details.map(item => <span key={item.id} className="device-capability-tag">{item.title}</span>)}
           </div>
-        ))}
-      </div>
-
-      <p className="footnote">
-        设备身份、能力与事实来自 jcheng-devices 的只读快照（2026-11-28）。本目录是
-        Studio 的展示投影，不是设备事实源、不是安全包络，也不替代 jcheng-system 的
-        robot-profile 运行时权威。Studio 不打开任何设备。
-      </p>
-    </div>
+          <dl>{selected.facts.slice(0, 4).map(fact => <div key={fact.label}>
+            <dt>{fact.label}</dt><dd>{fact.value}</dd>
+          </div>)}</dl>
+          <div className="fleet-enter"><button type="button" disabled={switchingConsole}
+            onClick={() => void select(selected)}>{switchingConsole ? "正在切换…" : "进入设备工作区"}</button>
+            <DataStatusChip status={selected.data_status} /></div>
+        </article>
+      </section>
+      <section aria-label="数据工作台" className="fleet-tools">
+        <Link to="/capture-workbench"><strong>数据采集工作台</strong>
+          <span>选择采集主机，录制和保存回合</span></Link>
+        <Link to="/data-review"><strong>数据审查工作台</strong>
+          <span>查看回合、审核数据和导出结果</span></Link>
+      </section>
+    </main>
   );
 }

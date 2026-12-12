@@ -76,22 +76,22 @@ def test_a_published_contract_shaped_command_passes() -> None:
     assert validate_motion_command(command) == []
 
 
-def test_the_actual_studio_command_is_not_contract_valid() -> None:
+def test_the_actual_studio_command_is_contract_valid_without_holder() -> None:
     command = trajectory_command(
         contract=CONTRACT,
         trajectory=TRAJECTORY,
         lease_id="lease-1",
-        holder="jcheng-studio",
         source="jcheng-studio:piper-replay",
         intent_id="intent-1",
         idempotency_key="idem-1",
         profile_hash="sha256:profile",
     )
-    errors = " ".join(validate_motion_command(command))
-    # The published schema requires per-point velocities/accelerations and
-    # forbids the extra holder field. The Studio refuses this command rather
-    # than inventing zeros or silently dropping a field.
-    assert "holder" in errors
-    assert "velocities" in errors
-    assert "accelerations" in errors
-    assert json.loads(json.dumps(command))["holder"] == "jcheng-studio"
+    payload = json.loads(json.dumps(command))
+    assert "holder" not in payload
+    # The adapter supplies the per-point arrays the schema requires, so the
+    # command validates against the pinned interfaces schema.
+    assert validate_motion_command(command) == []
+    # The schema is additionalProperties=false: the historical `holder` extra
+    # is exactly what made replay invalid before it moved to the lease request.
+    legacy = dict(payload, holder="jcheng-studio")
+    assert any("holder" in error for error in validate_motion_command(legacy))

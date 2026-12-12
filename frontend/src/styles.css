@@ -2649,3 +2649,29 @@ span.kic-evidence-token {
 @media (max-width: 850px) {
   .workstation-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.jcheng-mark { width: 42px; height: 42px; border-radius: 10px; }
+.fleet-home { max-width: 1320px; width: 100%; margin-inline: auto; }
+.fleet-heading, .fleet-enter, .fleet-status { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.fleet-heading { justify-content: space-between; margin-bottom: 16px; }
+.fleet-heading h1 { margin: 0; font-size: clamp(25px, 3vw, 38px); letter-spacing: -.04em; }
+.fleet-heading span, .fleet-detail p, .fleet-detail dt, .fleet-tools span { color: var(--muted); }
+.fleet-panel { display: grid; grid-template-columns: minmax(210px, .8fr) minmax(0, 1.6fr);
+  border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); }
+.fleet-list { background: var(--surface-2); padding: 12px; display: grid; gap: 5px; align-content: start; }
+.fleet-list button { text-align: start; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+  padding: 14px; gap: 3px 6px; border-radius: 8px; background: transparent; color: var(--text); border: 1px solid transparent; cursor: pointer; }
+.fleet-list button > span:first-child { grid-column: 1/-1; font-size: 12px; color: var(--muted); }
+.fleet-list button[aria-pressed=true] { background: var(--surface); border-color: var(--border-strong); box-shadow: inset 3px 0 var(--accent); }
+.fleet-list button:hover { border-color: var(--border-strong); }
+.fleet-detail { padding: clamp(20px, 3vw, 42px); }
+.fleet-detail h2 { font-size: clamp(24px, 3vw, 38px); line-height: 1.14; margin: 22px 0 8px; }
+.fleet-detail dl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 24px 0; }
+.fleet-detail dl div { border-top: 1px solid var(--border); padding-top: 8px; }
+.fleet-detail dt { font-size: 12px; } .fleet-detail dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+.fleet-enter button { border: 0; border-radius: 7px; padding: 10px 18px; background: var(--accent); color: white; font-weight: 650; cursor: pointer; }
+.fleet-enter button:disabled { opacity: .55; cursor: wait; }
+.fleet-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.fleet-tools a { display: grid; gap: 5px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.fleet-tools a:hover { border-color: var(--accent); }
+@media(max-width: 760px) { .fleet-panel, .fleet-tools { grid-template-columns: 1fr; } .fleet-list { grid-template-columns: 1fr 1fr; } }

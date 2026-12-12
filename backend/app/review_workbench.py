@@ -1,4 +1,4 @@
-"""Expose the deployed review service on the resident Studio origin."""
+"""Expose the deployed review service on the local Studio origin."""
 from pathlib import Path
 
 import httpx
@@ -12,7 +12,8 @@ READ_ROUTES = {"episode", "preview", "export", "review-capabilities", "data-conn
 WRITE_ROUTES = {"rescan", "retry", "review", "claim", "learning-check"}
 
 
-def mount_review_workbench(app: FastAPI, root: Path) -> None:
+def mount_review_workbench(app: FastAPI, root: Path, *, port: int) -> None:
+    allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     @app.api_route(PREFIX + "/api/{endpoint}", methods=["GET", "POST"])
     async def review_api(endpoint: str, request: Request):
         if endpoint not in (WRITE_ROUTES if request.method == "POST" else READ_ROUTES):
@@ -21,7 +22,7 @@ def mount_review_workbench(app: FastAPI, root: Path) -> None:
         body = b""
         if request.method == "POST":
             host = request.headers.get("host", "")
-            if host not in {"127.0.0.1:8124", "localhost:8124"} or request.headers.get("origin") != "http://" + host:
+            if host not in allowed_hosts or request.headers.get("origin") != "http://" + host:
                 raise HTTPException(403, "Use the local Studio review workbench origin")
             if request.headers.get("content-type", "").split(";")[0] != "application/json":
                 raise HTTPException(415, "Expected JSON")

@@ -121,10 +121,10 @@ export function AppShell() {
     <div className={`app-shell density-${preferences.density}`}>
       <aside className="studio-rail">
         <Link to="/" className="brand">
-          <span className="brand-mark">JCS</span>
+          <img className="jcheng-mark" src="/jcheng.png" alt="" />
           <div>
-            <strong>JCHENG Studio</strong>
-            <span className="brand-sub">设备优先控制台 · 只转发意图</span>
+            <strong>Jcheng</strong>
+            <span className="brand-sub">机器人工作台</span>
           </div>
         </Link>
 
@@ -142,9 +142,9 @@ export function AppShell() {
       <div className="studio-content">
         <header className="topbar">
           <Link to="/" className="device-switcher" title="返回设备选择">
-            <span className="topbar-label">当前设备</span>
+            <span className="topbar-label">{currentDevice ? "当前设备" : "当前控制台"}</span>
             <span className="device-switcher-value">
-              <strong>{currentDevice?.display_name ?? "设备选择"}</strong>
+              <strong>{currentDevice?.display_name ?? activeDevice?.display_name ?? "设备选择"}</strong>
               {currentDevice && (
                 <DeviceStatusChip
                   status={currentDevice.binding.status}

@@ -1,0 +1,19 @@
+[Unit]
+Description=Jcheng local robotics workspace
+
+[Service]
+Type=exec
+WorkingDirectory=/usr/lib/jcheng/backend
+Environment=JCHENG_STUDIO_PORT=8034
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONPATH=/usr/lib/jcheng/vendor:/usr/lib/jcheng/packages/jcheng_core
+EnvironmentFile=-%h/.config/jcheng/desktop.env
+ExecStart=/usr/bin/python3.12 -m uvicorn app.router:create_router_app --factory --host 127.0.0.1 --port 8034 --timeout-graceful-shutdown 5
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=12
+UMask=0077
+
+[Install]
+WantedBy=default.target
