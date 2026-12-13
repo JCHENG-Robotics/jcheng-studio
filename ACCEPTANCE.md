@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-03 for the v0.11.0 evidence set (console port + M1a REST +
+> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
@@ -36,6 +36,47 @@
 ## Offline PiPER X diagnostics (2026-12-08)
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) reports a successful production build, 14 frontend unit tests, 366 backend tests and 16 mock browser tests. The viewer displays recorded evidence and adds no hardware or calibration acceptance.
+
+## Verification re-run (2026-12-11)
+
+Three commits landed after the 2026-12-10 sync: data capture/review workbenches
+(#59), the local PiPER X + DexHand021 S workstation (#60), and unified styling
+with the data-collection inventory and PiPER teaching pages retired (#57). All
+are offline/mock only; no hardware, capture session, real gateway or
+workstation service was opened.
+
+Locally re-run on 2026-12-11: repository gate OK; 15 root/contract tests; 383
+backend tests; 14 frontend unit tests; production build succeeded (index
+566.97 kB / 169.03 kB gzip; the >500 kB chunk warning remains); consistency,
+build-secret and gate-logic checks OK. The mock browser E2E suite ran in this
+environment: **16/16 passed** (Chromium available this round, unlike the
+2026-12-10 inconclusive run). Replay execution remains refused
+(`REPLAY_CONTRACT_INVALID`, ST-23). No calibration or motion claim changes.
+
+## Ubuntu desktop package branch (2026-12-12)
+
+[Studio #63](https://github.com/JCHENG-Robotics/jcheng-studio/pull/63) merged to `codex/studio-unified-current` on 2026-12-12. That branch has an [Ubuntu 24.04 desktop launcher, loopback user service, and `jcheng` .deb builder](https://github.com/JCHENG-Robotics/jcheng-studio/tree/cb38bf2626f8f794fcf68151e183f8e410b9ab80/desktop). The default branch has yet to receive the packaging, and no package release was published.
+
+The branch PR records a successful production frontend build, 14 frontend tests, 22 targeted backend tests, desktop-entry validation, and responses from the installed local service for the device catalog, review API, and three capture-status endpoints. The scope is desktop packaging and endpoint availability. Real capture, physical replay, and ecosystem deployment remain unverified.
+
+## 2026-12-11 addendum — data workbenches and local workstation
+
+- **AGX and DexHand S-T workspaces (#61)**: AGX NRP/operator/workbench
+  adapters, a DexHand mock plant, a dataset-quality preview and a selectable
+  capture host; offline/mock verified only, with no AGX unit, DexHand or real
+  gateway exercised.
+- **Data capture and review workbenches (#59)**: `/data-review`,
+  `/data-review/ckw` and `/capture-workbench`; selectable capture targets;
+  bundled ecosystem catalog; short clip playback; a separate SQLite review
+  store with optimistic revision checks. Limit: the capture side is
+  mock/offline verified; the commit's local AGX/RealSense capture work has no
+  evidence bundle in this repository, so no real capture is accepted here.
+- **PiPER X + DexHand021 S workstation (#60)**: `local_workstation` binding and
+  a fixed-allowlist loopback bridge with same-origin command checks and a 4 KiB
+  body bound. Limit: no workstation service, arm or DexHand was exercised; all
+  hardware interaction through it stays unverified.
+- **Styling and retirement (#57)**: build verified; old links redirect and the
+  legacy `teach` function is filtered.
 
 ## Verification re-run (2026-12-10)
 
@@ -196,7 +237,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 |---|---|---|---|---|
 | Repository gate | `bash scripts/check_repo_gate.sh` | L0 | pass | `evidence/20261127_capabilities/gate.txt` |
 | Unit tests (manifest, document set, no-hardware scan) | `python3 -m pytest -q tests` | L1 | pass (13 tests) | `tests/` |
-| Backend suite | `backend/.venv/bin/python -m pytest backend/tests` | L1 | pass (279 tests after T12-B, local run 2026-12-03) | `backend/tests/` |
+| Backend suite | `backend/.venv/bin/python -m pytest backend/tests` | L1 | pass (383 tests, local run 2026-12-11) | `backend/tests/` |
 | T12-A/T12-B retirement | `pytest backend/tests/test_simulation_decoupling.py backend/tests/test_legacy_motion_disabled.py` | L1–L2 | pass, mock — 410 `LEGACY_MOTION_DISABLED`, no hardware transport, Mock invariants | `docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json` |
 | Frontend production build | `npm run build` in `frontend/` | L0 | pass | `evidence/20261127_capabilities/frontend-build.txt` |
 | Mock HTTP API | covered by the backend suite | L2 | pass (mock only) | `backend/tests/` |
@@ -219,7 +260,10 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | PiPER capture surface (status, episodes, edits, exclusion, conversion trigger, MJPEG relay) | `backend/tests/test_capture_web.py`; first real session | L1/L2/L5 | pass (mock + one real session, 2026-11-30) | `backend/tests/test_capture_web.py`; `docs/CAPTURE.md`; `evidence/20261130_piper_capture_session/` |
 | PiPER X registered poses and pose planner | `backend/tests/test_devices.py`; `backend/tests/test_piper_replay.py` | L1 | pass (mock; measured-to-pose two-point plan with rate and envelope checks) | `evidence/20261130_piper_pose_arrival/` |
 | One-command capture stack (`start_capture.sh`) | real stack run | L0/L5 | pass (first real run, 2026-11-30; `ORIN_HOST`/`ORIN_SSH_PORT` fixed) | `docs/CAPTURE.md`; `evidence/20261130_piper_capture_session/` |
-| Playwright browser E2E | `npm run test:e2e` | L3 | not run in this port | — |
+| Data capture and review workbenches (#59) | `backend/tests/`; `frontend/src/features/dataset-qc/`; build | L1/L2 | pass (mock/offline, 2026-12-11): routes, capture targets, review store and build | `docs/DATASET-QC-PREVIEW.md`; `backend/app/api/ckw_review.py` |
+| PiPER X + DexHand021 S local workstation (#60) | `backend/tests/test_devices.py`; build | L1 | pass (mock/offline, 2026-12-11): catalog binding, fixed allowlist, same-origin and body bounds | `backend/app/workstation.py`; `configs/devices/catalog.yaml` |
+| Unified styling and page retirement (#57) | production build | L0 | pass (build, 2026-12-11): inventory and teaching pages removed, links redirect | `frontend/src/App.tsx`; `frontend/src/workbench-theme.css` |
+| Playwright browser E2E (mock suite) | `npx playwright test` | L2/L3 | pass (16/16, local run 2026-12-11; mock only) | `frontend/e2e/` |
 | Legacy gateway integration | — | L2/L3 | not exercised | — |
 | Hardware | first real capture session, 2026-11-30 | L5 | Partially verified; one 63.6 s episode + one excluded test episode + conversion | `evidence/20261130_piper_capture_session/` |
 | Hardware | first supervised PiPER replay and stop test, 2026-11-29 | L5 | Partially verified; physical stop unverified; post-stop pose outside the envelope | `jcheng-system/e2e/reports/20261129_piper_replay/` |
@@ -301,7 +345,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | M2b/M4 joint-step repeatability and gripper | Two supervised runs, both `joint1` (+0.05 and +0.03 rad); the PiPER executor rejects `GRIPPER` because motor 7 is never enabled | Other joints, larger steps and the gripper are unproven on hardware |
 | M4 stop-latch behaviour in the acceptance session | The stop latch was armed but never triggered in the 2026-12-01 M4 run; the only stop-path evidence is the 2026-11-30 measurement | A triggered stop during a Studio session is unverified; the software stop is not a hold or e-stop |
 | Gripper measured position in replay | `MotionResult` carries arm positions only | No gripper delta can be computed from this record |
-| Playwright browser E2E | Not run in this port | UI regressions are not yet caught in CI |
+| Playwright browser E2E against a real gateway or hardware | Only the mock suite ran (16/16 on 2026-12-11) | UI behaviour against a live gateway is not browser-tested |
 | Teleop panel browser E2E and a real teleop process | Backend routes tested; panel is build-verified; the live run used the demo harness | UI/staleness rendering is not browser-tested |
 | Legacy gateway integration | No gateway in this repository | The ported hardware path is unproven here |
 | Legacy motion under the double switch | Mock adapter only in this pass; the frozen gateway is not in this repository | The deprecated transport is unproven here and is not a supported default |
