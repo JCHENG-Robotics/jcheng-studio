@@ -18,7 +18,7 @@ export const sharedPages: Array<{ id: SharedPage; label: string }> = [
   { id: "accounts", label: "账号管理" },
 ];
 
-type Dataset = { id: string; name: string; scenario: string; task: string; assigned: number; episodeCount: number };
+type Dataset = { id: string; name: string; date?: string; kind?: "episodes" | "images"; sampleLabels?: string[]; scenario: string; task: string; assigned: number; episodeCount: number };
 type Task = {
   id: number; episode: number; batch: string; version: number; plan: string;
   status: "queued" | "assigned" | "done"; reviewer: string | null;
@@ -294,25 +294,76 @@ function AdmissionPanel({ admission, dataset, mutate, busy }: {
   </Panel>;
 }
 
+function ImageCatalog({ dataset }: { dataset: Dataset }) {
+  const [index, setIndex] = useState(0);
+  const labels = dataset.sampleLabels ?? [];
+  const media = (variant: string) => api + "media?" + new URLSearchParams({
+    dataset: dataset.id, sample: String(index), variant,
+  });
+  return <Panel title={dataset.name}>
+    <div className="qc-ops-body qc-image-gallery">
+      <div className="qc-image-breadcrumb">
+        <a href="./shared.html?view=catalog">返回数据总库</a>
+        <span>{dataset.scenario} / {dataset.task}</span>
+      </div>
+      {labels.length > 0 && <>
+        <div className="qc-image-nav">
+          <label>图像 <select value={index} onChange={e => setIndex(Number(e.target.value))}>
+            {labels.map((label, i) => <option key={label} value={i}>{i + 1} / {labels.length} · {label}</option>)}
+          </select></label>
+          <button type="button" className="qc-button" disabled={index === 0} onClick={() => setIndex(index - 1)}>上一张</button>
+          <button type="button" className="qc-button" disabled={index + 1 >= labels.length} onClick={() => setIndex(index + 1)}>下一张</button>
+        </div>
+        <div className="qc-image-pair">
+          <figure><figcaption>原图</figcaption><img src={media("image")} alt={labels[index] + " 矿石场景原图"} /></figure>
+          <figure><figcaption>实例分割掩码 · 伪彩色</figcaption><img src={media("colored-mask")} alt={labels[index] + " 实例分割掩码"} /></figure>
+        </div>
+        <a href={media("mask")} download={labels[index] + "-mask.png"}>下载原始掩码 PNG</a>
+      </>}
+    </div>
+  </Panel>;
+}
+
 function WorkspaceCatalog({ datasets }: { datasets: Dataset[] }) {
   const [filter, setFilter] = useState("");
+  const gallery = new URLSearchParams(window.location.search).get("gallery");
+  const selected = datasets.find(row => row.kind === "images" && row.id === gallery);
+  if (selected) return <ImageCatalog key={selected.id} dataset={selected} />;
   const term = filter.trim().toLowerCase();
   const matching = datasets.filter(row => `${row.name} ${row.scenario} ${row.task} ${row.id}`.toLowerCase().includes(term));
   function destination(row: Dataset, view: SharedPage) {
     return `./shared.html?${new URLSearchParams({ view, dataset: row.id })}`;
   }
-  return <Panel title="可进入共享质检的数据集">
+  const scenes = new Map<string, Map<string, Dataset[]>>();
+  for (const row of matching) {
+    const scene = row.scenario || "待分类";
+    const task = row.task || "任务待复核";
+    const tasks = scenes.get(scene) ?? new Map<string, Dataset[]>();
+    const entries = tasks.get(task) ?? [];
+    entries.push(row);
+    tasks.set(task, entries);
+    scenes.set(scene, tasks);
+  }
+  return <Panel title="按场景浏览">
     <div className="qc-ops-body qc-lan-search">
-      <label>搜索数据集 <input value={filter} onChange={event => setFilter(event.target.value)} type="search" placeholder="名称、场景或任务" /></label>
+      <label>搜索数据集 <input value={filter} onChange={event => setFilter(event.target.value)} type="search" placeholder="名称、日期、场景或任务" /></label>
       <span role="status">{matching.length} / {datasets.length} 个数据集</span>
     </div>
-    <Table columns={["数据集", "场景与任务", "可审回合", "打开"]} empty="没有匹配的数据集"
-      rows={matching.map(row => ({ key: row.id, cells: [
-        <strong>{row.name}</strong>, [row.scenario, row.task].filter(Boolean).join(" · ") || "待归类",
-        row.episodeCount, <div className="qc-inline-actions">
-          <a href={destination(row,"pool")}>质检</a><a href={destination(row,"training")}>训练准入</a>
-        </div>,
-      ] }))} />
+    {matching.length === 0 && <p className="qc-ops-body">没有匹配的数据集</p>}
+    {[...scenes].map(([scene, tasks]) => <section className="qc-catalog-scene" key={scene}>
+      <h3 data-catalog-scene>{scene}</h3>
+      {[...tasks].map(([task, entries]) => <details className="qc-catalog-task" key={task} open>
+        <summary>{task}<span>{entries.length} 个数据集</span></summary>
+        <Table columns={["批次日期", "数据集", "数量", "打开"]} empty="没有匹配的数据集"
+          rows={[...entries].sort((a,b) => (a.date || a.name).localeCompare(b.date || b.name) || a.name.localeCompare(b.name)).map(row => ({ key: row.id, cells: [
+            row.date || "待核", <strong>{row.name}</strong>,
+            row.kind === "images" ? (row.sampleLabels?.length ?? 0) + " 张图像" : row.episodeCount + " 回合",
+            row.kind === "images" ? <a href={"./shared.html?" + new URLSearchParams({view: "catalog", gallery: row.id})}>查看图像</a> : <div className="qc-inline-actions">
+              <a href={destination(row,"pool")}>质检</a><a href={destination(row,"training")}>训练准入</a>
+            </div>,
+          ] }))} />
+      </details>)}
+    </section>)}
   </Panel>;
 }
 
@@ -523,11 +574,12 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
     try {
       const value = await request<ReviewState>(`state?${new URLSearchParams({ dataset })}`, undefined, signal);
       if (signal?.aborted) return;
-      if (value.datasets.length && !value.datasets.some(row => row.id === dataset)) {
+      const episodeDatasets = value.datasets.filter(row => row.kind !== "images");
+      if (episodeDatasets.length && !episodeDatasets.some(row => row.id === dataset)) {
         const next = value.actor.role === "reviewer"
-          ? value.datasets.find(row => row.assigned > 0)
-          : value.datasets.find(row => row.id === preferredDataset);
-        setDataset(next?.id ?? value.datasets[0].id);
+          ? episodeDatasets.find(row => row.assigned > 0)
+          : episodeDatasets.find(row => row.id === preferredDataset);
+        setDataset(next?.id ?? episodeDatasets[0].id);
         return;
       }
       setState(value);
@@ -605,7 +657,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
           setSelected(undefined); setState(undefined); setStatus("loading"); setNotice(""); setError("");
         }}>
           <option value="" disabled>选择数据集</option>
-          {state.datasets.map(row => <option key={row.id} value={row.id}>{row.name} · {row.scenario || "归属待确认"}{row.assigned ? ` · ${row.assigned} 条待处理` : ""}</option>)}
+          {state.datasets.filter(row => row.kind !== "images").map(row => <option key={row.id} value={row.id}>{row.name} · {row.scenario || "归属待确认"}{row.assigned ? ` · ${row.assigned} 条待处理` : ""}</option>)}
         </select></label>}
         <span>{state.actor.name} · {manager ? "质检主管" : "审核员"}</span>
         {state.actor.name !== "Studio 本机管理员" && <button type="button" className="qc-button" disabled={busy}

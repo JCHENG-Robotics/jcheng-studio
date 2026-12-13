@@ -551,3 +551,38 @@ a.qc-brand:focus-visible { outline-color: var(--workbench-mark); }
 
 .qc-shared-access { max-width: 510px; }
 .qc-shared-access .qc-primary { justify-self: start; min-width: 96px; }
+
+.qc-catalog-scene { margin: 24px 16px; }
+.qc-catalog-scene h3 { margin: 0 0 8px; font-size: 1.12rem; }
+.qc-catalog-task { border-top: 1px solid var(--workbench-border); }
+.qc-catalog-task summary { cursor: pointer; padding: 12px 2px; font-weight: 600; }
+.qc-catalog-task summary span { margin-inline-start: 10px; font-size: .85em; font-weight: 400; }
+.qc-catalog-task .qc-ops-table td:first-child { font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .qc-catalog-scene { margin-inline: 8px; }
+  .qc-catalog-task .qc-ops-table { min-width: 0; }
+  .qc-catalog-task :is(td,th):first-child { display: none; }
+  .qc-catalog-task .qc-inline-actions { display: grid; justify-items: start; gap: 4px; }
+  .qc-catalog-task .qc-inline-actions a { white-space: nowrap; }
+}
+
+.qc-image-gallery { display: grid; gap: 16px; }
+.qc-image-breadcrumb, .qc-image-nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.qc-image-nav label { display: flex; align-items: center; gap: 8px; }
+.qc-image-nav select { max-width: 100%; padding: 6px; font: inherit; }
+.qc-image-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.qc-image-pair figure { margin: 0; }
+.qc-image-pair figcaption { margin-bottom: 6px; font-weight: 600; }
+.qc-image-pair img { display: block; width: 100%; height: auto; }
+@media (max-width: 680px) { .qc-image-pair { grid-template-columns: 1fr; } }
+
+.qc-area-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
+.qc-area { background: white; border: 1px solid var(--workbench-border); border-radius: 12px; padding: clamp(18px,2vw,28px); }
+.qc-area h2 { font-size: 1.2rem; margin: 0; }
+.qc-area p { margin: 6px 0 20px; color: #52675e; line-height: 1.6; }
+.qc-area ul { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr)); column-gap: 24px; margin: 0; padding: 0; list-style: none; }
+.qc-area li { border-top: 1px solid var(--workbench-border); }
+.qc-area a { display: flex; align-items: center; gap: 10px; min-height: 46px; padding-inline: 4px; text-decoration: none; }
+.qc-area a svg:last-child { margin-left: auto; }
+.qc-area a:hover { background: #edf5ef; }
+@media (max-width: 820px) { .qc-area-grid { grid-template-columns: 1fr; gap: 12px; } }

@@ -112,6 +112,9 @@ class Workflow:
             datasets[group["id"]] = {
                 "id": group["id"], "name": group.get("name", group.get("task", group["id"])),
                 "scenario": group.get("scenario", ""), "task": group.get("task", ""), "source": group.get("source"),
+                "date": group.get("date"),
+                "kind": group.get("kind", "episodes"),
+                "samples": group.get("samples", []),
                 "episodes": {row["id"]: row for row in group["episodes"] if row.get("views")},
             }
         return datasets
@@ -165,7 +168,8 @@ class Workflow:
             "frameEpisodes": [{"episode": int(i), "frames": row["frames"], "flags": row["flags"]}
                               for i,row in evidence_index["episodes"].items()] if manager and evidence_index else [],
             "actor": actor, "datasets": [
-                {**{key: value for key, value in item.items() if key not in {"episodes", "source"}},
+                {**{key: value for key, value in item.items() if key not in {"episodes", "source", "samples"}},
+                 **({"sampleLabels": [row["label"] for row in item["samples"]]} if item["kind"] == "images" else {}),
                  "episodeCount": len(item["episodes"]), "assigned": assigned.get(item["id"], 0)}
                 for item in catalog.values()
             ],
@@ -472,6 +476,11 @@ class Workflow:
             if operation == "download":
                 return self.download(db, actor, identity)
             catalog = self.catalog()
+            if operation == "image-media":
+                samples = catalog.get(dataset, {}).get("samples", [])
+                if identity is None or not 0 <= identity < len(samples) or camera not in {"image", "mask", "colored-mask"}:
+                    raise WorkflowError("找不到这张图像或掩码", 404)
+                return samples[identity]["image" if camera == "image" else "mask"]
             if operation in {"frame", "frame-media"}:
                 if dataset not in catalog or not self.evidence:
                     raise WorkflowError("当前数据集没有帧级证据", 404)

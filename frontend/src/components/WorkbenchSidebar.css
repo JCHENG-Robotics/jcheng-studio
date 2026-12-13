@@ -39,3 +39,4 @@
 @media (max-width: 820px) {
   .app-shell:has(> .qc-lan-sidebar), .qc-workspace.qc-workspace-shared { display: block; }
 }
+.qc-lan-navigation > .qc-lan-home { font-size: .875rem; flex-shrink: 0; }
