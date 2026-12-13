@@ -12,6 +12,19 @@ from app.dataset_review.evidence import Evidence
 from app.dataset_review.http import API, serve
 
 
+ENTRY = "/shared.html"
+
+
+def local_path(path):
+    """Map a request path (with the /review-workbench prefix stripped) to the
+    file that serves it, or None. The bare prefix is the landing page."""
+    if path in ("", "/"):
+        return ENTRY
+    if path == ENTRY or path.startswith("/assets/"):
+        return path
+    return None
+
+
 class ReviewHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, settings, **kwargs):
         self.settings = settings
@@ -39,19 +52,29 @@ class ReviewHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         self.strip_prefix()
-        path = urlsplit(self.path).path
-        if path.startswith(API):
+        url = urlsplit(self.path)
+        if url.path.startswith(API):
             return serve(self, self.settings.database, self.groups, self.preview, evidence=self.settings.evidence)
-        if path == "/shared.html" or path.startswith("/assets/"):
-            return super().do_GET()
-        self.send_error(404)
+        target = local_path(url.path)
+        if target is None:
+            return self.send_error(404)
+        if target != url.path:
+            # A bare /review-workbench/ link is the documented landing page;
+            # redirect so relative assets resolve from shared.html.
+            self.send_response(302)
+            self.send_header("Location", "/review-workbench" + target + (f"?{url.query}" if url.query else ""))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        return super().do_GET()
 
     def do_HEAD(self):
         self.strip_prefix()
-        path = urlsplit(self.path).path
-        if path == "/shared.html" or path.startswith("/assets/"):
-            return super().do_HEAD()
-        self.send_error(404)
+        url = urlsplit(self.path)
+        target = local_path(url.path)
+        if target is None or target != url.path:
+            return self.send_error(404)
+        return super().do_HEAD()
 
     def do_POST(self):
         self.strip_prefix()

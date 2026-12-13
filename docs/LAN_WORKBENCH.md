@@ -22,7 +22,7 @@ python -m tools.serve_shared_review \
   --database /path/to/shared-review.sqlite3
 ```
 
-The sidecar is loopback-only. The LAN deployment must apply its subnet, Host and Origin admission before dispatching the `/review-workbench/` path to `app.dataset_review.lan_bridge.serve_review`. Install `tools/studio/lan_navigation.js` as a synchronous script in the LAN Studio shell. Existing device and recording routes remain served by Studio. The existing catalog service can also mount `app.dataset_review.http.serve` in its loopback handler to keep its own intake and preview integration.
+The sidecar is loopback-only. The LAN deployment must apply its subnet, Host and Origin admission before dispatching the `/review-workbench/` path to `app.dataset_review.lan_bridge.serve_review`. `/review-workbench/` is the landing page: the bridge and the sidecar both serve `shared.html` there instead of returning 404. Install `tools/studio/lan_navigation.js` as a synchronous script in the LAN Studio shell. Existing device and recording routes remain served by Studio. The existing catalog service can also mount `app.dataset_review.http.serve` in its loopback handler to keep its own intake and preview integration.
 
 ## Access and training export
 

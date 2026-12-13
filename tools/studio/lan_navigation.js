@@ -15,7 +15,7 @@ function openReviewFromStudio() {
   if (route.pathname !== "/data-review" || route.searchParams.has("batch")) return;
   const requested = route.searchParams.get("view");
   const destination = local
-    ? new URL("http://127.0.0.1:4178/review-workbench/")
+    ? new URL("http://127.0.0.1:4178/review-workbench/shared.html")
     : new URL("/review-workbench/shared.html", window.location.origin);
   destination.searchParams.set("view", local
     ? (requested === "settings" || requested === "training" ? requested : "database")

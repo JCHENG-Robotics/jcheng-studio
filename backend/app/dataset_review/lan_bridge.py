@@ -14,13 +14,23 @@ GET = {"capabilities", "state", "detail", "media", "download", "frame", "frame-m
 POST = {"login", "logout", "action"}
 
 
+def static_entry(path):
+    """The shared review shell: bare prefix or shared.html, plus hashed assets."""
+    return path in (PREFIX, PREFIX + "shared.html") or bool(ASSET.fullmatch(path))
+
+
+def upstream_path(path):
+    """Map the bare prefix to the HTML entry the sidecar serves."""
+    return PREFIX + "shared.html" if path == PREFIX else path
+
+
 async def serve_review(scope, receive, send):
     path = scope["path"]
     if not path.startswith(PREFIX):
         return False
     method = scope["method"]
     operation = path.removeprefix(API) if path.startswith(API) else ""
-    static = path == PREFIX + "shared.html" or ASSET.fullmatch(path)
+    static = static_entry(path)
     is_blob = operation in {"media", "download", "frame-media"}
     allowed = (method == "GET" and (static or operation in GET)
                or method == "HEAD" and static or method == "POST" and operation in POST)
@@ -46,7 +56,8 @@ async def serve_review(scope, receive, send):
     passed = [(key, value) for key, value in headers.items()
               if key in {b"content-type", b"cookie", b"x-studio-qc-tab", b"range"}]
     passed.append((b"host", f"studio-qc-bridge:{PORT}".encode()))
-    url = httpx.URL(f"http://127.0.0.1:{PORT}{path}").copy_with(query=scope["query_string"])
+    url = httpx.URL(f"http://127.0.0.1:{PORT}{upstream_path(path)}").copy_with(
+        query=scope["query_string"])
     started = False
     try:
         async with httpx.AsyncClient(timeout=78 if is_blob else 15, trust_env=False) as client:
