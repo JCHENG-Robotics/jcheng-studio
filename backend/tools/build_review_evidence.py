@@ -73,7 +73,17 @@ def build(args):
     meta = {r["episode_index"]: r for r in pq.read_table(source / "meta/episodes").to_pylist()}
     if len(meta) != info["total_episodes"] or set(meta) != set(known) or table.num_rows != info["total_frames"]:
         raise ValueError("回合或总帧数与源目录登记不符")
-    expected_files = json.loads(args.native_provenance.read_text())["upstream"]["files"]
+    # Bind the provenance to the import the report verifies: it must be the
+    # native root's own provenance.json, whose hash is part of that root.
+    manifest = yaml.safe_load(args.native_manifest.read_text())
+    provenance_path = args.native_manifest.parent / "provenance.json"
+    if args.native_provenance.resolve() != provenance_path.resolve():
+        raise ValueError("学习溯源文件必须是本次核验原生导入的 provenance.json")
+    provenance = json.loads(provenance_path.read_text())
+    if (provenance.get("schema") != "jcheng.provenance.v1"
+            or provenance.get("dataset_id") != manifest["dataset_id"]):
+        raise ValueError("学习溯源文件不属于本次核验的原生导入")
+    expected_files = provenance["upstream"]["files"]
     actual_files = {path.relative_to(source).as_posix(): path for path in source.rglob("*") if path.is_file()}
     if set(actual_files) != {file["path"] for file in expected_files}:
         raise ValueError("Learning 导入与源文件清单不一致")
@@ -87,7 +97,6 @@ def build(args):
         stat = path.stat()
         hashes[name] = {"sha256": sha, "size": stat.st_size, "mtimeNs": stat.st_mtime_ns}
     learning = json.loads(args.report.read_text())
-    manifest = yaml.safe_load(args.native_manifest.read_text())
     if (learning["schema"] != "jcheng.dataset-quality-report.v1"
             or learning["dataset"]["id"] != manifest["dataset_id"]
             or learning["dataset"]["root_sha256"] != "sha256:" + root_hash(args.native_manifest.parent)
@@ -158,8 +167,10 @@ def build(args):
             ages = [max(0, frame-stamp) if stamp is not None else 0 for frame,stamp in zip(capture,checkpoints,strict=True)]
             flags.extend(runs("cameraAgeMs", ages, THRESHOLDS["cameraAgeMs"], channel=camera))
         for i, name in enumerate(labels):
-            gap = np.abs(arrays[2][:, i]-arrays[3][:, i]).tolist()
-            step = [0., *np.abs(np.diff(arrays[3][:, i])).tolist()]
+            # commandGap and targetStep describe the driver's returned target,
+            # not the requested action column (arrays[3] is the request).
+            gap = np.abs(follower[:, i]-returned[:, i]).tolist()
+            step = [0., *np.abs(np.diff(returned[:, i])).tolist()]
             flags.extend(runs("requestDifference", np.abs(requested[:,i]-returned[:,i]).tolist(),
                               THRESHOLDS["requestDifference"], channel=name))
             flags.extend(runs("commandGap", gap, THRESHOLDS["commandGap"], THRESHOLDS["minCommandGapFrames"], name))

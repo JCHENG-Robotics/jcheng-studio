@@ -17,10 +17,24 @@ export type FrameData = {
   views: Record<string, { first: number; frames: number }>;
 };
 
+// Iterate instead of Math.min(...allFrames): a 54k-frame episode would pass
+// 162k arguments and throw RangeError before the view can render.
+export function seriesRange(series: number[][][], joint: number): [number, number] {
+  let low = Infinity, high = -Infinity;
+  for (const rows of series) {
+    for (const row of rows) {
+      const value = row[joint];
+      if (value < low) low = value;
+      if (value > high) high = value;
+    }
+  }
+  return [low, high];
+}
+
 function JointSeries({ data, frame, joint, seek }: { data: FrameData; frame: number; joint: number; seek: (frame: number) => void }) {
   const [feedback, request, returned] = [data.state, data.requested, data.target];
-  const points = [...feedback, ...request, ...returned].map(row => row[joint]);
-  const min = Math.min(...points) - 1, max = Math.max(...points) + 1;
+  const [low, high] = seriesRange([feedback, request, returned], joint);
+  const min = low - 1, max = high + 1;
   const x = (i: number) => 12 + (i * 720) / Math.max(1, data.frames - 1);
   const line = (values: number[][]) => values.map((row, i) => `${x(i)},${126 - (row[joint]-min)/(max-min)*112}`).join(" ");
   return <svg viewBox="0 0 744 140" role="img" aria-label="反馈、请求、驱动返回目标曲线"
