@@ -10,6 +10,7 @@ import { connectionLabel, modeLabel, severityLabel } from "../labels";
 import { usePreferences, useRobotStore } from "../store/robotStore";
 import { getSessionId } from "../session";
 import { Button, SourceBadge, StatusChip } from "./ui";
+import { WorkbenchSidebar, workbenchHref } from "./WorkbenchSidebar";
 import { DeviceSidebar } from "../pages/devices/DeviceSidebar";
 
 function connectionTone(state: string | undefined): "ok" | "warning" | "fault" | "neutral" {
@@ -117,8 +118,11 @@ export function AppShell() {
   const sourceLabel = replayActive ? "REPLAY" : liveSourceLabel;
   const ready = diagnostics?.safety.ready ?? false;
 
+  const sharedWorkbench = document.documentElement.hasAttribute("data-studio-shared-review");
   return (
     <div className={`app-shell density-${preferences.density}`}>
+      {sharedWorkbench ? <WorkbenchSidebar page="devices" href={workbenchHref}
+        deviceItems={currentDevice ? <div className="qc-lan-device-links"><DeviceSidebar device={currentDevice} /></div> : undefined} /> :
       <aside className="studio-rail">
         <Link to="/" className="brand">
           <span className="brand-mark">JCS</span>
@@ -137,7 +141,7 @@ export function AppShell() {
         </nav>
 
         {currentDevice && <DeviceSidebar device={currentDevice} />}
-      </aside>
+      </aside>}
 
       <div className="studio-content">
         <header className="topbar">

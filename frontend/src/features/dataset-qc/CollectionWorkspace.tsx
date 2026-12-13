@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CaptureConsole } from "./CaptureConsole";
 import { Icon } from "./Icons";
 import { downloadJson } from "./operations";
+import { WorkbenchSidebar, workbenchHref } from "../../components/WorkbenchSidebar";
 import { WorkspaceBrand } from "./WorkspaceBrand";
 import "./workspace.css";
 
@@ -100,15 +101,16 @@ export function CollectionWorkspace({ live, children, homeTo, homeHref }: { live
     setMessage("采集计划已保存在本机。");
   }
 
+  const sharedWorkbench = document.documentElement.hasAttribute("data-studio-shared-review");
   return (
-    <div className="qc-workspace">
+    <div className={sharedWorkbench ? "qc-workspace qc-workspace-shared" : "qc-workspace"}>
       <a className="qc-skip" href="#capture-main" onClick={(event) => {
         event.preventDefault();
         const main = document.getElementById("capture-main");
         main?.focus();
         main?.scrollIntoView();
       }}>跳到数据采集内容</a>
-      <aside className="qc-sidebar">
+      {sharedWorkbench ? <WorkbenchSidebar page="capture" href={workbenchHref} /> : <aside className="qc-sidebar">
         <WorkspaceBrand homeTo={homeTo} homeHref={homeHref} />
         <p className="qc-nav-caption">数据工作区</p>
         <nav className="qc-nav" aria-label="采集页内导航">
@@ -122,7 +124,7 @@ export function CollectionWorkspace({ live, children, homeTo, homeHref }: { live
             批次采集计划
           </button>
         </nav>
-      </aside>
+      </aside>}
       <div className="qc-content">
         <header className="qc-topbar">
           <div className="qc-breadcrumb"><span>Studio</span><Icon name="chevron" size={13}/><span>数据采集工作台</span></div>
@@ -132,6 +134,10 @@ export function CollectionWorkspace({ live, children, homeTo, homeHref }: { live
           <div className="qc-page-heading">
             <div><h1>数据采集工作台</h1></div>
           </div>
+          {sharedWorkbench && <nav className="qc-capture-sections" aria-label="采集页内导航">
+            <button type="button" className="qc-button" onClick={() => document.getElementById("capture-episodes")?.scrollIntoView()}>已录回合</button>
+            <button type="button" className="qc-button" onClick={() => document.getElementById("capture-plan")?.scrollIntoView()}>批次采集计划</button>
+          </nav>}
           {live ?? <CaptureConsole detail="离线预览。采集计划可在本机保存，设备控制在 Studio 中使用。" />}
           <section className="qc-panel qc-ops-panel" id="capture-plan">
             <div className="qc-ops-heading"><h2>批次采集计划</h2></div>
