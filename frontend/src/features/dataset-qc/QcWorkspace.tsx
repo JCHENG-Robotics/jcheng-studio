@@ -143,7 +143,7 @@ function EpisodePreview({ video, camera }: {video: string; camera: Camera}) {
       {failed ? <p className="qc-no-media" role="status">预览短片暂不可用，可打开原片继续审查。</p> :
         <video controls playsInline preload="metadata" src={`./${video}#t=0.001`}
           aria-label={`${cameraLabels[camera]}回合短片`} onError={() => setFailed(true)} />}
-      <p className="qc-form-note">回合末段 · 最长 8 秒</p>
+      <p className="qc-form-note">{video.startsWith("episode-media/thor-") ? "完整回合 · 审核预览" : "回合末段 · 最长 8 秒"}</p>
     </div>
   );
 }
@@ -331,6 +331,7 @@ type WorkspaceProps = {
   captureLink?: ReactNode;
   sharedReview?: boolean;
   initialPage?: "overview" | "episodes" | "database" | "settings" | "training";
+  initialEpisode?: number;
   headerExtra?: ReactNode;
   banner?: ReactNode;
 };
@@ -342,10 +343,10 @@ export function QcWorkspace(props: WorkspaceProps) {
     return () => { document.title = previousTitle; };
   }, []);
   const { dataset } = props.snapshot;
-  return <Workspace key={`${dataset.id}:${dataset.revision}`} {...props} />;
+  return <Workspace key={`${dataset.id}:${dataset.revision}:${props.initialPage ?? ""}:${props.initialEpisode ?? ""}`} {...props} />;
 }
 
-function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banner, sharedReview = false, initialPage = "overview" }: WorkspaceProps) {
+function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banner, sharedReview = false, initialPage = "overview", initialEpisode }: WorkspaceProps) {
   const { dataset, batches, episodes } = snapshot;
   const storageKey = `studio.qc-preview:${JSON.stringify([dataset.id, dataset.revision])}`;
   const [stored, setStored] = useState(() => loadReviews(storageKey));
@@ -356,7 +357,8 @@ function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banne
   const [batchId, setBatchId] = useState("");
   const [query, setQuery] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
-  const [selectedId, setSelectedId] = useState<number | undefined>(episodes.find((e) => e.verdict === "pending")?.id ?? episodes[0]?.id);
+  const [selectedId, setSelectedId] = useState<number | undefined>(() =>
+    initialEpisode ?? episodes.find((episode) => episode.verdict === "pending")?.id ?? episodes[0]?.id);
   const [dialog, setDialog] = useState<"review" | "export" | null>(null);
   const [notice, setNotice] = useState("");
 

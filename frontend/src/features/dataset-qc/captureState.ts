@@ -8,9 +8,9 @@ export const isFinalizing = (state: CaptureStatus) => state.mode === "finalizing
 export const isQuiescent = (state: CaptureStatus) => isIdle(state) ||
   (!state.connected && state.mode === "disconnected" && !isRecording(state));
 export const canEditCapture = (state: CaptureStatus) => isQuiescent(state) &&
-  !isFinalizing(state) && state.conversion?.state !== "done";
+  !isFinalizing(state) && (state.conversion?.state !== "done" || state.next_batch_ready === true);
 export const canRecord = (state: CaptureStatus) => !isFinalizing(state) &&
-  state.conversion?.state !== "failed" && state.conversion?.state !== "done";
+  state.conversion?.state !== "failed" && (state.conversion?.state !== "done" || state.next_batch_ready === true);
 export const canDisconnect = (state: CaptureStatus) => !isFinalizing(state) &&
   (isIdle(state) || (state.connected && state.mode === "converted"));
 export const canQuit = (state: CaptureStatus) => !isFinalizing(state) &&

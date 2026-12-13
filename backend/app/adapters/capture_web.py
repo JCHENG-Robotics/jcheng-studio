@@ -82,10 +82,13 @@ class CaptureWebClient:
         body: dict[str, Any] | None = None,
         *,
         timeout_s: float | None = None,
+        revision: str | None = None,
     ) -> dict[str, Any]:
         url = f"{self.base_url}{path}"
         data = None
         headers = self._headers()
+        if revision:
+            headers["If-Match"] = revision
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
@@ -175,6 +178,7 @@ class CaptureWebClient:
         task: str | None = None,
         note: str | None = None,
         excluded: bool | None = None,
+        revision: str | None = None,
     ) -> dict[str, Any]:
         body: dict[str, Any] = {}
         if task is not None:
@@ -185,10 +189,10 @@ class CaptureWebClient:
             body["excluded"] = excluded
         if not body:
             raise CaptureWebError("patch_episode: nothing to change")
-        return self._request("PATCH", f"/api/episodes/{int(index)}", body)
+        return self._request("PATCH", f"/api/episodes/{int(index)}", body, revision=revision)
 
-    def delete_episode(self, index: int) -> dict[str, Any]:
-        return self._request("DELETE", f"/api/episodes/{int(index)}")
+    def delete_episode(self, index: int, *, revision: str | None = None) -> dict[str, Any]:
+        return self._request("DELETE", f"/api/episodes/{int(index)}", revision=revision)
 
     def undelete_episode(self, index: int) -> dict[str, Any]:
         return self.patch_episode(index, excluded=False)
