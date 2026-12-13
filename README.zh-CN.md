@@ -61,9 +61,13 @@
 
 [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) 可读取操作员选择的 KIC 诊断导出，并显示其中的阻塞项、模型状态与标定证据。网关未配置时也可使用。
 
+## Studio 局域网工作台（2026-12-13）
+
+[Studio #65](https://github.com/JCHENG-Robotics/jcheng-studio/pull/65) 和 [#66](https://github.com/JCHENG-Robotics/jcheng-studio/pull/66) 将[局域网浏览器工作台](https://github.com/JCHENG-Robotics/jcheng-studio/blob/f463704578485779e91a0fb7b041d8070e1ab3ac/docs/LAN_WORKBENCH.md)合入主线，统一设备、采集及评审入口，并纳入 Thor 评审桥接。设备权限仍由网关控制。[#64](https://github.com/JCHENG-Robotics/jcheng-studio/pull/64) 已在历史打包分支移除桌面包入口。
+
 ## Ubuntu 桌面包分支（2026-12-12）
 
-[Studio #63](https://github.com/JCHENG-Robotics/jcheng-studio/pull/63) 于 2026-12-12 合并到 `codex/studio-unified-current`。该分支含 [Ubuntu 24.04 桌面启动器、仅回环访问的用户服务和 `jcheng` .deb 构建器](https://github.com/JCHENG-Robotics/jcheng-studio/tree/cb38bf2626f8f794fcf68151e183f8e410b9ab80/desktop)。默认分支尚未纳入打包变更，也没有公开软件包发布记录。
+[Studio #63](https://github.com/JCHENG-Robotics/jcheng-studio/pull/63) 于 2026-12-12 合并到 `codex/studio-unified-current`。12 月 12 日的固定提交包含 [Ubuntu 24.04 桌面启动器、仅回环访问的用户服务和 `jcheng` .deb 构建器](https://github.com/JCHENG-Robotics/jcheng-studio/tree/cb38bf2626f8f794fcf68151e183f8e410b9ab80/desktop)。该软件包未公开发布，[Studio #64](https://github.com/JCHENG-Robotics/jcheng-studio/pull/64) 于 12 月 13 日移除了打包入口。
 
 ## 进展（截至 2026-12-11）
 
