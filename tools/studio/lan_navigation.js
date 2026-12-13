@@ -17,9 +17,11 @@ function openReviewFromStudio() {
   const destination = local
     ? new URL("http://127.0.0.1:4178/review-workbench/shared.html")
     : new URL("/review-workbench/shared.html", window.location.origin);
-  destination.searchParams.set("view", local
-    ? (requested === "settings" || requested === "training" ? requested : "database")
-    : (requested === "database" ? "catalog" : reviewViews.has(requested) ? requested : "mine"));
+  // The shared entry has no "database" or "settings" pages; translate the
+  // Studio workspace ids once, for both local and remote destinations.
+  destination.searchParams.set("view", requested === "database" ? "catalog"
+    : requested === "settings" ? "accounts"
+    : reviewViews.has(requested) ? requested : "mine");
   const dataset = route.searchParams.get("dataset");
   if (dataset) destination.searchParams.set("dataset", dataset);
   window.location.replace(destination.href);

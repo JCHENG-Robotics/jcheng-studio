@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { QcWorkspace } from "./features/dataset-qc/QcWorkspace";
 import { sampleSnapshot } from "./features/dataset-qc/fixture";
 import { snapshotSchema } from "./features/dataset-qc/model";
+import { isSharedMount } from "./qc-preview-mount";
 
 function loadSnapshot() {
   const embedded = document.getElementById("qc-snapshot");
@@ -54,7 +55,7 @@ function SharedReviewEntry() {
   </div>;
 }
 
-if (window.location.pathname.endsWith("/shared.html")) {
+if (isSharedMount(window.location.pathname)) {
   createRoot(document.getElementById("root")!).render(<SharedReviewEntry />);
 } else if (new URLSearchParams(window.location.search).get("view") === "collection") {
   window.location.replace("./capture-preview.html");
