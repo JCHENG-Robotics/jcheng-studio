@@ -551,3 +551,7 @@ a.qc-brand:focus-visible { outline-color: var(--workbench-mark); }
 
 .qc-shared-access { max-width: 510px; }
 .qc-shared-access .qc-primary { justify-self: start; min-width: 96px; }
+.qc-capture-target-bar { display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; }
+.qc-capture-target-bar label { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.qc-capture-target-bar select { width:auto; min-width:160px; max-width:100%; padding:8px 10px; color:var(--workbench-ink); border:1px solid var(--workbench-border); border-radius:7px; font:inherit; }
+.qc-capture-target-bar > a { margin-inline-start:auto; }

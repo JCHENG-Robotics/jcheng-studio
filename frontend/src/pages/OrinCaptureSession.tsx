@@ -243,10 +243,12 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
       }, "回合已更新。", (state) => canEditCapture(state) && state.dataset === status?.dataset, undefined,
       () => void loadLists()),
       convert: () => {
-        if (window.confirm("转换会收尾当前采集会话，并按排除标记生成训练数据集。确认继续？")) {
+        if (window.confirm(target === "thor" ? "转换会断开当前采集设备、编码所有已保存回合，并登记到数据总库。确认继续？" :
+            "转换会收尾当前采集会话，并按排除标记生成训练数据集。确认继续？")) {
           void send(async () => {
             const latest = await api.captureEpisodes();
-            if (!latest?.ok || latest.editable === false || !latest.episodes.some((episode) => !episode.excluded)) {
+            if (!latest?.ok || (latest.editable === false && !status?.conversion_supported) ||
+                !latest.episodes.some((episode) => !episode.excluded)) {
               throw new Error("没有可转换的回合，请刷新列表。");
             }
             return api.captureConvert();

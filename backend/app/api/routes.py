@@ -970,7 +970,11 @@ def capture_episode_patch(
     client = _capture_client(request)
     return _capture_call(
         lambda: client.patch_episode(
-            index, task=body.task, note=body.note, excluded=body.excluded
+            index,
+            task=body.task,
+            note=body.note,
+            excluded=body.excluded,
+            revision=request.headers.get("if-match"),
         )
     )
 
@@ -978,7 +982,10 @@ def capture_episode_patch(
 @capture_router.delete("/episodes/{index}")
 def capture_episode_delete(index: int, request: Request) -> dict[str, Any]:
     """Mark one episode deleted (excluded from the next training export)."""
-    return _capture_call(lambda: _capture_client(request).delete_episode(index))
+    client = _capture_client(request)
+    return _capture_call(
+        lambda: client.delete_episode(index, revision=request.headers.get("if-match"))
+    )
 
 
 @capture_router.post("/episode/start")

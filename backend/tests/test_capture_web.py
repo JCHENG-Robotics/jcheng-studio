@@ -42,7 +42,10 @@ class _CaptureHandler(BaseHTTPRequestHandler):
 
     def _record(self, body: dict | None = None) -> None:
         self.server.requests.append(  # type: ignore[attr-defined]
-            {"method": self.command, "path": self.path, "body": body}
+            {
+                "method": self.command, "path": self.path, "body": body,
+                "revision": self.headers.get("If-Match"),
+            }
         )
 
     def _handle(self, method: str) -> None:
@@ -208,10 +211,18 @@ def test_routes_relay_and_require_configuration(capture_server) -> None:
         assert client.get("/api/capture/tasks").json()["tasks"]
         assert len(client.get("/api/capture/episodes").json()["episodes"]) == 2
         patched = client.patch(
-            "/api/capture/episodes/1", json={"task": "整理桌面", "excluded": True}
+            "/api/capture/episodes/1", json={"task": "整理桌面", "excluded": True},
+            headers={"If-Match": '"edit-revision"'},
         )
         assert patched.status_code == 200
-        assert client.delete("/api/capture/episodes/1").json()["deleted"] == 1
+        deleted = client.delete(
+            "/api/capture/episodes/1", headers={"If-Match": '"delete-revision"'}
+        )
+        assert deleted.json()["deleted"] == 1
+        assert [request["revision"] for request in capture_server.requests
+                if request["method"] in {"PATCH", "DELETE"}] == [
+            '"edit-revision"', '"delete-revision"',
+        ]
         assert client.post("/api/capture/convert").status_code == 200
         started = client.post(
             "/api/capture/episode/start", json={"task": "矿石分拣"}

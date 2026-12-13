@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "./Icons";
 import { IntakeEpisodeReview } from "./IntakeEpisodeReview";
@@ -192,6 +193,32 @@ function useIntakeCatalog() {
   return state;
 }
 
+type ThorDataset = { id: string; title: string; taskTitle: string; episodeCount: number; format: string };
+
+function useThorCatalog() {
+  const [datasets, setDatasets] = useState<ThorDataset[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const refresh = async () => {
+      try {
+        const response = await fetch("/_studio-lan/thor-datasets", {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (response.ok && response.headers.get("content-type")?.includes("application/json")) {
+          const value: unknown = await response.json();
+          if (Array.isArray(value) && !controller.signal.aborted) setDatasets(value);
+        }
+      } catch {
+        // Retain the last successful catalog while the service is unreachable.
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, []);
+  return datasets;
+}
+
 function Database(props: SharedProps) {
   const { snapshot, state, reviews, openEpisode, openBatch, save, navigate } = props;
   const intake = useIntakeCatalog();
@@ -204,6 +231,9 @@ function Database(props: SharedProps) {
     } catch { setIntakeNotice("扫描服务暂不可用"); }
   }
   const intakeGroups = intake?.groups ?? [];
+  const thorDatasets = useThorCatalog();
+  const movedTray = "/home/ums-5090/studio-intake/piper_20261212_153553";
+  const showMovedTray = intakeGroups.some((group) => group.source === movedTray);
   const [scenario, setScenario] = useState("");
   const [taskChoice, setTask] = useState<string>();
   const [tab, setTab] = useState("回合资产");
@@ -225,6 +255,11 @@ function Database(props: SharedProps) {
   const entries = [
     ...catalogEntries,
     ...pendingCatalogEntries,
+    ...thorDatasets.filter((dataset) => !showMovedTray || dataset.id !== "thor-tray-20261212").map((dataset) => ({
+      scenario: "",
+      task: dataset.taskTitle,
+      dataset: { id: dataset.id, quantity: `${dataset.episodeCount} 条回合`, kind: dataset.format, labels: ["Thor"] },
+    })),
     ...intakeGroups.map((group) => ({
       scenario: group.scenario,
       task: group.task,
@@ -232,7 +267,8 @@ function Database(props: SharedProps) {
                  labels: [...new Set(group.episodes.flatMap((episode) => episode.tasks))] },
     })),
   ];
-  const listed = entries.some(({ dataset }) => dataset.id === snapshot.dataset.id);
+  const listed = (showMovedTray && snapshot.dataset.id === "thor-tray-20261212") ||
+    entries.some(({ dataset }) => dataset.id === snapshot.dataset.id);
   if (!listed && !snapshot.dataset.sample) {
     entries.push({
       scenario: reviewScenario(snapshot.dataset.scenarioId ?? snapshot.dataset.scenario),
@@ -255,7 +291,9 @@ function Database(props: SharedProps) {
       if (quantity?.[2] === "张图像") totals.images += Number(quantity[1]);
       totals.playable += dataset.id === snapshot.dataset.id
         ? snapshot.episodes.filter((episode) => Object.values(episode.views).some((view) => view?.preview)).length
-        : snapshot.reviewMedia?.[dataset.id]?.playableEpisodes ?? 0;
+        : intakeGroups.find((group) => group.id === dataset.id && group.source === movedTray)?.episodes.length ??
+          thorDatasets.find((entry) => entry.id === dataset.id)?.episodeCount ??
+          snapshot.reviewMedia?.[dataset.id]?.playableEpisodes ?? 0;
     }
     return totals;
   }
@@ -347,9 +385,15 @@ function Database(props: SharedProps) {
         empty="当前筛选下暂无数据集。"
         rows={visibleEntries.map(({ dataset: item, scenario: itemScenario, task: itemTask }) => {
           const media = snapshot.reviewMedia?.[item.id];
+          const thor = thorDatasets.find((dataset) => dataset.id === item.id);
+          if (thor && snapshot.dataset.id !== item.id) return [
+            thor.title, itemScenario || "待确认", itemTask, item.quantity, item.kind, "Thor",
+            <Link className="qc-button" to={`/data-review?batch=${thor.id}`}>打开回合审查</Link>,
+          ];
           const imported = intakeGroups.find((group) => group.id === item.id);
           if (imported) return [
-            imported.name, itemScenario || "待确认", itemTask, item.quantity, item.kind, item.labels.join(" / ") || "—",
+            imported.source === movedTray ? "放置托盘 · Thor" : imported.name,
+            itemScenario || "待确认", itemTask, item.quantity, item.kind, item.labels.join(" / ") || "—",
             <details>
               <summary>{itemScenario ? "待质检 · 原片在 5090" : "归属待确认 · 原片在 5090"}</summary>
               <p>{imported.source}</p>
@@ -358,6 +402,9 @@ function Database(props: SharedProps) {
                 <button className="qc-button" onClick={() => setReviewing({dataset: imported.id, episode:episode.id})}>打开回合审核</button>
                 {reviewing?.dataset === imported.id && reviewing.episode === episode.id &&
                   <IntakeEpisodeReview key={episode.id} dataset={imported.id} id={episode.id} cameras={Object.keys(episode.views)} />}
+                {imported.source === movedTray && <> <Link className="qc-button"
+                  to={`/data-review?batch=thor-tray-20261212&episode=${episode.id}`}
+                  aria-label={`审查回合 ${episodeLabel(episode.id)}`}>打开回合审查</Link></>}
                 <ul>{Object.entries(episode.views).map(([camera, view]) => <li key={camera}>
                   {camera} · {view.path} · {view.start.toFixed(3)}–{view.end.toFixed(3)} 秒
                 </li>)}</ul>

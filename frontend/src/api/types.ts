@@ -1383,6 +1383,7 @@ export interface CaptureConversion {
   progress?: number | null;
   message?: string | null;
   output?: string | null;
+  batch?: string;
 }
 
 export interface CaptureProgress {
@@ -1439,6 +1440,8 @@ export interface CaptureStatus {
   dataset?: string | null;
   cameras?: string[];
   conversion?: CaptureConversion | null;
+  conversion_supported?: boolean;
+  next_batch_ready?: boolean;
 }
 
 export interface CaptureEpisode {

@@ -133,7 +133,8 @@ export function CaptureConsole({
     status?.mode === "saving" ? "正在保存" : recording ? "录制中" : teaching ? "示教中" :
     connected ? "设备已连接" : "设备未连接";
   const canEdit = available && !!status && canEditCapture(status) && !readOnly;
-  const canConvert = canEdit && Boolean(episodes?.some((episode) => !episode.excluded));
+  const canConvert = (canEdit || (available && !!status?.conversion_supported && canEditCapture(status))) &&
+    Boolean(episodes?.some((episode) => !episode.excluded));
   const progress = status?.progress;
   const presets = [...new Set(tasks)];
   const conversion = status?.conversion;
@@ -280,7 +281,11 @@ export function CaptureConsole({
             ` · ${Math.round(conversion.progress * 100)}%` : ""}</p>
           {conversion?.message && <p className="qc-form-note">{conversion.message}</p>}
           {conversion?.output && <p className="qc-capture-path">转换输出 · {conversion.output}</p>}
-          {conversionDone && <p className="qc-form-note">本次采集已收尾。重新录制前需要重启采集服务。</p>}
+          {conversionDone && status?.next_batch_ready && <p className="qc-form-note">
+            已登记到数据总库。重新连接设备即可开始下一批。
+            {conversion?.batch && <> <a href={`/#/data-review?batch=${conversion.batch}`}>打开本批审核</a></>}
+          </p>}
+          {conversionDone && !status?.next_batch_ready && <p className="qc-form-note">本次采集已收尾。重新录制前需要重启采集服务。</p>}
           {progress?.active && <div className="qc-capture-progress">
             <p>{progress.phase || "收尾处理中"}{progress.detail && ` · ${progress.detail}`}</p>
             <progress aria-label="采集收尾进度" max={Math.max(1, progress.total ?? 1)} value={progress.done}/>
