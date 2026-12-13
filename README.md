@@ -1,5 +1,7 @@
 # jcheng-studio
 
+> Ubuntu desktop packaging on this branch is retired. Use the LAN web workspace maintained on the default branch.
+
 **English** | [简体中文](README.zh-CN.md)
 
 > Status: **Experimental** as of 2026-12-10. Product version 0.11.0 (the
