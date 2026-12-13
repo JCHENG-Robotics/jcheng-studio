@@ -126,13 +126,13 @@ export function CollectionWorkspace({ live, children, homeTo, homeHref }: { live
         </nav>
       </aside>}
       <div className="qc-content">
-        <header className="qc-topbar">
+        {!sharedWorkbench && <header className="qc-topbar">
           <div className="qc-breadcrumb"><span>Studio</span><Icon name="chevron" size={13}/><span>数据采集工作台</span></div>
           <nav className="qc-topbar-actions" aria-label="工作台导航">{children}</nav>
-        </header>
-        <main className="qc-main qc-collection-main" id="capture-main" tabIndex={-1}>
-          <div className="qc-page-heading">
-            <div><h1>数据采集工作台</h1></div>
+        </header>}
+        <main className={sharedWorkbench ? "qc-lan-main qc-collection-main" : "qc-main qc-collection-main"} id="capture-main" tabIndex={-1}>
+          <div className={sharedWorkbench ? "qc-lan-header" : "qc-page-heading"}>
+            <h1>{sharedWorkbench ? "数据采集" : "数据采集工作台"}</h1>
           </div>
           {sharedWorkbench && <nav className="qc-capture-sections" aria-label="采集页内导航">
             <button type="button" className="qc-button" onClick={() => document.getElementById("capture-episodes")?.scrollIntoView()}>已录回合</button>

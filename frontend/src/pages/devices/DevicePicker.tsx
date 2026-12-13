@@ -80,7 +80,7 @@ export function DevicePicker() {
     <div className="page device-picker">
       <header className="page-header">
         <div>
-          <h1 className="page-title">选择设备</h1>
+          <h1 className="page-title">设备选择</h1>
           <p className="page-subtitle">
             先选设备，再进入它自己的能力工作区。每个工作区只显示该设备特性启用的功能；
             未接入或未实现的功能保留入口并说明原因，不隐藏。
