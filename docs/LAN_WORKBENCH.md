@@ -36,7 +36,8 @@ The default branch ships the browser frontend and web service. There is no deskt
 
 ## Lab launcher
 
-Build the Studio frontend with `npm ci && npm run build` in `frontend`. From
+Build both frontend entry points in `frontend` with `npm ci`, `npm run build`,
+and `npx vite build --config vite.qc-preview.config.ts`. From
 `backend`, run `python -m app.lan` using the Studio virtual environment with the backend's `lan` extra installed. Supply
 the backend token and device/capture configuration through the service's private
 environment file. The launcher uses the built Studio frontend, the repository's

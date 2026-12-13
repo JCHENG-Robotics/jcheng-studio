@@ -1,9 +1,10 @@
 """Expose only the shared review surface through Studio's LAN admission layer."""
 
+from pathlib import Path
 import re
 
 import httpx
-from starlette.responses import JSONResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
 
 PORT = 4178
@@ -24,7 +25,7 @@ def upstream_path(path):
     return PREFIX + "shared.html" if path == PREFIX else path
 
 
-async def serve_review(scope, receive, send):
+async def serve_review(scope, receive, send, *, assets: Path | None = None):
     path = scope["path"]
     if not path.startswith(PREFIX):
         return False
@@ -37,6 +38,12 @@ async def serve_review(scope, receive, send):
     if not allowed:
         await JSONResponse({"error": "工作台路由不存在"}, status_code=404)(scope, receive, send)
         return True
+    if static and assets is not None:
+        asset = assets / (path.removeprefix(PREFIX) if ASSET.fullmatch(path) else "qc-preview.html")
+        if asset.is_file():
+            cache = "public, max-age=31536000, immutable" if ASSET.fullmatch(path) else "no-cache"
+            await FileResponse(asset, headers={"Cache-Control": cache})(scope, receive, send)
+            return True
     headers = dict(scope["headers"])
     if method == "POST" and headers.get(b"origin") != b"http://" + headers[b"host"]:
         await JSONResponse({"error": "请从 Studio 工作台提交"}, status_code=403)(scope, receive, send)
