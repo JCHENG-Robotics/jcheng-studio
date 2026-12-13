@@ -1,5 +1,7 @@
 # jcheng-studio
 
+[局域网数据工作台与部署](docs/LAN_WORKBENCH.md)
+
 **简体中文** | [English](README.md)
 
 > 状态：**实验性**，2026-12-10。产品版本 0.11.0（唯一来源 `VERSION`），契约采用

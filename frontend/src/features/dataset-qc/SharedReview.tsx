@@ -1,0 +1,693 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { FrameReview, type FrameData } from "./FrameReview";
+import type { WorkbenchDestination } from "../../components/WorkbenchSidebar";
+import { episodeLabel } from "./model";
+import { shortDate } from "./operations";
+
+export type SharedPage = Exclude<WorkbenchDestination, "home" | "capture" | "devices">;
+export const sharedPages: Array<{ id: SharedPage; label: string }> = [
+  { id: "catalog", label: "数据总库" },
+  { id: "exports", label: "导出清单" },
+  { id: "dispatch", label: "批次派发" },
+  { id: "mine", label: "个人看板" },
+  { id: "pool", label: "人工质检入口" },
+  { id: "frames", label: "帧级诊断" },
+  { id: "approvals", label: "复审审批" },
+  { id: "history", label: "历史审计" },
+  { id: "training", label: "训练数据集" },
+  { id: "accounts", label: "账号管理" },
+];
+
+type Dataset = { id: string; name: string; scenario: string; task: string; assigned: number; episodeCount: number };
+type Task = {
+  id: number; episode: number; batch: string; version: number; plan: string;
+  status: "queued" | "assigned" | "done"; reviewer: string | null;
+  current: boolean; expires: number | null; mine: boolean;
+  verdict: string | null; previous: number | null;
+};
+type ReviewRequest = {
+  id: number; episode: number; version: number; requester: string; reason: string; at: string;
+  status: "pending" | "approved" | "rejected"; decided_by: string | null; decision_note: string | null;
+  next_task: number | null;
+};
+type Person = { name: string; role: "manager" | "reviewer"; enabled: number };
+type Learning = {
+  status: "missing" | "stale" | "current"; qualified: boolean; result?: string; scope?: string;
+  sourceSha256?: string; reportSha256?: string; learningRoot?: string; frames?: number; episodeCount?: number;
+  actionDifferenceFrames?: number; limitations?: string[];
+  summary?: { checks: number; errors: number; warnings: number; skipped: number };
+  checks?: Array<{ id: string; status: string; message: string }>;
+};
+type AdmissionKind = "license" | "authorization" | "calibration" | "action";
+type Admission = {
+  sourceSha256: string; capturedAt: string; softwareAudit?: { result: string; frames: number };
+  findings: Array<{ kind: AdmissionKind; status: "missing" | "partial"; summary: string; required: string; source?: string }>;
+  submissions: Array<{ id: number; kind: AdmissionKind; reference: string; note: string;
+    action_source: "policy-request" | "driver-target" | null; actor: string; at: string }>;
+};
+const admissionKinds: Record<AdmissionKind,string> = {
+  license: "训练使用许可", authorization: "采集授权", calibration: "实机标定", action: "训练动作语义",
+};
+type ReviewState = {
+  actor: Pick<Person, "name" | "role">;
+  admission?: Admission | null;
+  learning: Learning; frameEpisodes: Array<{ episode: number; frames: number; flags: number }>;
+  datasets: Dataset[]; batches: Array<{ id: string; name: string; episodes: number }>; tasks: Task[];
+  requests: ReviewRequest[]; people: Person[]; reasons: Record<string, string>; candidates: number;
+  audit: Array<{ id: number; actor: string; action: string; detail: string; at: string }>;
+  manifests: Array<{ id: number; actor: string; format: string; entries: number; at: string; scope: "candidates" | "training" }>;
+};
+type Detail = {
+  current: boolean; technical: string; initial: string; issues: string[]; note: string; frames: number | null;
+  views: Record<string, { start?: number; end?: number; preview?: string }>;
+  history: Array<{ task: number; version: number; actor: string; verdict: string; at: string; reason: string; note: string }>;
+};
+type ActionResult = { count?: number; key?: string; manifest?: number };
+type Mutate = (action: string, fields?: Record<string, unknown>, message?: string) => Promise<ActionResult | undefined>;
+
+const api = "./api/shared-qc/";
+let tabId: string | undefined;
+const verdicts: Record<string, string> = { pass: "通过", fail: "失败", pending: "待确认" };
+const technical: Record<string, string> = { pass: "通过", fail: "失败", pending: "待核验" };
+const cameraNames: Record<string, string> = {
+  top: "俯视", front: "正面", wrist: "腕部", leftWrist: "左腕", rightWrist: "右腕",
+  "observation.images.top": "俯视", "observation.images.wrist": "腕部",
+};
+const taskStatus = (task: Task) => !task.current ? "版本已变化" : task.status === "queued" ? "待派发" :
+  task.status === "done" ? "已完成" : task.expires ? "审核中" : "待认领";
+
+class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function request<T>(path: string, payload?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  tabId ??= Array.from(crypto.getRandomValues(new Uint8Array(18)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const response = await fetch(api + path, {
+    cache: "no-store", signal,
+    headers: { "X-Studio-QC-Tab": tabId, ...(payload ? { "Content-Type": "application/json" } : {}) },
+    ...(payload ? { method: "POST", body: JSON.stringify(payload) } : {}),
+  });
+  if (response.status === 204) return undefined as T;
+  const value = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(value.error ?? "质检服务暂不可用，请刷新重试。", response.status);
+  return value as T;
+}
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="qc-panel qc-ops-panel">
+    <div className="qc-ops-heading"><h2>{title}</h2></div>{children}
+  </section>;
+}
+
+function Table({ columns, rows, empty }: { columns: string[]; rows: Array<{ key: string | number; cells: ReactNode[] }>; empty: string }) {
+  return <div className="qc-ops-table-wrap" tabIndex={0} role="region" aria-label={columns.join("、")}>
+    <table className="qc-ops-table">
+      <thead><tr>{columns.map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{rows.length ? rows.map(({ key, cells }) => <tr key={key}>
+        {cells.map((cell, index) => <td key={columns[index]}>{cell}</td>)}
+      </tr>) : <tr><td colSpan={columns.length} className="qc-ops-empty">{empty}</td></tr>}</tbody>
+    </table>
+  </div>;
+}
+
+function Submit({ children, disabled }: { children: string; disabled?: boolean }) {
+  return <button type="submit" className="qc-button qc-primary" disabled={disabled}>{children}</button>;
+}
+
+function submitForm(fn: (fields: FormData) => void) {
+  return (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); fn(new FormData(event.currentTarget)); };
+}
+
+function EvidenceVideos({ views, params }: { views: Detail["views"]; params: URLSearchParams }) {
+  const [parallel, setParallel] = useState(false);
+  const [camera, setCamera] = useState(() => Object.keys(views)[0] ?? "");
+  const [offset, setOffset] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [failures, setFailures] = useState<string[]>([]);
+  const videos = useRef(new Map<string, HTMLVideoElement>());
+  const cameras = parallel ? Object.keys(views) : [camera].filter(Boolean);
+  function seek(value: number) {
+    setOffset(value);
+    videos.current.forEach(video => {
+      if (Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.duration - duration + value);
+    });
+  }
+  function refreshDuration() {
+    const lengths = [...videos.current.values()].map(video => video.duration).filter(value => value > 0 && Number.isFinite(value));
+    if (lengths.length) setDuration(Math.min(...lengths));
+  }
+  function changeLayout(next: boolean, nextCamera = camera) {
+    videos.current.forEach(video => video.pause());
+    setPlaying(false); setOffset(0); setDuration(0);
+    setParallel(next); setCamera(nextCamera); setFailures([]);
+  }
+  function toggle() {
+    if (playing) {
+      videos.current.forEach(video => video.pause());
+      setPlaying(false);
+      return;
+    }
+    const from = offset >= duration ? 0 : offset;
+    seek(from);
+    const ready = [...videos.current.values()].filter(video => Number.isFinite(video.duration));
+    setPlaying(ready.length > 0);
+    void Promise.all(ready.map(video => video.play())).catch(() => {
+      videos.current.forEach(video => video.pause()); setPlaying(false);
+    });
+  }
+  useEffect(() => {
+    if (duration > 0) {
+      const start = (video: HTMLVideoElement) => {
+        if (Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.duration - duration);
+      };
+      videos.current.forEach(start);
+    }
+  }, [duration]);
+  if (!cameras.length) return <p>当前回合暂无可播放视角。</p>;
+  return <div className="qc-ops-form">
+    <div className="qc-inline-actions">
+      {!parallel && <label>相机视角<select aria-label="相机视角" value={camera} onChange={event => changeLayout(false, event.target.value)}>
+        {Object.keys(views).map(key => <option key={key} value={key}>{cameraNames[key] ?? key}</option>)}
+      </select></label>}
+      {Object.keys(views).length > 1 && <button type="button" className="qc-button" aria-pressed={parallel}
+        onClick={() => changeLayout(!parallel)}>{parallel ? "单视角" : "并排视角"}</button>}
+    </div>
+    <div key={parallel ? "parallel" : camera} className={parallel ? "qc-shared-videos" : ""}>
+      {cameras.map(key => <div key={key}>
+        <strong>{cameraNames[key] ?? key}</strong>
+        <video ref={video => { if (video) videos.current.set(key, video); else videos.current.delete(key); }} playsInline preload="metadata"
+          aria-label={(cameraNames[key] ?? key) + "质检短片"} onLoadedMetadata={refreshDuration}
+          onTimeUpdate={event => {
+            if (key === cameras.find(item => !failures.includes(item)) && playing) {
+              const next = Math.max(0, event.currentTarget.currentTime - (event.currentTarget.duration - duration));
+              setOffset(Math.min(next, duration));
+            }
+          }}
+          onEnded={() => { videos.current.forEach(video => video.pause()); setPlaying(false); }}
+          onError={() => setFailures(previous => [...previous, key])}
+          src={`${api}media?${params}&camera=${encodeURIComponent(key)}`} />
+        {failures.includes(key) && <p role="status">该视角短片暂不可用</p>}
+        {typeof views[key]?.start === "number" && typeof views[key]?.end === "number" &&
+          <small>原片定位 {views[key].start?.toFixed(2)}–{views[key].end?.toFixed(2)} 秒</small>}
+      </div>)}
+    </div>
+    <div className="qc-ops-toolbar qc-ops-fields">
+      <button type="button" className="qc-button" disabled={!duration} onClick={toggle}>{playing ? "暂停" : "播放"}</button>
+      <label>回合末段时间轴<input type="range" min={0} max={duration} step={0.01} disabled={!duration}
+        value={Math.min(offset, duration)} onChange={event => seek(Number(event.target.value))} /></label>
+      <span>{offset.toFixed(2)} / {duration.toFixed(2)} 秒</span>
+    </div>
+    {parallel && <small>按短片末端对齐共同预览时段。原始帧同步由采集记录与结构检查核验。</small>}
+  </div>;
+}
+
+function FrameEvidence({ dataset, id, episode }: { dataset: string; id?: number; episode?: number }) {
+  const [data, setData] = useState<FrameData>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const query = new URLSearchParams({ dataset, ...(id == null ? { episode: String(episode) } : { id: String(id) }) });
+  const search = query.toString();
+  useEffect(() => {
+    const controller = new AbortController();
+    void request<FrameData>(`frame?${search}`, undefined, controller.signal).then(setData)
+      .catch(err => { if (!controller.signal.aborted) setError(err.message); });
+    return () => controller.abort();
+  }, [search, attempt]);
+  if (error) return <div>
+    <p className="qc-alert" role="alert">{error}</p>
+    <button type="button" className="qc-button" onClick={() => { setError(""); setAttempt(value => value+1); }}>重读帧级证据</button>
+  </div>;
+  return data ? <FrameReview data={data} mediaQuery={query} /> : <p role="status">正在加载视频和遥测索引…</p>;
+}
+
+function Frames({ dataset, state }: { dataset: string; state: ReviewState }) {
+  const [episode, setEpisode] = useState(state.frameEpisodes[0]?.episode);
+  return <Panel title="视频与遥测">
+    <div className="qc-ops-body qc-ops-form">
+      {state.frameEpisodes.length ? <>
+        <label>诊断回合<select aria-label="诊断回合" value={episode} onChange={event => setEpisode(Number(event.target.value))}>
+          {state.frameEpisodes.map(row => <option value={row.episode} key={row.episode}>
+            {episodeLabel(row.episode)} · {row.frames} 帧 · {row.flags} 段提示
+          </option>)}
+        </select></label>
+        {episode !== undefined && <FrameEvidence key={episode} dataset={dataset} episode={episode} />}
+      </> : <p>{state.learning.status === "stale" ? "现有帧索引与当前批次版本不同。" : "该数据集还没有帧级索引，请选择已完成定位的批次。"}</p>}
+    </div>
+  </Panel>;
+}
+
+function AdmissionPanel({ admission, dataset, mutate, busy }: {
+  admission: Admission; dataset: string; mutate: Mutate; busy: boolean;
+}) {
+  const [kind, setKind] = useState<AdmissionKind>("license");
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const [actionSource, setActionSource] = useState("");
+  const params = new URLSearchParams({dataset});
+  const current = admission.findings.find(item => item.kind === kind);
+  return <Panel title="训练准入证据">
+    <div className="qc-ops-body qc-ops-form">
+      <p>采集日 {admission.capturedAt} · 提交记录绑定当前源数据版本。</p>
+      <div className="qc-inline-actions">
+        <a href={`${api}admission-source?${params}&record=capture`} download>下载 Thor 采集日志</a>
+        <a href={`${api}admission-source?${params}&record=driver`} download>下载录制和驱动源码摘录</a>
+        {admission.softwareAudit && <a href={`${api}admission-source?${params}&record=software-learning`} download>下载按 Thor 软件映射复跑的 Learning 报告</a>}
+      </div>
+      {admission.softwareAudit && <p>软件映射诊断覆盖 {admission.softwareAudit.frames.toLocaleString("zh-CN")} 帧，Learning 复跑仍为 {admission.softwareAudit.result === "fail" ? "失败" : "需复核"}。</p>}
+    </div>
+    <Table columns={["门槛", "证据状态", "已核对的情况", "待补原始材料"]} empty="暂无准入记录"
+      rows={admission.findings.map(item => ({key:item.kind,cells:[
+        admissionKinds[item.kind],
+        admission.submissions.some(row => row.kind === item.kind) ? "已提交 · 待复核" : item.status === "missing" ? "未找到" : "部分证实",
+        <span>{item.summary}{item.source && <details className="qc-hash"><summary>归档 SHA-256</summary>{item.source}</details>}</span>,
+        item.required,
+      ]}))} />
+    <form className="qc-ops-body qc-ops-form" onSubmit={submitForm(() => {
+      void mutate("admission-note", {kind, source:admission.sourceSha256, reference, note, actionSource},
+        "证据引用已登记，等待原件复核").then(result => {
+          if (result) { setReference(""); setNote(""); }
+        });
+    })}>
+      <h3>提交原始证据引用</h3>
+      <label>证据类别<select aria-label="证据类别" value={kind} onChange={event => setKind(event.target.value as AdmissionKind)}>
+        {Object.entries(admissionKinds).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      {kind === "action" && <label>训练部署接口<select aria-label="训练部署接口" required value={actionSource}
+        onChange={event => setActionSource(event.target.value)}>
+        <option value="">请选择</option><option value="policy-request">策略输出接入同一驱动限幅前，请求值</option>
+        <option value="driver-target">训练接口直接消费驱动处理后的目标</option>
+      </select></label>}
+      <label>原件引用<input aria-label="原件引用" value={reference} onChange={event=>setReference(event.target.value)}
+        required maxLength={400} placeholder="文档链接、项目记录编号或原始文件路径" /></label>
+      <label>适用范围与依据<textarea aria-label="适用范围与依据" value={note} onChange={event=>setNote(event.target.value)}
+        required maxLength={1000} rows={3} placeholder={current?.required} /></label>
+      <p>提交后进入原件复核。正式导出使用已核验的证据和匹配当前版本的 Learning 报告。</p>
+      <Submit disabled={busy}>登记证据</Submit>
+    </form>
+    <Table columns={["类别", "原件引用", "说明", "提交者", "时间"]} empty="当前版本暂无补交材料"
+      rows={admission.submissions.map(row=>({key:row.id,cells:[
+        admissionKinds[row.kind], <span className="qc-hash">{row.reference}</span>,
+        <span>{row.action_source && (row.action_source === "policy-request" ? "请求值 · " : "驱动目标 · ")}{row.note}</span>,
+        row.actor, shortDate(row.at),
+      ]}))} />
+  </Panel>;
+}
+
+function WorkspaceCatalog({ datasets }: { datasets: Dataset[] }) {
+  const [filter, setFilter] = useState("");
+  const term = filter.trim().toLowerCase();
+  const matching = datasets.filter(row => `${row.name} ${row.scenario} ${row.task} ${row.id}`.toLowerCase().includes(term));
+  function destination(row: Dataset, view: SharedPage) {
+    return `./shared.html?${new URLSearchParams({ view, dataset: row.id })}`;
+  }
+  return <Panel title="可进入共享质检的数据集">
+    <div className="qc-ops-body qc-lan-search">
+      <label>搜索数据集 <input value={filter} onChange={event => setFilter(event.target.value)} type="search" placeholder="名称、场景或任务" /></label>
+      <span role="status">{matching.length} / {datasets.length} 个数据集</span>
+    </div>
+    <Table columns={["数据集", "场景与任务", "可审回合", "打开"]} empty="没有匹配的数据集"
+      rows={matching.map(row => ({ key: row.id, cells: [
+        <strong>{row.name}</strong>, [row.scenario, row.task].filter(Boolean).join(" · ") || "待归类",
+        row.episodeCount, <div className="qc-inline-actions">
+          <a href={destination(row,"pool")}>质检</a><a href={destination(row,"training")}>训练准入</a>
+        </div>,
+      ] }))} />
+  </Panel>;
+}
+
+function LearningReceipt({ receipt }: { receipt: Learning }) {
+  if (receipt.status !== "current") return <p>
+    {receipt.status === "stale" ? "源数据版本已变更，当前 Learning 报告已失效。" : "当前版本尚无 Learning 报告。"}
+  </p>;
+  const label = receipt.result === "pass" ? "通过" : receipt.result === "fail" ? "失败" : "需复核";
+  return <section className="qc-ops-form" aria-label="Learning 核验凭据">
+    <p>Learning 核验 <strong>{label}</strong> · {receipt.episodeCount} 条 · {receipt.frames?.toLocaleString("zh-CN")} 帧
+      {receipt.summary && ` · ${receipt.summary.checks} 项检查 · ${receipt.summary.errors} 项错误`}</p>
+    {receipt.checks?.map(check => <p key={`${check.id}:${check.message}`} className="qc-alert">{check.id} · {check.message}</p>)}
+    <details><summary>查看数据版本与核验范围</summary>
+      <p>范围 {receipt.scope === "telemetry-diagnostic" ? "遥测诊断" : "完整采集核验"}</p>
+      {receipt.limitations?.map(note => <p key={note}>{note}</p>)}
+      <p className="qc-hash">源数据 SHA-256 <code>{receipt.sourceSha256}</code></p>
+      <p className="qc-hash">Learning 报告 SHA-256 <code>{receipt.reportSha256}</code></p>
+      <p className="qc-hash">Learning 原生数据指纹 <code>{receipt.learningRoot}</code></p>
+    </details>
+  </section>;
+}
+
+function ReviewDetail({ task, dataset, state, mutate, busy, close }: {
+  task: Task; dataset: string; state: ReviewState; mutate: Mutate; busy: boolean; close: () => void;
+}) {
+  const [detail, setDetail] = useState<Detail>();
+  const [error, setError] = useState("");
+  const [verdict, setVerdict] = useState("pass");
+  const params = new URLSearchParams({ dataset, id: String(task.id) });
+  const assigned = task.status === "assigned" && task.reviewer === state.actor.name && task.current;
+  useEffect(() => {
+    const controller = new AbortController();
+    void request<Detail>(`detail?${new URLSearchParams({ dataset, id: String(task.id) })}`, undefined, controller.signal)
+      .then(setDetail)
+      .catch(err => { if (!controller.signal.aborted) setError(err.message); });
+    return () => controller.abort();
+  }, [dataset, task.id, task.status]);
+  useEffect(() => {
+    if (!task.mine || !assigned) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void request("action", { dataset, action: "claim", task: task.id }).catch(() => undefined);
+      }
+    }, 25000);
+    return () => clearInterval(timer);
+  }, [task.id, task.mine, assigned, dataset]);
+  return <Panel title={`回合 ${episodeLabel(task.episode)} · v${task.version}`}>
+    <div className="qc-ops-body qc-shared-detail">
+      <div className="qc-ops-toolbar qc-ops-fields">
+        <strong>{taskStatus(task)}{task.mine ? " · 由本标签持锁" : ""}</strong>
+        {task.reviewer && <span>审核员 {task.reviewer}</span>}
+        {task.expires && <span>锁到期 {shortDate(new Date(task.expires * 1000).toISOString())}</span>}
+        <button type="button" className="qc-button" onClick={close}>返回任务列表</button>
+      </div>
+      {error && <p className="qc-alert" role="alert">{error}</p>}
+      {!detail && !error && <p role="status">正在读取回合证据…</p>}
+      {detail && <>
+        {!detail.current && <p role="status">当前目录中没有这个回合版本，历史仍可查看。</p>}
+        {detail.current && <div className={state.learning.status === "current" ? "qc-frame-review" : "qc-shared-evidence"}>
+          {state.learning.status === "current" ? <FrameEvidence dataset={dataset} id={task.id} /> :
+            <EvidenceVideos views={detail.views} params={params} />}
+          <div>
+            <p>结构检查 <strong>{technical[detail.technical] ?? "待核验"}</strong></p>
+            <p>录像初审 <strong>{verdicts[detail.initial] ?? "待确认"}</strong></p>
+            {detail.frames != null && <p>{detail.frames} 帧</p>}
+            {detail.note && <p>{detail.note}</p>}
+            {detail.issues.length > 0 && <ul>{detail.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
+          </div>
+        </div>}
+        {assigned && !task.mine && <button type="button" className="qc-button qc-primary" disabled={busy || !!task.expires}
+          onClick={() => void mutate("claim", { task: task.id }, "已认领回合")}>认领任务</button>}
+        {assigned && task.mine && <form className="qc-ops-form" onSubmit={submitForm(data => {
+          void mutate("submit", { task: task.id, verdict, reason: data.get("reason"), note: data.get("note") }, "质检结论已保存");
+        })}>
+          <h3>提交人工结论</h3>
+          <label>结论<select aria-label="结论" value={verdict} onChange={event => setVerdict(event.target.value)}>
+            {Object.entries(verdicts).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label>主原因码<select aria-label="主原因码" name="reason" required={verdict === "fail"}>
+            <option value="">请选择</option>
+            {Object.entries(state.reasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label>审核依据<textarea name="note" rows={3} maxLength={1000} required placeholder="注明视角和原片时间" /></label>
+          <div className="qc-inline-actions">
+            <Submit disabled={busy}>提交结论</Submit>
+            <button type="button" className="qc-button" disabled={busy}
+              onClick={() => void mutate("release", { task: task.id }, "已释放审核锁")}>释放审核锁</button>
+          </div>
+        </form>}
+        {task.status === "done" && task.current && (state.actor.role === "manager" || task.reviewer === state.actor.name) &&
+          <form className="qc-ops-form" onSubmit={submitForm(data => {
+            void mutate("request", { task: task.id, note: data.get("note") }, "复审申请已提交");
+          })}>
+            <label>复审原因<textarea name="note" required rows={2} maxLength={1000} /></label>
+            <Submit disabled={busy || state.requests.some(row => row.episode === task.episode &&
+              row.version === task.version && (row.status === "pending" || row.status === "approved"))}>申请复审</Submit>
+          </form>}
+        <Table columns={["版本", "审核员", "结论", "依据", "时间"]} empty="还没有人工结论"
+          rows={detail.history.map(row => ({ key: row.task, cells: [
+            `v${row.version}`, row.actor, verdicts[row.verdict], [state.reasons[row.reason], row.note].filter(Boolean).join(" · "), shortDate(row.at),
+          ] }))} />
+      </>}
+    </div>
+  </Panel>;
+}
+
+function Dispatch({ state, mutate, busy, open }: { state: ReviewState; mutate: Mutate; busy: boolean; open: (id: number) => void }) {
+  const [batch, setBatch] = useState(state.batches[0]?.id ?? "");
+  const [mode, setMode] = useState("count");
+  const [reviewer, setReviewer] = useState("");
+  const reviewers = state.people.filter(person => person.enabled);
+  const queued = state.tasks.filter(task => task.batch === batch && task.status === "queued" && task.current);
+  const assigned = state.tasks.filter(task => task.batch === batch && task.status === "assigned" && task.current);
+  return <>
+    <Panel title="批次进度">
+      <Table columns={["批次", "可审回合", "待派发", "待认领", "审核中", "已完成"]} empty="当前数据集没有带录像定位的回合"
+        rows={state.batches.map(row => {
+          const tasks = state.tasks.filter(task => task.batch === row.id && task.current);
+          return { key: row.id, cells: [row.name, row.episodes, tasks.filter(task => task.status === "queued").length,
+            tasks.filter(task => task.status === "assigned" && !task.expires).length, tasks.filter(task => task.expires).length,
+            tasks.filter(task => task.status === "done").length] };
+        })} />
+    </Panel>
+    <Panel title="生成与派发">
+      <div className="qc-ops-body">
+        <label className="qc-ops-field">批次<select aria-label="批次" value={batch} onChange={event => setBatch(event.target.value)}>
+          {state.batches.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </select></label>
+        <div className="qc-ops-columns">
+          <form className="qc-ops-form" onSubmit={submitForm(data => {
+            void mutate("plan", { batch, mode, scope: data.get("scope"), amount: Number(data.get("amount")) }, "已生成派发计划");
+          })}>
+            <label>派发方式<select aria-label="派发方式" value={mode} onChange={event => setMode(event.target.value)}>
+              <option value="count">按数量抽检</option><option value="percent">按百分比抽检</option><option value="full">批次全量</option>
+            </select></label>
+            {mode !== "full" && <label>{mode === "percent" ? "抽检比例（%）" : "抽检数量"}
+              <input key={mode} name="amount" type="number" required min={1} max={mode === "percent" ? 100 : 50000} defaultValue={10} />
+            </label>}
+            <label>范围<select aria-label="范围" name="scope"><option value="all">批次未派发回合</option><option value="pending">仅待确认回合</option></select></label>
+            <Submit disabled={busy || !batch}>生成待派发任务</Submit>
+          </form>
+          <form className="qc-ops-form" onSubmit={submitForm(() => {
+            void mutate("assign", { batch, people: reviewer === "*" ? reviewers.map(person => person.name) : [reviewer] }, "任务已派发");
+          })}>
+            <p>{queued.length} 条任务待派发</p>
+            <label>审核员<select aria-label="审核员" value={reviewer} onChange={event => setReviewer(event.target.value)} required>
+              <option value="">请选择</option>
+              {reviewers.length > 1 && <option value="*">平均分配给启用的审核员</option>}
+              {reviewers.map(person => <option key={person.name}>{person.name}</option>)}
+            </select></label>
+            {!reviewers.length && <p>请在账号管理签发审核员访问密钥。</p>}
+            <Submit disabled={busy || !queued.length || !reviewer}>确认派发</Submit>
+          </form>
+        </div>
+      </div>
+    </Panel>
+    <Panel title="已派发任务">
+      <Table columns={["回合", "审核员", "状态", "操作"]} empty="本批次没有已派发任务" rows={assigned.map(task => ({
+        key: task.id, cells: [<button type="button" className="qc-ops-link" onClick={() => open(task.id)}>{episodeLabel(task.episode)} · v{task.version}</button>,
+          task.reviewer, taskStatus(task), <div className="qc-inline-actions">
+            <button type="button" className="qc-button" disabled={busy || !!task.expires} onClick={() =>
+              void mutate("recall", { task: task.id }, "任务已撤回")}>撤回</button>
+            <button type="button" className="qc-button" disabled={busy || !!task.expires || !reviewer || reviewer === "*" || reviewer === task.reviewer}
+              onClick={() => void mutate("transfer", { task: task.id, people: [reviewer] }, "已转派至所选审核员")}>转给所选审核员</button>
+          </div>],
+      }))} />
+    </Panel>
+  </>;
+}
+
+function Accounts({ state, mutate, busy }: { state: ReviewState; mutate: Mutate; busy: boolean }) {
+  const [issued, setIssued] = useState("");
+  return <Panel title="质检账号">
+    <div className="qc-ops-body">
+      <form className="qc-ops-form" onSubmit={submitForm(data => {
+        const name = String(data.get("name")).trim(), role = data.get("role");
+        if (state.people.some(person => person.name === name) && !window.confirm(`为 ${name} 更换密钥并使旧密钥失效？`)) return;
+        setIssued("");
+        void mutate("person", { name, role }, "已签发访问密钥").then(result => setIssued(result?.key ?? ""));
+      })}>
+        <label>账号名称<input name="name" required maxLength={80} /></label>
+        <label>角色<select aria-label="角色" name="role"><option value="reviewer">审核员</option><option value="manager">质检主管</option></select></label>
+        <Submit disabled={busy}>签发访问密钥</Submit>
+      </form>
+      {issued && <label className="qc-ops-field">访问密钥（仅显示本次）<input value={issued} readOnly onFocus={event => event.target.select()} /></label>}
+    </div>
+    <Table columns={["账号", "角色", "状态", "操作"]} empty="尚无审核账号"
+      rows={state.people.map(person => ({ key: person.name, cells: [
+        person.name, person.role === "manager" ? "质检主管" : "审核员", person.enabled ? "启用" : "停用",
+        <button type="button" className="qc-button" disabled={busy || !person.enabled || state.actor.name === person.name}
+          onClick={() => void mutate("disable", { name: person.name }, "已停用账号")}>停用</button>,
+      ] }))} />
+  </Panel>;
+}
+
+export function SharedReview({ page, preferredDataset = "", standalone = false }: {
+  page: SharedPage; preferredDataset?: string; standalone?: boolean;
+}) {
+  const [dataset, setDataset] = useState(() => new URLSearchParams(window.location.search).get("dataset") || sessionStorage.getItem("studio-shared-dataset") || preferredDataset);
+  const [state, setState] = useState<ReviewState>();
+  const [status, setStatus] = useState<"loading" | "ready" | "login" | "error">("loading");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<number>();
+  const [filter, setFilter] = useState("open");
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const value = await request<ReviewState>(`state?${new URLSearchParams({ dataset })}`, undefined, signal);
+      if (signal?.aborted) return;
+      if (value.datasets.length && !value.datasets.some(row => row.id === dataset)) {
+        const next = value.actor.role === "reviewer"
+          ? value.datasets.find(row => row.assigned > 0)
+          : value.datasets.find(row => row.id === preferredDataset);
+        setDataset(next?.id ?? value.datasets[0].id);
+        return;
+      }
+      setState(value);
+      setStatus("ready");
+    } catch (err) {
+      if (signal?.aborted) return;
+      if (err instanceof ApiError && err.status === 401) {
+        setState(undefined);
+        setStatus("login");
+        return;
+      }
+      setStatus("error");
+      setError(err instanceof Error ? err.message : "无法连接质检服务");
+    }
+  }, [dataset, preferredDataset]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(controller.signal); }, 8000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [refresh]);
+  useEffect(() => { setSelected(undefined); }, [page]);
+  async function mutate(action: string, fields: Record<string, unknown> = {}, message = "操作已保存") {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await request<ActionResult>("action", { action, dataset, ...fields });
+      await refresh();
+      setNotice(result.count == null ? message : `${message} · ${result.count} 条`);
+      if (result.manifest) {
+        const link = document.createElement("a");
+        link.href = `${api}download?id=${result.manifest}`;
+        link.download = "";
+        link.click();
+      }
+      return result;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "请求失败");
+      await refresh();
+      return undefined;
+    } finally { setBusy(false); }
+  }
+  async function session(action: "login" | "logout", fields: Record<string, unknown>) {
+    setBusy(true); setError(""); setNotice("");
+    try { await request(action, fields); setSelected(undefined); await refresh(); }
+    catch (err) { setError(err instanceof Error ? err.message : "登录失败"); }
+    finally { setBusy(false); }
+  }
+  const chosen = state?.tasks.find(task => task.id === selected);
+  const manager = state?.actor.role === "manager";
+  const managerOnly = page === "dispatch" || page === "accounts" || page === "training" || page === "exports" || page === "history" || page === "frames";
+  return <div className="qc-shared-workflow">
+    {error && <p className="qc-alert" role="alert">{error}</p>}
+    {notice && <p className="qc-ops-note" role="status">{notice}</p>}
+    {status === "loading" && <p role="status">正在连接 Studio 质检服务…</p>}
+    {status === "error" && <Panel title="质检服务暂不可用">
+      <div className="qc-ops-body"><button type="button" className="qc-button" onClick={() => void refresh()}>重新连接</button></div>
+    </Panel>}
+    {status === "login" && <Panel title="登录 Studio 质检">
+      <form className="qc-ops-body qc-ops-form qc-shared-access" onSubmit={submitForm(data => void session("login", { key: data.get("key") }))}>
+        <label>访问密钥<input name="key" type="password" autoComplete="off" required /></label>
+        <p>访问密钥由本机 Studio 的质检主管签发。</p>
+        <Submit disabled={busy}>登录</Submit>
+      </form>
+    </Panel>}
+    {status === "ready" && state && <>
+      <div className="qc-panel qc-ops-toolbar qc-ops-fields qc-shared-toolbar">
+        {page !== "catalog" && <label>数据集 <select aria-label="数据集" value={dataset} onChange={event => {
+          setDataset(event.target.value); sessionStorage.setItem("studio-shared-dataset", event.target.value);
+          if (standalone) {
+            const url = new URL(window.location.href);
+            url.searchParams.set("dataset", event.target.value);
+            window.history.replaceState(null, "", url);
+            window.dispatchEvent(new Event("studio-dataset-change"));
+          }
+          setSelected(undefined); setState(undefined); setStatus("loading"); setNotice(""); setError("");
+        }}>
+          <option value="" disabled>选择数据集</option>
+          {state.datasets.map(row => <option key={row.id} value={row.id}>{row.name} · {row.scenario || "归属待确认"}{row.assigned ? ` · ${row.assigned} 条待处理` : ""}</option>)}
+        </select></label>}
+        <span>{state.actor.name} · {manager ? "质检主管" : "审核员"}</span>
+        {state.actor.name !== "Studio 本机管理员" && <button type="button" className="qc-button" disabled={busy}
+          onClick={() => void session("logout", {})}>退出质检账号</button>}
+        {standalone && state.actor.name === "Studio 本机管理员" && <small>本机管理会话</small>}
+      </div>
+      {!state.datasets.length && <p>目录暂无可审数据。完成入库后可重新连接。</p>}
+      {managerOnly && !manager ? <Panel title="此页面需要质检主管权限">
+        <p className="qc-ops-note">审核员可以在个人看板处理派发任务，并在复审审批查看自己的申请。</p>
+      </Panel> : chosen ? <ReviewDetail key={chosen.id} task={chosen} dataset={dataset} state={state} mutate={mutate}
+        busy={busy} close={() => setSelected(undefined)} /> : <>
+        {page === "catalog" && <WorkspaceCatalog datasets={state.datasets} />}
+        {page === "frames" && <Frames key={dataset} dataset={dataset} state={state} />}
+        {page === "dispatch" && <Dispatch key={dataset} state={state} mutate={mutate} busy={busy} open={setSelected} />}
+        {(page === "mine" || page === "pool") && <Panel title={page === "mine" ? "我的审核任务" : "人工质检任务池"}>
+          <div className="qc-ops-toolbar qc-ops-fields">
+            <label>任务范围<select aria-label="任务范围" value={filter} onChange={event => setFilter(event.target.value)}>
+              <option value="open">当前任务</option><option value="done">完成历史</option><option value="all">全部</option>
+            </select></label>
+            <span>{state.tasks.filter(task => task.current && task.status === "assigned" &&
+              (page !== "mine" || task.reviewer === state.actor.name)).length} 条处理中</span>
+          </div>
+          <Table columns={["回合", "批次", "审核员", "状态", "人工结论", "操作"]} empty="当前数据集下没有匹配的任务"
+            rows={state.tasks.filter(task => (page !== "mine" || task.reviewer === state.actor.name) &&
+              (filter === "all" || (filter === "done" ? task.status === "done" : task.status !== "done" && task.current))).map(task => ({
+              key: task.id, cells: [`${episodeLabel(task.episode)} · v${task.version}`, task.batch, task.reviewer ?? "—", taskStatus(task),
+                task.verdict ? verdicts[task.verdict] : "—",
+                <button type="button" className="qc-ops-link" onClick={() => setSelected(task.id)}>查看回合</button>],
+            }))} />
+        </Panel>}
+        {page === "approvals" && <Panel title="复审审批">
+          <Table columns={["回合", "申请人", "原因", "状态", "审批记录"]} empty="暂无复审申请。完成的任务可在历史中发起复审。"
+            rows={state.requests.map(row => ({ key: row.id, cells: [
+              `${episodeLabel(row.episode)} · v${row.version}`, row.requester, row.reason,
+              { pending: "待审批", approved: "已批准", rejected: "已驳回" }[row.status],
+              row.status === "pending" && manager ? <form className="qc-ops-form" onSubmit={submitForm(data => {
+                void mutate("decide", { request: row.id, decision: data.get("decision"), note: data.get("note") }, "已处理复审申请");
+              })}>
+                <label>审批结论<select aria-label="审批结论" name="decision"><option value="approved">批准并重开</option><option value="rejected">驳回</option></select></label>
+                <label>审批依据<input name="note" maxLength={1000} required /></label>
+                <Submit disabled={busy}>确认审批</Submit>
+              </form> : [row.decided_by, row.decision_note, row.next_task && `新任务 #${row.next_task}`].filter(Boolean).join(" · ") || "—",
+            ] }))} />
+        </Panel>}
+        {page === "training" && state.admission && <AdmissionPanel key={state.admission.sourceSha256}
+            admission={state.admission} dataset={dataset} mutate={mutate} busy={busy} />}
+        {page === "training" && standalone && <Panel title="Learning 核验">
+          <div className="qc-ops-body qc-ops-form">
+            <LearningReceipt receipt={state.learning} />
+            <p><strong>{state.candidates} 条候选</strong> · {state.learning.qualified ? "正式导出可用" : "正式训练导出已拦截"}</p>
+            <a className="qc-button" href={`./shared.html?${new URLSearchParams({view:"exports",dataset})}`}>进入导出清单</a>
+          </div>
+        </Panel>}
+        {(page === "exports" || page === "training" && !standalone) && <>
+          <Panel title="清单生成">
+            <form className="qc-ops-body qc-ops-form" onSubmit={submitForm(data => {
+              const scope = data.get("scope");
+              void mutate("export", { format: data.get("format"), scope }, scope === "training" ? "正式训练清单已生成" : "候选清单已生成");
+            })}>
+              <p><strong>{state.candidates} 条可导出候选</strong> · {state.learning.qualified ? "当前版本可进行正式训练导出" : "正式训练导出已拦截"}</p>
+              <LearningReceipt receipt={state.learning} />
+              <label>导出范围<select aria-label="导出范围" name="scope">
+                <option value="candidates">训练候选清单</option>
+                <option value="training" disabled={!state.learning.qualified}>正式训练清单</option>
+              </select></label>
+              <p>仅纳入当前版本中人工通过、结构检查通过且无待处理复审的回合。</p>
+              <label>清单格式<select aria-label="清单格式" name="format"><option value="json">JSON</option><option value="csv">CSV</option><option value="jsonl">JSONL</option></select></label>
+              <Submit disabled={busy || !state.candidates}>生成并下载候选清单</Submit>
+            </form>
+          </Panel>
+          <Panel title="导出记录">
+            <Table columns={["清单", "范围", "格式", "回合数", "导出人", "时间", "下载"]} empty="尚未生成候选清单"
+              rows={state.manifests.map(row => ({ key: row.id, cells: [`#${row.id}`, row.scope === "training" ? "正式训练" : "候选", row.format.toUpperCase(),
+                row.entries, row.actor, shortDate(row.at), <a href={`${api}download?id=${row.id}`} download>下载原清单</a>] }))} />
+          </Panel>
+        </>}
+        {page === "accounts" && <Accounts state={state} mutate={mutate} busy={busy} />}
+        {page === "history" && <Panel title="最近 100 条质检操作">
+          <Table columns={["时间", "操作者", "操作", "记录"]} empty="暂无质检操作"
+            rows={state.audit.map(row => ({ key: row.id, cells: [shortDate(row.at), row.actor, row.action, row.detail] }))} />
+        </Panel>}
+      </>}
+    </>}
+  </div>;
+}

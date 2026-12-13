@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { CaptureConsole } from "../features/dataset-qc/CaptureConsole";
+import { workbenchHref } from "../components/WorkbenchSidebar";
 import { CollectionWorkspace } from "../features/dataset-qc/CollectionWorkspace";
 import { OrinCaptureSession } from "./OrinCaptureSession";
 
@@ -40,7 +41,7 @@ function CollectionLive() {
 
   return <>
     <section className="qc-panel qc-ops-panel" aria-label="采集主机">
-      <div className="qc-ops-body qc-ops-form">
+      <div className="qc-ops-body qc-capture-target-bar">
         <label>采集主机
           <select aria-label="采集主机" value={selected} disabled={!targets} onChange={(event) => select(event.target.value)}>
             {(targets ?? [{ id: selected, label: "正在读取采集主机", configured: false }]).map((item) =>
@@ -48,6 +49,8 @@ function CollectionLive() {
           </select>
         </label>
         {problem && <div role="alert">{problem} <button className="qc-button" onClick={() => setRefresh((n) => n + 1)}>重试</button></div>}
+        {document.documentElement.hasAttribute("data-studio-shared-review") &&
+          <a className="qc-button" href={workbenchHref("home")}>数据工作台</a>}
       </div>
     </section>
     {target?.configured

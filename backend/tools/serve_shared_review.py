@@ -1,0 +1,79 @@
+"""Serve the built Studio review bundle and a configured catalog on loopback."""
+
+import argparse
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from app.dataset_review.evidence import Evidence
+from app.dataset_review.http import API, serve
+
+
+class ReviewHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, settings, **kwargs):
+        self.settings = settings
+        super().__init__(*args, directory=str(settings.assets), **kwargs)
+
+    def groups(self):
+        return json.loads(self.settings.catalog.read_text(encoding="utf-8"))["groups"]
+
+    def send_json(self, value, status=200):
+        content = json.dumps(value, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def preview(self, handler, remote):
+        if remote is not None:
+            return handler.send_json({"error": "此回合尚无帧索引或已发布短片"}, 404)
+        return SimpleHTTPRequestHandler.do_GET(handler)
+
+    def strip_prefix(self):
+        self.path = self.path.removeprefix("/review-workbench")
+
+    def do_GET(self):
+        self.strip_prefix()
+        path = urlsplit(self.path).path
+        if path.startswith(API):
+            return serve(self, self.settings.database, self.groups, self.preview, evidence=self.settings.evidence)
+        if path == "/shared.html" or path.startswith("/assets/"):
+            return super().do_GET()
+        self.send_error(404)
+
+    def do_HEAD(self):
+        self.strip_prefix()
+        path = urlsplit(self.path).path
+        if path == "/shared.html" or path.startswith("/assets/"):
+            return super().do_HEAD()
+        self.send_error(404)
+
+    def do_POST(self):
+        self.strip_prefix()
+        if self.path.startswith(API):
+            return serve(self, self.settings.database, self.groups, self.preview, post=True, evidence=self.settings.evidence)
+        self.send_error(404)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for field in ("assets", "catalog", "database"):
+        parser.add_argument("--" + field, type=Path, required=True)
+    parser.add_argument("--port", type=int, default=4178)
+    parser.add_argument("--frame-evidence", type=Path)
+    parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument("--ffprobe", default="ffprobe")
+    args = parser.parse_args()
+    args.evidence = Evidence(args.frame_evidence, args.ffmpeg, args.ffprobe) if args.frame_evidence else None
+    os.umask(0o077)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), partial(ReviewHandler, settings=args)) as server:
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
