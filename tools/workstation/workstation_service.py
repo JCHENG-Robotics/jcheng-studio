@@ -91,6 +91,9 @@ CTRL_MODE_TEACHING = 0x02
 MAX_RATE_DEG_S = 20.0
 MIN_DURATION_S = 0.5
 MAX_DURATION_S = 30.0
+# Studio's proxy times out /execute after 50 s; stay below it so the proxy
+# never reports the workstation offline while the arm is still moving.
+EXECUTION_BUDGET_S = 45.0
 RATE_HZ = 20.0
 SPEED_PERCENT = 6  # the value verified on this bench (0x151 byte 2)
 FOLLOWING_ERROR_DEG = 12.0
@@ -298,7 +301,10 @@ class Workstation:
         self.last_motion_at = 0.0
         self.last_error: str | None = None
         self.stall_remaining_deg: float | None = None
-        self.tokens: dict[str, tuple[list[float], float, list[float] | None, float]] = {}
+        self.tokens: dict[str, tuple[list[float], float, list[float] | None, float, int]] = {}
+        # Incremented by stop(); prepare() records it so a token issued before
+        # the stop can never execute afterwards.
+        self.stop_serial = 0
         self.poses_path = POSES_PATH
         self.poses_lock = threading.Lock()
         self.saved_poses = _load_pose_file(self.poses_path)
@@ -622,7 +628,8 @@ class Workstation:
                 None if hand_target is None else [round(v, 2) for v in hand_target],
                 effective, [round(v, 2) for v in measured]))
         with self.state_lock:
-            self.tokens = {token: ([float(v) for v in angles], effective, hand_target, time.monotonic())}
+            self.tokens = {token: ([float(v) for v in angles], effective, hand_target,
+                                   time.monotonic(), self.stop_serial)}
         return {"token": token, "duration_s": round(effective, 2),
                 "max_delta_deg": round(worst, 2), "hand": hand_target}
 
@@ -632,9 +639,12 @@ class Workstation:
             entry = self.tokens.pop(token, None) if isinstance(token, str) else None
         if entry is None:
             raise MotionError("rejected", "BAD_TOKEN", "校验令牌无效或已使用")
-        angles, duration, hand_target, stamp = entry
+        angles, duration, hand_target, stamp, serial = entry
         if time.monotonic() - stamp > TOKEN_TTL_S:
             raise MotionError("rejected", "TOKEN_EXPIRED", "校验令牌已过期")
+        if serial != self.stop_serial:
+            raise MotionError("rejected", "STOPPED_SINCE_PREPARE",
+                              "校验后收到过停止请求，请重新校验")
         if not self.connected:
             raise MotionError("rejected", "NOT_CONNECTED", "连接已释放")
         start = self.measured()
@@ -647,6 +657,11 @@ class Workstation:
             self.clear_hand_error()
             time.sleep(0.05)
         with self.state_lock:
+            # Re-check under the state lock: a stop that arrived after prepare
+            # must not be erased by the assignment below.
+            if serial != self.stop_serial:
+                raise MotionError("rejected", "STOPPED_SINCE_PREPARE",
+                                  "校验后收到过停止请求，请重新校验")
             self.moving = True
             self.stop_flag = False
             self.last_motion_at = time.monotonic()
@@ -654,10 +669,10 @@ class Workstation:
         steps = max(1, int(round(duration * RATE_HZ)))
         produced = 0
         reason = "COMPLETED"
-        previous = list(start)
+        progress_reference = list(start)
         last_progress = time.monotonic()
         started = last_progress
-        hard_deadline = started + duration * 4.0 + 30.0
+        hard_deadline = min(started + duration * 4.0 + 30.0, started + EXECUTION_BUDGET_S)
         try:
             while True:
                 if self.stop_flag:
@@ -696,10 +711,13 @@ class Workstation:
                     except MotionError:
                         reason = "HAND_FAULT"
                         break
-                moved = max(abs(c - p) for c, p in zip(current, previous))
+                # Progress is measured against the last checkpoint, not the
+                # previous tick: a legitimately slow target moves <0.05 deg per
+                # tick and would otherwise look stalled forever.
+                moved = max(abs(c - p) for c, p in zip(current, progress_reference))
                 if moved > 0.05:
                     last_progress = time.monotonic()
-                previous = current
+                    progress_reference = list(current)
                 if produced >= steps and max(abs(t - m) for t, m in zip(angles, current)) <= ARRIVE_DEG:
                     break
                 if time.monotonic() - last_progress > STALL_S:
@@ -711,9 +729,10 @@ class Workstation:
                     self.stall_remaining_deg = round(remaining, 2)
                     break
                 time.sleep(tick)
-        finally:
+        except BaseException:
             with self.state_lock:
                 self.moving = False
+            raise
         if reason == "STOPPED":
             final = self.measured()
             if final is not None:
@@ -735,6 +754,10 @@ class Workstation:
                     self.last_error = reason
             if reason == "COMPLETED":
                 self.last_error = None
+        with self.state_lock:
+            # Cleared only after the hand settle phase: status must keep
+            # reporting stop availability until the hand stops being commanded.
+            self.moving = False
         return {"outcome": "completed" if reason == "COMPLETED" else "aborted",
                 "reason_code": reason,
                 "final_joints": [round(v, 3) for v in (self.measured() or [])],
@@ -763,6 +786,9 @@ class Workstation:
     def stop(self) -> dict[str, Any]:
         with self.state_lock:
             self.stop_flag = True
+            self.stop_serial += 1
+            # Any prepared-but-not-executed motion is invalid once stopped.
+            self.tokens.clear()
             self.last_error = None
         if not self.connected:
             return {"outcome": "idle", "reason_code": "NOT_CONNECTED"}

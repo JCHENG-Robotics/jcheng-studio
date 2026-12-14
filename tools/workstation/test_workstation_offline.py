@@ -27,14 +27,14 @@ def joints_payload(values):
 class FakeWorkstation(ws.Workstation):
     """Echoes commanded joints back as measured, like a perfect tracker."""
 
-    def __init__(self, track=True):
+    def __init__(self, track=True, track_hand=None):
         super().__init__("can0", "kcan4")
         self.sent = []
         self.sent_hand = []
         self.pos = [10.0, 5.0, -5.0, 0.0, 0.0, -30.0]
         self.hand_pos = [5.0, 5.0, 5.0, 10.0]
         self.hand_ready = True
-        self.track_hand = track
+        self.track_hand = track if track_hand is None else track_hand
         self.track = track
 
     def measured(self):
@@ -315,6 +315,81 @@ class MotionTests(unittest.TestCase):
         station.state_payload()
         station.status_payload()
         self.assertEqual(station.sent, [])
+
+
+
+
+class SlowWorkstation(FakeWorkstation):
+    """Tracks commands at 0.04 deg per tick (~0.8 deg/s): below the old
+    per-tick progress threshold, but real progress over a checkpoint."""
+
+    def send(self, can_id, payload):
+        now = time.monotonic()
+        for tracked in (ws.STATUS_ID,) + ws.MOTOR_STATUS_IDS:
+            entry = self.arm.frames.get(tracked)
+            if entry is not None:
+                self.arm.frames[tracked] = (now, entry[1])
+        if can_id in ws.CMD_JOINTS and self.track:
+            first = int.from_bytes(payload[0:4], "big", signed=True) / 1000.0
+            second = int.from_bytes(payload[4:8], "big", signed=True) / 1000.0
+            index = ws.CMD_JOINTS.index(can_id) * 2
+            for offset, target in ((0, first), (1, second)):
+                delta = target - self.pos[index + offset]
+                self.pos[index + offset] += max(-0.04, min(0.04, delta))
+        self.sent.append((can_id, payload))
+
+
+class MotionSafetyTests(unittest.TestCase):
+    def connect(self, station):
+        station.arm.frames[ws.STATUS_ID] = (time.monotonic(), status_frame(1))
+        for can_id in ws.MOTOR_STATUS_IDS:
+            station.arm.frames[can_id] = (time.monotonic(), bytes([0, 0xE6, 0, 0x20, 0x1C, 0x40, 0, 0]))
+        station.connect()
+        station.sent.clear()
+
+    def test_stop_invalidates_a_prepared_token(self):
+        station = FakeWorkstation()
+        self.connect(station)
+        target = list(station.pos)
+        target[0] += 5
+        station.prepare({"angles": target, "duration": 1})
+        station.stop()
+        station.sent.clear()
+        with self.assertRaises(ws.MotionError) as ctx:
+            station.execute({"token": list(station.tokens) and "unused"})
+        self.assertEqual(ctx.exception.reason, "BAD_TOKEN")
+        self.assertEqual(station.sent, [])
+
+    def test_slow_tracking_makes_progress(self):
+        station = SlowWorkstation()
+        self.connect(station)
+        target = list(station.pos)
+        target[0] += 2
+        token = station.prepare({"angles": target, "duration": 2})["token"]
+        result = station.execute({"token": token})
+        self.assertEqual(result["reason_code"], "COMPLETED")
+
+    def test_moving_is_true_while_the_hand_settles(self):
+        station = FakeWorkstation(track_hand=False)
+        samples = []
+        original = station.send_hand
+
+        def sample(angles):
+            samples.append(station.moving)
+            return original(angles)
+
+        station.send_hand = sample
+        self.connect(station)
+        target = list(station.pos)
+        target[0] += 1
+        token = station.prepare({
+            "angles": target, "duration": 0.5,
+            "hand": list(station.hand_pos),
+        })["token"]
+        station.execute({"token": token})
+        self.assertTrue(samples)
+        self.assertTrue(all(samples), "moving went false before the hand settle finished")
+        self.assertFalse(station.moving)
 
 
 if __name__ == "__main__":
