@@ -97,6 +97,10 @@ executed — or rejected — by the system layer.
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway.
 
+## PiPER X and DexHand bench evidence (2026-12-14)
+
+[Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified.
+
 ## Studio LAN workbench (2026-12-13)
 
 [Studio #65](https://github.com/JCHENG-Robotics/jcheng-studio/pull/65) and [#66](https://github.com/JCHENG-Robotics/jcheng-studio/pull/66) brought the [browser-based LAN workbench](https://github.com/JCHENG-Robotics/jcheng-studio/blob/f463704578485779e91a0fb7b041d8070e1ab3ac/docs/LAN_WORKBENCH.md) into main, with shared device, capture and review navigation and a Thor review bridge. The Studio gateway retains device authority. [#64](https://github.com/JCHENG-Robotics/jcheng-studio/pull/64) retired desktop package entry points on the historical packaging branch.
@@ -212,7 +216,7 @@ post-stop pose left the firmware envelope (j2/j3).
 | Runs on | Operator laptop: browser UI and a local backend; never on the robot |
 | Inputs | Gateway HTTP/WS responses (`/v1/state`, `/v1/safety`, `/v1/contract`, events) and operator input |
 | Outputs | Read-only `/v1` diagnostics now; operator session records and exported evidence outside this repository; motion **intent** forwarded to the system gateway from M2 |
-| Motion authority | None. The system layer owns the control lease, deadman, joint/base limits, stop latch and `ExecuteMotion` |
+| Motion authority | The Studio UI holds none. The ecosystem system layer owns the control lease, deadman, joint/base limits, stop latch and `ExecuteMotion`. The separate bench workstation is scoped above. |
 | Hardware access | `none` |
 | Owned devices | none |
 | Forbidden | joining DDS domains 0/41/42, device access, vendor topics, `rclpy`, vendor SDK calls, direct `ExecuteMotion` or `/cmd_vel`, SSH to the robot, tokens in git, fabricated or interpolated robot state |
