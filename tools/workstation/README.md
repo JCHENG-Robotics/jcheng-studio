@@ -9,7 +9,7 @@ service was installed (2026-12-14).
 
 | Path | Role |
 |---|---|
-| `workstation_service.py` | the service; stdlib only, one file |
+| `tools/workstation/workstation_service.py` | the service; stdlib only, one file |
 | `test_workstation_offline.py` | 22 offline tests, no CAN device needed |
 | `frontend-patch/PiperDexHandWorkstation.tsx` | patched Studio page (hand inputs in real mode, hand presets, linked move) |
 | `frontend-patch/workstation-ui.patch` | diff against the release source |

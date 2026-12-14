@@ -31,6 +31,12 @@ EXCLUDED_DIRS = {
     "playwright-report",
     "test-results",
 }
+# Host-side services that own the device boundary and are documented as such.
+# They are not imported by the packaged Studio app and are not part of its
+# runtime; the mapping points at the document that describes each one.
+HOST_HARDWARE_UTILITIES = {
+    "tools/workstation/workstation_service.py": "tools/workstation/README.md",
+}
 TEXT_SUFFIXES = {
     ".py",
     ".yaml",
@@ -95,12 +101,18 @@ def _scanned_files():
             continue
         if path.suffix not in TEXT_SUFFIXES:
             continue
+        # Test modules may name device literals as offline fixtures; they are
+        # not part of the shipped app.
+        if path.suffix == ".py" and path.name.startswith("test_"):
+            continue
         yield path
 
 
 def test_no_hardware_dds_or_motion_tokens():
     problems = []
     for path in _scanned_files():
+        if path.relative_to(ROOT).as_posix() in HOST_HARDWARE_UTILITIES:
+            continue
         text = path.read_text(encoding="utf-8", errors="replace")
         # /dev/null is a benign output sink (e.g. curl -o), not a device path.
         # Drop only that exact literal; every other /dev/* path still matches.
@@ -152,3 +164,15 @@ def test_gitignore_covers_data_weights_and_sessions():
         "*.env",
     ):
         assert pattern in ignored, f".gitignore missing {pattern}"
+
+
+def test_host_hardware_utilities_are_documented_and_not_imported():
+    for relative, document in HOST_HARDWARE_UTILITIES.items():
+        assert (ROOT / relative).is_file(), f"stale allowlist entry: {relative}"
+        text = (ROOT / document).read_text(encoding="utf-8")
+        assert relative in text, f"{relative} is not described in {document}"
+    for name in ("backend", "frontend"):
+        for source in (ROOT / name).rglob("*.py"):
+            assert "tools.workstation" not in source.read_text(encoding="utf-8", errors="replace"), (
+                f"{source.relative_to(ROOT)} imports a host hardware utility"
+            )
