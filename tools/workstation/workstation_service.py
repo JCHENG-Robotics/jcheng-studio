@@ -422,10 +422,29 @@ class Workstation:
         with self.hand_tx_lock:
             self.hand_tx.send(frame)
 
-    def send_hand(self, angles_deg: list[float]) -> None:
+    def send_hand(self, angles_deg: list[float], *, stop_on_request: bool = False) -> bool:
+        """Send all four finger targets. Returns False if a stop interrupted it."""
         for index, value in enumerate(angles_deg):
+            if stop_on_request and self.stop_flag:
+                return False
             self.send_hand_finger(index, value)
             time.sleep(HAND_FRAME_GAP_S)
+        return True
+
+    def hold_now(self) -> None:
+        """Freeze arm and hand at the measured pose; never disable the motors."""
+        measured = self.measured()
+        if measured is not None:
+            try:
+                self.send_joints(measured)
+            except MotionError:
+                pass
+        hold = self.measured_hand_deg()
+        if hold is not None:
+            try:
+                self.send_hand(hold)
+            except MotionError:
+                pass
 
     # -- operations --------------------------------------------------------
     def connect(self) -> dict[str, Any]:
@@ -720,8 +739,9 @@ class Workstation:
                     progress_reference = list(current)
                 if produced >= steps and max(abs(t - m) for t, m in zip(angles, current)) <= ARRIVE_DEG:
                     break
-                if time.monotonic() - last_progress > STALL_S:
-                    remaining = max(abs(t - m) for t, m in zip(angles, current))
+                arm_remaining = max(abs(t - m) for t, m in zip(angles, current))
+                if arm_remaining > ARRIVE_DEG and time.monotonic() - last_progress > STALL_S:
+                    remaining = arm_remaining
                     # Stopping within a few degrees of the target is what a
                     # firmware joint limit looks like (J2/J3 clamp at 0 on this
                     # unit); report it as a near-target stall, not a fault.
@@ -733,31 +753,26 @@ class Workstation:
             with self.state_lock:
                 self.moving = False
             raise
-        if reason == "STOPPED":
-            final = self.measured()
-            if final is not None:
-                self.send_joints(final)  # freeze where it is; never disable
-            hold = self.measured_hand_deg()
-            if hand_target is not None and hold is not None:
-                try:
-                    self.send_hand(hold)
-                except MotionError:
-                    pass
-        elif reason != "COMPLETED":
-            self.last_error = reason
-        else:
-            self.send_joints(angles)
-            self.last_target = angles
-            if hand_target is not None:
-                reason = self._settle_hand(hand_target)
-                if reason != "COMPLETED":
-                    self.last_error = reason
+        try:
             if reason == "COMPLETED":
+                self.send_joints(angles)
+                self.last_target = angles
+                if hand_target is not None:
+                    reason = self._settle_hand(hand_target)
+            if reason == "STOPPED":
+                # A stop during settling may have left finger frames in flight;
+                # re-send the measured hold so those commands cannot win.
+                self.hold_now()
                 self.last_error = None
-        with self.state_lock:
-            # Cleared only after the hand settle phase: status must keep
-            # reporting stop availability until the hand stops being commanded.
-            self.moving = False
+            elif reason != "COMPLETED":
+                self.last_error = reason
+            else:
+                self.last_error = None
+        finally:
+            with self.state_lock:
+                # Cleared only after the hand settle phase: status must keep
+                # reporting stop availability until the hand stops being commanded.
+                self.moving = False
         return {"outcome": "completed" if reason == "COMPLETED" else "aborted",
                 "reason_code": reason,
                 "final_joints": [round(v, 3) for v in (self.measured() or [])],
@@ -769,7 +784,8 @@ class Workstation:
             if self.stop_flag:
                 return "STOPPED"
             try:
-                self.send_hand(target)
+                if not self.send_hand(target, stop_on_request=True):
+                    return "STOPPED"
             except MotionError:
                 return "HAND_FAULT"
             time.sleep(1.0 / HAND_RATE_HZ)
@@ -793,18 +809,7 @@ class Workstation:
         if not self.connected:
             return {"outcome": "idle", "reason_code": "NOT_CONNECTED"}
         # A stop freezes the arm where it is; disabling the motors would drop it.
-        measured = self.measured()
-        if measured is not None:
-            try:
-                self.send_joints(measured)
-            except MotionError:
-                pass
-        hold = self.measured_hand_deg()
-        if hold is not None:
-            try:
-                self.send_hand(hold)
-            except MotionError:
-                pass
+        self.hold_now()
         return {"outcome": "stopped", "reason_code": "HOLD_SENT"}
 
 
@@ -851,6 +856,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802
+        port = int(self.server.server_address[1])
+        if self.headers.get("Origin") != f"http://127.0.0.1:{port}":
+            self._json(403, {"error": "仅接受 Studio 代理的同源请求"})
+            return
+        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if content_type != "application/json":
+            self._json(415, {"error": "请求必须为 application/json"})
+            return
         payload = self._body()
         ws = self.workstation
         try:

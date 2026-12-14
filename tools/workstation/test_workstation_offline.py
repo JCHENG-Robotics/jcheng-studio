@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import struct
 import sys
 import time
@@ -374,9 +375,9 @@ class MotionSafetyTests(unittest.TestCase):
         samples = []
         original = station.send_hand
 
-        def sample(angles):
+        def sample(angles, **kwargs):
             samples.append(station.moving)
-            return original(angles)
+            return original(angles, **kwargs)
 
         station.send_hand = sample
         self.connect(station)
@@ -390,6 +391,118 @@ class MotionSafetyTests(unittest.TestCase):
         self.assertTrue(samples)
         self.assertTrue(all(samples), "moving went false before the hand settle finished")
         self.assertFalse(station.moving)
+
+
+
+
+class FailingSendWorkstation(FakeWorkstation):
+    """Raises OSError once `fail_after` joint frames have been sent."""
+
+    def __init__(self, fail_after):
+        super().__init__()
+        self.fail_after = fail_after
+        self.joint_frames = 0
+
+    def send(self, can_id, payload):
+        if can_id in ws.CMD_JOINTS:
+            self.joint_frames += 1
+            if self.joint_frames >= self.fail_after:
+                raise OSError("interface down")
+        super().send(can_id, payload)
+
+
+class MoreSafetyTests(unittest.TestCase):
+    def connect(self, station):
+        station.arm.frames[ws.STATUS_ID] = (time.monotonic(), status_frame(1))
+        for can_id in ws.MOTOR_STATUS_IDS:
+            station.arm.frames[can_id] = (time.monotonic(), bytes([0, 0xE6, 0, 0x20, 0x1C, 0x40, 0, 0]))
+        station.connect()
+        station.sent.clear()
+
+    def test_stop_interrupts_a_settling_send(self):
+        station = FakeWorkstation(track_hand=False)
+        self.connect(station)
+        station.stop_flag = True
+        before = len(station.sent_hand)
+        self.assertFalse(station.send_hand([60.0] * 4, stop_on_request=True))
+        self.assertEqual(len(station.sent_hand), before)
+
+    def test_stop_during_settle_restores_the_measured_hold(self):
+        station = FakeWorkstation(track_hand=False)
+        self.connect(station)
+        hold = list(station.hand_pos)
+        original = station.send_hand
+        calls = {"n": 0}
+
+        def stop_after_first(angles, **kwargs):
+            calls["n"] += 1
+            result = original(angles, **kwargs)
+            station.stop_flag = True
+            return result
+
+        target = list(station.pos)
+        token = station.prepare({
+            "angles": target, "duration": 0.5, "hand": [60.0] * 4,
+        })["token"]
+        station.send_hand = stop_after_first
+        result = station.execute({"token": token})
+        self.assertEqual(result["reason_code"], "STOPPED")
+        last = [entry[1] for entry in station.sent_hand if isinstance(entry, tuple)][-4:]
+        for commanded, expected in zip(last, hold):
+            self.assertAlmostEqual(commanded, expected, places=2)
+
+    def test_hand_only_move_is_not_a_stalled_arm(self):
+        station = FakeWorkstation()
+        self.connect(station)
+        target = list(station.pos)  # arm already at its target
+        token = station.prepare({
+            "angles": target, "duration": 4.0, "hand": [60.0, 60.0, 60.0, 0.0],
+        })["token"]
+        result = station.execute({"token": token})
+        self.assertEqual(result["reason_code"], "COMPLETED")
+
+    def test_moving_clears_when_a_final_send_fails(self):
+        station = FailingSendWorkstation(fail_after=10**9)
+        self.connect(station)
+        # Fail during the final hold, after the ramp has produced frames.
+        station.fail_after = station.joint_frames + 2
+        target = list(station.pos)
+        target[0] += 1
+        token = station.prepare({"angles": target, "duration": 0.5})["token"]
+        with self.assertRaises(OSError):
+            station.execute({"token": token})
+        self.assertFalse(station.moving)
+        self.assertTrue(station.status_payload()["ready"])
+
+
+class OriginTests(unittest.TestCase):
+    def test_cross_origin_post_is_rejected_without_commands(self):
+        import http.client
+        import threading
+        from http.server import ThreadingHTTPServer
+
+        station = FakeWorkstation()
+
+        class BoundHandler(ws.Handler):
+            workstation = station
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), BoundHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request("POST", "/api/motion/connect", json.dumps({"confirmed": True}), {
+                "Origin": "http://localhost:9999",
+                "Content-Type": "application/json",
+            })
+            response = connection.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+            self.assertEqual(station.sent, [])
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":
