@@ -13,8 +13,10 @@ from .errors import ServiceError
 from .safety.lease import LeaseConflict, LeaseManager
 
 READ = {"state": "/api/state", "status": "/api/motion/status"}
-ACTIONS = frozenset({"connect", "heartbeat", "release", "move", "stop"})
-TTL_S = 12
+ACTIONS = frozenset({"connect", "heartbeat", "release", "move", "stop",
+                        "pose_save", "pose_delete"})
+TTL_S = 90  # the page heartbeats every 10 s; 12 s expired under
+# background-tab timer throttling, which forced a re-connect after every move.
 GATEWAY_RATE_WINDOW_S = 1.1
 CAMERAS = frozenset({"rgb", "depth", "ir", "usb"})
 
@@ -74,11 +76,15 @@ def register_workstation(app: FastAPI, port: int | None) -> None:
     def command(action: str, payload: dict, request: Request) -> Response | dict:
         if action not in ACTIONS:
             raise ServiceError("WORKSTATION_ACTION", "未知工作站动作", status_code=404)
-        if (request.url.hostname not in {"127.0.0.1", "localhost"}
-                or request.headers.get("origin") != str(request.base_url).rstrip("/")):
+        # LAN access is allowed (the owner operates the bench from the lab
+        # network); the same-origin check still blocks cross-site POSTs.
+        if request.headers.get("origin") != str(request.base_url).rstrip("/"):
             raise ServiceError("WORKSTATION_ORIGIN", "操作须来自 Studio 同源页面", status_code=403)
         if action == "stop":
             return submit("stop", {})
+        if action in {"pose_save", "pose_delete"}:
+            # Shared pose presets in the workstation service; no lease needed.
+            return submit(action, payload)
         try:
             session = str(UUID(request.headers.get("x-workstation-session", "")))
         except ValueError as exc:

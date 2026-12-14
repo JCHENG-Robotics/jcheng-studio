@@ -360,13 +360,20 @@ devices:
       - https://github.com/DexRobot/dexhand_sdk_cpp
       - https://github.com/realsenseai/librealsense
     functions:
-      - id: workstation
-        title: 抓取工作站
+      - id: overview
+        title: 设备总览
         route: ""
+        capability: arm.joint_feedback
+        access: read
+        requires_gateway: false
+        description: 查看操控会话、工作站租约与安全网关状态，以及 PiPER / DexHand 的实时反馈链路。
+      - id: operate
+        title: 实机操作
+        route: operate
         capability: arm.position_control
         access: intent
         requires_gateway: true
-        description: 在工作站租约内提交经过系统校验的六轴目标，查看姿态预设和灵巧手反馈。
+        description: 在同一租约内提交臂与手的联动角度目标，并查看实测角度与手部反馈。
 
   - id: rokae.ar5
     display_name: 钛虎 AGX
