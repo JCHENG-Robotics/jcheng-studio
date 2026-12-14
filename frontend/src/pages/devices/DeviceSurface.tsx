@@ -85,8 +85,10 @@ export function DeviceSurface() {
     );
   }
 
-  if (device.id === "agilex.piper-x-dexhand021s" && item.id === "workstation") {
-    return <PiperDexHandWorkstation />;
+  if (device.id === "agilex.piper-x-dexhand021s"
+      && (item.id === "overview" || item.id === "operate" || item.id === "workstation")) {
+    // "workstation" is the pre-split function id; keep old links on the overview.
+    return <PiperDexHandWorkstation view={item.id === "operate" ? "operate" : "overview"} />;
   }
 
   if (device.id === "hiwonder.armpi-ultra") {

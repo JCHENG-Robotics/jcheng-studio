@@ -87,7 +87,8 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
     assert combo["active"] is False
     assert combo["binding"]["kind"] == "local_workstation"
     assert [(fn["id"], fn["route"], fn["status"]) for fn in combo["functions"]] == [
-        ("workstation", "", "available"),
+        ("overview", "", "available"),
+        ("operate", "operate", "available"),
     ]
 
     armpi = devices["hiwonder.armpi-ultra"]
