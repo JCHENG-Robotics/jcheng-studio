@@ -77,7 +77,7 @@ function DeviceRow({ family, switching, hasConsoles, onSelect }: {
           const local = device?.binding.kind === "local_workstation";
           const busy = switching === device?.id;
           const action = busy ? "切换中…" : local ? "进入工作站"
-            : hasConsoles && !device?.active ? "切换并进入" : "进入工作区";
+            : hasConsoles && !device?.active && device?.binding.kind !== "thor_monitor" ? "切换并进入" : "进入工作区";
           return (
             <button
               key={device?.id ?? label}
@@ -162,7 +162,7 @@ export function DevicePicker() {
 
   const select = async (device: DeviceEntry) => {
     setActionError(null);
-    if (device.active || device.binding.kind === "local_workstation" || !consoles) {
+    if (device.active || ["local_workstation", "thor_monitor"].includes(device.binding.kind) || !consoles) {
       navigate(`/devices/${device.id}`);
       return;
     }
@@ -248,7 +248,7 @@ export function DevicePicker() {
       </div>
 
       <p className="footnote">
-        设备资料来自 jcheng-devices 只读快照。运行配置以 jcheng-system 的 robot-profile 为准，Studio 不直接访问设备。
+        设备资料来自 jcheng-devices 只读快照和现场工作站配置。运行状态以设备网关和采集服务的报告为准。
       </p>
     </div>
   );

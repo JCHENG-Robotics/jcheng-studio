@@ -11,6 +11,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from app.config import Settings
 from app.dataset_review.lan_bridge import serve_review
 from app.router import create_router_app
+from .thor_links import ThorLinks
 from .thor_review import create_review, monitor_catalog
 
 TOKEN = b"x-armpi-token"
@@ -36,6 +37,7 @@ def create_app():
         raise ValueError("JCHENG_STUDIO_BACKEND_TOKEN must not be empty")
     compatibility = Path(__file__).resolve().parents[3] / "tools/studio/lan_navigation.js"
     review = create_review()
+    links = ThorLinks() if "thor" in studio.state.capture_targets and os.getenv("STUDIO_THOR_SSH_HOST") else None
     review_assets = settings.frontend_dist / "qc-preview"
     index = (settings.frontend_dist / "index.html").read_text()
     index = index.replace("</head>", '<script src="/_studio-lan/browser.js"></script>\n</head>', 1)
@@ -74,6 +76,16 @@ def create_app():
                 await JSONResponse({"detail": "Studio 仅接受实验室局域网访问"}, status_code=403)(
                     scope, receive, send
                 )
+            return
+        if scope["type"] == "http" and scope["path"] == "/_studio-lan/thor-arm-links":
+            if scope["method"] != "GET":
+                await JSONResponse({}, status_code=405, headers={"Allow": "GET"})(scope, receive, send)
+                return
+            snapshot = await links.get() if links else None
+            await JSONResponse(
+                snapshot or {"detail": "Thor 接口状态暂不可用"},
+                status_code=200 if snapshot else 503, headers=no_cache,
+            )(scope, receive, send)
             return
         if scope["type"] == "http" and not loopback and await serve_review(scope, receive, send, assets=review_assets):
             return

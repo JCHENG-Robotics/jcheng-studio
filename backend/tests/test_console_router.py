@@ -219,7 +219,7 @@ def test_capture_target_survives_device_switch(settings: Settings, clock, monkey
     piper = Recorder()
     monkeypatch.setattr(
         "app.router.configured_targets",
-        lambda timeout: {"titan-agx": agx, "orin-ti5robot": piper},
+        lambda timeout: {"titan-agx": agx, "orin-ti5robot": piper, "thor": Recorder()},
     )
     consoles = _mock_consoles(settings.db_path.parent)
     with _router_client(settings, clock, consoles) as client:
@@ -231,6 +231,10 @@ def test_capture_target_survives_device_switch(settings: Settings, clock, monkey
             switched = client.post("/api/active-device", json={"device_id": device, "confirm": True})
             assert switched.status_code == 200, switched.text
             assert client.get("/api/capture/targets").json() == targets
+            thor = client.get("/api/devices/agilex.piper-x-thor").json()["device"]
+            assert not thor["active"]
+            assert thor["binding"]["status"] == "read_only"
+            assert not client.get("/api/capture/status?target=thor").json()["connected"]
             assert client.get("/api/capture/status?target=titan-agx").json()["connected"]
             assert not client.get("/api/capture/status?target=orin-ti5robot").json()["connected"]
 

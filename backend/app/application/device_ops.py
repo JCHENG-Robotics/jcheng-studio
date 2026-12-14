@@ -47,6 +47,9 @@ STATUS_ORDER = (
 class DeviceOperations:
     """Resolve catalog entries into device payloads for the operator console."""
 
+    # The router serves capture independently of the active console.
+    capture_target_ids: frozenset[str] = frozenset()
+
     def devices(self) -> dict[str, Any]:
         catalog = self.device_catalog
         active_device_id = self.settings.device_id
@@ -175,6 +178,10 @@ class DeviceOperations:
         active_device_id: str,
     ) -> dict[str, str]:
         kind = device.binding_kind
+        if kind == "thor_monitor":
+            if "thor" in self.capture_target_ids:
+                return {"kind": kind, "status": READ_ONLY, "detail": device.binding_note}
+            return {"kind": kind, "status": NOT_CONFIGURED, "detail": "未配置 Thor 采集服务。"}
         if kind == "agx_nrp":
             return {"kind": kind, "status": READ_ONLY, "detail": device.binding_note}
         if kind == "local_workstation":
@@ -293,6 +300,8 @@ class DeviceOperations:
             return AVAILABLE, "工作区已注册；实时可用性与安全状态见面板。"
         if function.access == "static":
             return AVAILABLE, "设备档案为只读快照，不需要运行时接入。"
+        if device.binding_kind == "thor_monitor":
+            return binding["status"], binding["detail"]
         if device.binding_kind == "agx_nrp":
             if function.id == "control":
                 return AVAILABLE, "实机转发和租约状态见机器人控制页。"
@@ -367,7 +376,7 @@ class DeviceOperations:
                 "status": PLANNED,
                 "detail": "身份门禁未通过；能力仅为厂商公开事实。",
             }
-        if not active:
+        if not active and device.binding_kind != "thor_monitor":
             return {
                 "status": NOT_CONNECTED,
                 "detail": f"本后端未绑定 {device.display_name}。",

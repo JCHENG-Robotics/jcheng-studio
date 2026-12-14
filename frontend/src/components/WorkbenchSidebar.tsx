@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../features/dataset-qc/Icons";
 import "./WorkbenchSidebar.css";
 
@@ -41,6 +41,15 @@ export function WorkbenchSidebar({ page, href, deviceItems }: {
   href: (destination: WorkbenchDestination) => string;
   deviceItems?: ReactNode;
 }) {
+  // Keep device functions outside the horizontal workspace scroller on narrow screens.
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 820px)");
+    const update = () => setCompact(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   return <aside className="qc-lan-sidebar" aria-label="Studio 工作区">
     <a className="qc-lan-brand" href={href("home")}><Icon name="logo" size={21} /><span>JCHENG Studio</span></a>
     <nav className="qc-lan-navigation" aria-label="Studio 导航">
@@ -49,8 +58,9 @@ export function WorkbenchSidebar({ page, href, deviceItems }: {
         <h2>{group.label}</h2>
         {group.pages.map(item => <a key={item.id} href={href(item.id)}
           aria-current={page === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span></a>)}
-        {group.pages[0]?.id === "devices" && deviceItems}
+        {!compact && group.pages[0]?.id === "devices" && deviceItems}
       </div>)}
     </nav>
+    {compact && deviceItems}
   </aside>;
 }

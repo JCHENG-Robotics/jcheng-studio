@@ -70,7 +70,8 @@ export function AppShell() {
   const currentDevice = currentDeviceId
     ? catalog?.devices.find((device) => device.id === currentDeviceId) ?? null
     : null;
-  const localWorkstation = currentDevice?.binding.kind === "local_workstation";
+  const thor = currentDeviceId === "agilex.piper-x-thor";
+  const independentWorkspace = thor || currentDevice?.binding.kind === "local_workstation";
   const activeDevice =
     catalog?.devices.find((device) => device.id === catalog.active_device_id) ??
     null;
@@ -160,8 +161,8 @@ export function AppShell() {
           </Link>
 
           <div className="topbar-status">
-            {localWorkstation ? (
-              <StatusChip tone="info" label="实时状态与停止见工作站" />
+            {independentWorkspace ? (
+              <StatusChip tone="info" label={thor ? "Thor · ums-piper" : "实时状态与停止见工作站"} />
             ) : armPiActive ? (
               <>
                 <div className="topbar-field">
@@ -275,7 +276,7 @@ export function AppShell() {
                 </div>
               </>
             )}
-            {!localWorkstation && <Button
+            {!independentWorkspace && <Button
               variant="danger"
               onClick={() => void handleStop()}
               disabled={stopBusy || !stopConfigured}
@@ -295,7 +296,7 @@ export function AppShell() {
           </div>
         </header>
 
-        {!localWorkstation && !wsConnected && (
+        {!independentWorkspace && !wsConnected && (
           <div className="ws-banner">
             状态 WebSocket 未连接；页面会使用 HTTP 轮询回退。请检查后端是否运行。
           </div>
@@ -306,7 +307,7 @@ export function AppShell() {
             {buildInfo?.product_version}。请确认部署的是同一构建。
           </div>
         )}
-        {!localWorkstation && error && <div className="global-error">{error}</div>}
+        {!independentWorkspace && error && <div className="global-error">{error}</div>}
         {contextError && (
           <div className="error-banner">
             <span>{contextError}</span>
@@ -315,7 +316,7 @@ export function AppShell() {
             </button>
           </div>
         )}
-        {!localWorkstation && stopError && (
+        {!independentWorkspace && stopError && (
           <div className="error-banner">
             <span>停止请求失败：{stopError}</span>
             <button type="button" className="link-button" onClick={() => setStopError(null)}>
@@ -323,7 +324,7 @@ export function AppShell() {
             </button>
           </div>
         )}
-        {!localWorkstation && stopResult && (
+        {!independentWorkspace && stopResult && (
           <div className="stop-banner">
             <StatusChip
               tone={stopResult.accepted ? "warning" : "fault"}
@@ -353,8 +354,8 @@ export function AppShell() {
 
         <footer className="statusbar">
           <span>当前设备：{currentDevice?.display_name ?? "未选择"}</span>
-          {localWorkstation ? (
-            <span>权限与实机状态见工作站</span>
+          {independentWorkspace ? (
+            <span>{thor ? "Thor 主从双臂 · 只读监控" : "权限与实机状态见工作站"}</span>
           ) : <>
           <span>后端设备：{catalog?.active_device_id ?? "—"}</span>
           {armPiActive ? (

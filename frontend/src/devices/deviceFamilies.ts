@@ -34,7 +34,8 @@ export function deviceFamilies(devices: DeviceEntry[]): DeviceFamily[] {
 
   const arm = remaining.get("agilex.piper-x");
   const hand = remaining.get("agilex.piper-x-dexhand021s");
-  if (arm || hand) {
+  const thor = remaining.get("agilex.piper-x-thor");
+  if (arm || hand || thor) {
     const variants: Variant[] = [];
     if (arm) {
       variants.push({
@@ -44,7 +45,12 @@ export function deviceFamilies(devices: DeviceEntry[]): DeviceFamily[] {
       });
       remaining.delete(arm.id);
     }
-    variants.push({ label: "双臂", description: "两台 PiPER X", device: null });
+    if (thor) {
+      variants.push({ label: "双臂", description: "Thor · ums-piper", device: thor });
+      remaining.delete(thor.id);
+    } else {
+      variants.push({ label: "双臂", description: "两台 PiPER X", device: null });
+    }
     if (hand) {
       variants.push({
         label: "单臂 + 灵巧手",

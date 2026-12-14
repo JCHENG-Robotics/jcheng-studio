@@ -34,6 +34,7 @@ export function DeviceWorkspace() {
     );
   }
 
+  const thor = device.binding.kind === "thor_monitor";
   const localWorkstation = device.binding.kind === "local_workstation";
   const activeDevice = catalog.devices.find(
     (item) => item.id === catalog.active_device_id,
@@ -47,7 +48,9 @@ export function DeviceWorkspace() {
             <Link to="/">设备</Link>
             <span>/</span>
             <span>{device.display_name}</span>
-            {localWorkstation ? (
+            {thor ? (
+              <StatusChip tone="info" label="Thor · ums-piper" />
+            ) : localWorkstation ? (
               <StatusChip tone="info" label="本机工作站" />
             ) : device.active ? (
               <StatusChip tone="ok" label="当前控制台" detail="active console" />
@@ -75,7 +78,7 @@ export function DeviceWorkspace() {
       {actionError && (
         <ErrorBanner message={actionError} onDismiss={() => setActionError(null)} />
       )}
-      {!device.active && !localWorkstation && (
+      {!device.active && !localWorkstation && !thor && (
         <div className="banner banner-warning">
           <strong>{device.binding.kind === "agx_nrp" ? "当前未切换到钛虎 AGX 控制台。" : "此工作区当前是档案视图。"}</strong>
           <span>
@@ -115,7 +118,7 @@ export function DeviceWorkspace() {
           )}
         </div>
       )}
-      {device.active && device.binding.status === "not_configured" && (
+      {(device.active || thor) && device.binding.status === "not_configured" && (
         <div className="banner banner-warning">
           <strong>运行面未接入。</strong>
           <span>{device.binding.detail}</span>

@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useDevice } from "../../devices/DeviceCatalog";
 import { CapabilitiesPage } from "../Capabilities";
@@ -23,6 +23,8 @@ import { PiperJoints } from "./PiperJoints";
 import { PiperOverview } from "./PiperOverview";
 import { PiperPlanned } from "./PiperPlanned";
 import { PiperProfile } from "./PiperProfile";
+
+const ThorWorkspace = lazy(() => import("./ThorWorkspace"));
 
 const ARMPI_SURFACES: Record<string, ComponentType> = {
   overview: Dashboard,
@@ -83,6 +85,12 @@ export function DeviceSurface() {
         </div>
       </div>
     );
+  }
+
+  if (device.binding.kind === "thor_monitor") {
+    return <Suspense fallback={<p className="page-loading">正在加载 Thor 工作区…</p>}>
+      <ThorWorkspace device={device} view={item.id} />
+    </Suspense>;
   }
 
   if (device.id === "agilex.piper-x-dexhand021s"

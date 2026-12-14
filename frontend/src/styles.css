@@ -245,7 +245,8 @@ select:focus-visible {
   padding: 24px 30px;
 }
 
-.studio-rail {
+.studio-rail,
+.qc-lan-device-links {
   --text: #f1faf4;
   --text-dim: var(--workbench-rail-text);
   --muted: var(--workbench-rail-muted);

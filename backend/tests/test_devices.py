@@ -33,6 +33,7 @@ def test_catalog_covers_the_pivot_devices() -> None:
         "agilex.piper-x",
         "agilex.piper-x-dexhand021s",
         "rokae.ar5",
+        "agilex.piper-x-thor",
     )
     piper = catalog.get_device("agilex.piper-x")
     assert piper is not None
@@ -81,6 +82,7 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
         "agilex.piper-x",
         "agilex.piper-x-dexhand021s",
         "rokae.ar5",
+        "agilex.piper-x-thor",
     }
 
     combo = devices["agilex.piper-x-dexhand021s"]
@@ -295,3 +297,22 @@ def test_catalog_rejects_pose_with_an_unregistered_joint(tmp_path: Path) -> None
 
     with pytest.raises(DeviceCatalogError, match="device joints"):
         load_device_catalog(broken)
+
+
+def test_thor_workspace_uses_its_own_capture_target(client) -> None:
+    path = "/api/devices/agilex.piper-x-thor"
+    thor = client.get(path).json()["device"]
+    assert thor["binding"]["kind"] == "thor_monitor"
+    assert thor["binding"]["status"] == "not_configured"
+    assert thor["functions"][-1]["status"] == "available"
+    client.app.state.service.capture_target_ids = frozenset({"thor"})
+    payload = client.get(path).json()
+    assert payload["active_device_id"] == "hiwonder.armpi-ultra"
+    assert not payload["device"]["active"]
+    assert all(f["access"] in {"read", "static"} for f in payload["device"]["functions"])
+    assert payload["device"]["capability_status"]["status"] == "read_only"
+    assert [(f["route"], f["status"]) for f in payload["device"]["functions"]] == [
+        ("", "read_only"), ("arms", "read_only"), ("cameras", "read_only"),
+        ("diagnostics", "read_only"),
+        ("profile", "available"),
+    ]
