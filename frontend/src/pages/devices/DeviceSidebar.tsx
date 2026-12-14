@@ -44,7 +44,7 @@ export function DeviceSidebar({ device }: { device: DeviceEntry }) {
         <p>{device.capability_details.map((item) => item.title).join(" · ")}</p>
         <p className="muted">
           {device.binding.kind === "thor_monitor"
-            ? "此工作区只读，切换页面不会更改设备连接。"
+            ? "设备状态只读。加载模型不会连接或驱动机械臂。"
             : "状态来自本后端当前绑定；未接入的功能保留入口。"}
         </p>
       </div>

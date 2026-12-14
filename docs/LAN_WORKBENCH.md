@@ -65,3 +65,70 @@ use the same recording and review services for read-only checks. Confirm
 `/_studio-lan/thor-datasets`, both camera previews for an existing batch, and
 `/review-workbench/` before pointing the resident service at the candidate.
 Keep the previous service configuration available for rollback.
+
+## PiPER VLA workspace
+
+Open **VLA 推理** in either PiPER workspace. The two LAN listeners share one
+Studio process and one model slot per host. Studio neither switches the active
+console nor starts a capture session for these pages. Teaching, recording,
+preview and episode review stay in the existing workbenches.
+
+| Device route | Capture status target | Model directory | SSH configuration |
+| --- | --- | --- | --- |
+| `#/devices/agilex.piper-x/vla` | `orin-ti5robot` | `/home/ti5robot/PycharmProject/outputs` | `STUDIO_VLA_ORIN_SSH_HOST` and `STUDIO_VLA_ORIN_SSH_KEY` |
+| `#/devices/agilex.piper-x-thor/vla` | `thor` | `/home/ums-piper/outputs` | existing `STUDIO_THOR_SSH_HOST` and private Thor credential file |
+
+Each target requires its corresponding capture URL in the private service
+environment. Keep SSH host key verification enabled. The Orin login must
+have access to the project and interpreter. Set the key path explicitly.
+For agent-backed identities the web service also needs access to the correct
+`SSH_AUTH_SOCK`. Check non-interactive access under the service identity before
+rollout. Do not put credentials or model files in this repository.
+
+Ship [the worker](../tools/studio/vla_worker.py) with the LAN backend. It runs
+under the selected project's existing `miniforge3/envs/lr` Python interpreter.
+The browser sends an opaque inventory ID and prompt. The backend fixes the
+host, interpreter and worker source. Model IDs identify a snapshot of relative
+path, file sizes and timestamps. They are unsuitable as proofs of approval.
+Only use local, trusted checkpoints. Loading is strict and offline.
+
+- The catalog checks for native π0.5 checkpoints with two image statistics,
+  matching seven-dimensional state and output, and a 50-step chunk. Thor has
+  one leader and one follower. A 14-dimensional policy stays disabled.
+- Load and trial require a disconnected, idle recorder. The worker refuses
+  known active FlowDAgger and LeRobot jobs. This process check is advisory
+  and only covers commands visible to the SSH account. It never stops a job.
+- A trial uses two synthetic images and zero state. It displays the normalized
+  prediction, its range, shape and latency. It never opens a camera, publishes
+  targets or invokes a rollout script. Model output alone cannot validate
+  robot behavior. A GPU compatibility warning blocks the live path.
+- Unload closes only the Studio-owned worker and waits for exit. Closing a tab
+  leaves the slot available to the other listener. The worker exits after
+  15 minutes without a request. Refresh reads the current slot and catalog.
+
+### Optional live-task adapter
+
+Live submission defaults to disabled. The regular PiPER replay gateway and
+capture services do not provide the VLA endpoints assumed by
+[the adapter](../backend/app/lan/vla_admission.py). No VLA gateway is shipped
+here. Leave `STUDIO_VLA_ORIN_GATEWAY_URL`, `STUDIO_VLA_THOR_GATEWAY_URL`
+and their corresponding `_GATEWAY_TOKEN` settings unset until a separately
+reviewed system service supports this flow. Only a loopback HTTP listener
+with an explicit port and token is accepted.
+
+The adapter requests preflight at `/v1/vla/preflight` with device, host, model,
+task and request ID. A trusted system gateway must independently verify the
+operator's authorization for this exact operation, motion scope, workspace,
+model approval, feedback, camera readiness, lease and stop availability.
+A successful response binds a private ticket to that request. Studio requires
+a second operator confirmation within 15 seconds. The browser never receives
+the gateway ticket. The adapter sends the unchanged task plus ticket to
+`/v1/vla/execute` once. The gateway must revalidate all conditions, enforce
+single use and own the entire execution and stop lifecycle. An acknowledgement
+only indicates request acceptance. Check an uncertain result at the gateway
+before considering any new request.
+
+[Backend tests](../backend/tests/test_vla.py) and
+[browser tests](../frontend/e2e/vla.spec.ts) use local fixtures and simulated
+gateway responses. They exercise refusal, cancellation and expiry without any
+robot connection.

@@ -93,7 +93,7 @@ test("a partial catalog never creates extra live targets or loses new devices", 
 
 const thor = router + "/#/devices/agilex.piper-x-thor";
 
-test("Thor exposes five read-only device pages and opens only selected video streams", async ({ page }) => {
+test("Thor keeps the monitoring pages without camera preview or capture actions", async ({ page }) => {
   const writes: string[] = [];
   const reads: string[] = [];
   const streams: string[] = [];
@@ -127,7 +127,7 @@ test("Thor exposes five read-only device pages and opens only selected video str
   await expect(page).toHaveURL(thor);
   const nav = page.locator(".device-sidebar");
   await expect(nav.locator(".device-nav-label")).toHaveText([
-    "设备总览", "双臂状态", "相机预览", "诊断", "设备档案",
+    "设备总览", "双臂状态", "VLA 推理", "诊断", "设备档案",
   ]);
   await expect(page.getByText("设备已连接", { exact: true })).toBeVisible();
   await expect(page.locator("main")).not.toContainText(/hidden task|private|录制|回合|采集工作台/);
@@ -136,20 +136,13 @@ test("Thor exposes five read-only device pages and opens only selected video str
   await expect(page.getByText("接口已启用")).toHaveCount(1);
   await expect(page.getByText("未发现接口")).toHaveCount(1);
   await expect(page.getByText("42", { exact: true })).toBeVisible();
-  await nav.getByRole("link", { name: "相机预览" }).click();
-  await expect(page.locator("main button")).toHaveCount(2);
-  expect(streams).toEqual([]);
-  await page.getByRole("button", { name: "打开预览" }).first().click();
-  await expect.poll(() => streams.slice()).toEqual(["/api/capture/stream/top?target=thor"]);
-  await page.getByRole("button", { name: "关闭预览" }).click();
-  await expect(page.locator(".thor-camera img")).toHaveCount(0);
-  await page.getByRole("button", { name: "打开预览" }).last().click();
-  await expect.poll(() => streams.at(-1)).toBe("/api/capture/stream/left_wrist?target=thor");
+  await expect(page.locator("main")).not.toContainText(/相机预览|查看相机|打开预览/);
   await nav.getByRole("link", { name: "诊断" }).click();
   await expect(page.getByRole("heading", { name: "控制环时序" })).toBeVisible();
   await nav.getByRole("link", { name: "设备档案" }).click();
   await expect(page.getByText("can_follower1")).toBeVisible();
   expect([...new Set(reads)]).toEqual(["/api/capture/status?target=thor"]);
+  expect(streams).toEqual([]);
   expect(writes).toEqual([]);
 });
 
@@ -169,9 +162,11 @@ test("Thor on mobile keeps all functions visible and does not manufacture offlin
   const functions = page.locator(".qc-lan-sidebar > .qc-lan-device-links .device-nav-link");
   await expect(functions).toHaveCount(5);
   for (const link of await functions.all()) await expect(link).toBeInViewport({ ratio: 1 });
-  await page.locator(".device-sidebar").getByRole("link", { name: "相机预览" }).click();
-  await expect(page.getByRole("button", { name: "打开预览" })).toHaveCount(2);
-  await expect(page.locator(".thor-camera")).toHaveText(["状态未知", "状态未知"]);
+  await page.locator(".device-sidebar").getByRole("link", { name: "双臂状态" }).click();
+  await expect(page.getByText("接口状态未知")).toHaveCount(2);
   await expect(page.locator("main button:enabled")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.goto(thor + "/cameras");
+  await expect(page.locator("main")).toContainText("该功能不属于");
+  await expect(page.locator("main img")).toHaveCount(0);
 });

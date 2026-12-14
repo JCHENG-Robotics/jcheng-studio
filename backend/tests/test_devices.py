@@ -59,6 +59,7 @@ def test_catalog_covers_the_pivot_devices() -> None:
     assert [function.id for function in piper.functions] == [
         "overview",
         "joints",
+        "vla",
         "teach",
         "replay",
         "diagnostics",
@@ -309,10 +310,10 @@ def test_thor_workspace_uses_its_own_capture_target(client) -> None:
     payload = client.get(path).json()
     assert payload["active_device_id"] == "hiwonder.armpi-ultra"
     assert not payload["device"]["active"]
-    assert all(f["access"] in {"read", "static"} for f in payload["device"]["functions"])
+    assert all(f["access"] in {"read", "static", "offline"} for f in payload["device"]["functions"])
     assert payload["device"]["capability_status"]["status"] == "read_only"
     assert [(f["route"], f["status"]) for f in payload["device"]["functions"]] == [
-        ("", "read_only"), ("arms", "read_only"), ("cameras", "read_only"),
+        ("", "read_only"), ("arms", "read_only"), ("vla", "not_configured"),
         ("diagnostics", "read_only"),
         ("profile", "available"),
     ]

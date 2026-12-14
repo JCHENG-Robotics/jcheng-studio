@@ -12,6 +12,7 @@ from app.config import Settings
 from app.dataset_review.lan_bridge import serve_review
 from app.router import create_router_app
 from .thor_links import ThorLinks
+from .vla import serve_vla, stations_for
 from .thor_review import create_review, monitor_catalog
 
 TOKEN = b"x-armpi-token"
@@ -38,6 +39,8 @@ def create_app():
     compatibility = Path(__file__).resolve().parents[3] / "tools/studio/lan_navigation.js"
     review = create_review()
     links = ThorLinks() if "thor" in studio.state.capture_targets and os.getenv("STUDIO_THOR_SSH_HOST") else None
+    stations = stations_for(studio.state.capture_targets)
+    studio.state.vla_devices = frozenset(s.device_id for s in stations.values())
     review_assets = settings.frontend_dist / "qc-preview"
     index = (settings.frontend_dist / "index.html").read_text()
     index = index.replace("</head>", '<script src="/_studio-lan/browser.js"></script>\n</head>', 1)
@@ -49,6 +52,7 @@ def create_app():
             try:
                 await studio(scope, receive, send)
             finally:
+                await asyncio.gather(*(s.close() for s in stations.values()), return_exceptions=True)
                 monitor.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await monitor
@@ -76,6 +80,9 @@ def create_app():
                 await JSONResponse({"detail": "Studio 仅接受实验室局域网访问"}, status_code=403)(
                     scope, receive, send
                 )
+            return
+        if scope["type"] == "http" and scope["path"].startswith("/_studio-lan/vla/"):
+            await serve_vla(stations, scope, receive, send)
             return
         if scope["type"] == "http" and scope["path"] == "/_studio-lan/thor-arm-links":
             if scope["method"] != "GET":

@@ -24,6 +24,7 @@ import { PiperOverview } from "./PiperOverview";
 import { PiperPlanned } from "./PiperPlanned";
 import { PiperProfile } from "./PiperProfile";
 
+const VlaWorkspace = lazy(() => import("./VlaWorkspace"));
 const ThorWorkspace = lazy(() => import("./ThorWorkspace"));
 
 const ARMPI_SURFACES: Record<string, ComponentType> = {
@@ -85,6 +86,12 @@ export function DeviceSurface() {
         </div>
       </div>
     );
+  }
+
+  if (item.id === "vla" && ["agilex.piper-x", "agilex.piper-x-thor"].includes(device.id)) {
+    return <Suspense fallback={<p className="page-loading">正在加载 VLA 功能…</p>}>
+      <VlaWorkspace key={device.id} device={device} />
+    </Suspense>;
   }
 
   if (device.binding.kind === "thor_monitor") {

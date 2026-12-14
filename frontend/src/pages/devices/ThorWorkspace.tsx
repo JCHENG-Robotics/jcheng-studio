@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, captureApi } from "../../api/client";
 import type { CaptureStatus, DeviceEntry } from "../../api/types";
-import { Button, Card, KeyValue, StatusChip } from "../../components/ui";
-import { Icon } from "../../features/dataset-qc/Icons";
+import { Card, KeyValue, StatusChip } from "../../components/ui";
 import "./ThorWorkspace.css";
 
-const { captureStatus, captureStreamUrl } = captureApi("thor");
+const { captureStatus } = captureApi("thor");
 const arms = [
   { name: "主臂", port: "can_leader1", role: "示教输入" },
   { name: "从臂", port: "can_follower1", role: "跟随执行" },
@@ -43,39 +42,6 @@ function useSnapshot<T>(read: () => Promise<T>, interval: number) {
 
 type Status = CaptureStatus | null | undefined;
 
-function cameraViews(status: Status) {
-  const cameras = status?.cameras ?? [];
-  const wrist = ["wrist", "left_wrist", "right_wrist"].find(id => cameras.includes(id));
-  return [
-    { label: "俯视相机", id: cameras.includes("top") ? "top" : undefined },
-    { label: "腕部相机", id: wrist },
-  ].map(view => ({
-    ...view,
-    reason: !status ? "状态未知" : !status.connected ? "等待设备连接" :
-      !view.id ? "未报告此相机" : status.preview_enabled === false ? "主机预览已关闭" : "",
-  }));
-}
-
-function Camera({ label, id, reason }: ReturnType<typeof cameraViews>[number]) {
-  const [preview, setPreview] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return <Card title={label} actions={
-    <Button type="button" disabled={!!reason} onClick={() => {
-      setFailed(false);
-      setPreview(!preview);
-    }}>{preview ? "关闭预览" : failed ? "重新预览" : "打开预览"}</Button>
-  }>
-    <div className="thor-camera">
-      {preview && id && !reason
-        ? <img src={captureStreamUrl(id)} alt={label + "实时画面"} onError={() => {
-          setFailed(true);
-          setPreview(false);
-        }} />
-        : <><Icon name="video" size={26} /><span>{reason || (failed ? "视频流中断" : "预览未开启")}</span></>}
-    </div>
-  </Card>;
-}
-
 function connectionLabel(status: Status) {
   if (!status) return status === null ? "状态未知" : "正在读取";
   return status.connected ? "设备已连接" : "设备未连接";
@@ -94,12 +60,7 @@ function ThorStatus({ base, view }: { base: string; view: string }) {
         暂时无法读取 Thor 设备状态，正在重试。请检查主机服务和 Studio 转发。
       </div>}
       {issues.length > 0 && <div className="banner banner-warning" role="alert">{issues.join(" · ")}</div>}
-      {view === "cameras" ? <>
-        <div className="grid grid-2">
-          {cameraViews(status).map(camera => <Camera key={[camera.label, camera.id, camera.reason].join("/")} {...camera} />)}
-        </div>
-        <p className="thor-note">预览只在本页打开，不会连接设备或更改主机的预览设置。</p>
-      </> : <ArmMonitor base={base} view={view} status={status} issueCount={issues.length} />}
+      <ArmMonitor base={base} view={view} status={status} issueCount={issues.length} />
     </div>
   );
 }
@@ -114,7 +75,6 @@ function ArmMonitor({ base, view, status, issueCount }: {
   const detailed = view === "arms";
   const diagnostics = view === "diagnostics";
   const operating = status?.connected && !!status.loop_hz;
-  const cameras = cameraViews(status);
   const linkTime = snapshot ? new Date(snapshot.observed_at).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
   return (
     <>
@@ -157,13 +117,6 @@ function ArmMonitor({ base, view, status, issueCount }: {
       <p className="thor-note">
         收发计数由 Thor 主机累计。接口启用不代表机械臂已使能，当前接口未提供逐关节反馈。
       </p>
-      {view === "overview" && <Card title="相机" actions={<Link className="link-button" to={base + "/cameras"}>查看相机 →</Link>}>
-        <div className="grid grid-2">
-          {cameras.map(camera => <KeyValue key={camera.label} label={camera.label}>
-            {camera.reason || "可预览"}
-          </KeyValue>)}
-        </div>
-      </Card>}
       {detailed && <Card title="主从关系">
         当前接入一组主从臂。主臂提供示教输入，从臂负责跟随执行。此页面只读取主机接口状态。
       </Card>}

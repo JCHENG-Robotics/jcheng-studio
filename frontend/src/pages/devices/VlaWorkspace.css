@@ -1,0 +1,28 @@
+.vla { min-width: 0; font-variant-numeric: tabular-nums; }
+.vla .card, .vla .card-body, .vla label { min-width: 0; }
+.vla label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; font-size: 13px; color: var(--muted); }
+.vla select, .vla textarea {
+  display: block;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 14px;
+  min-width: 0;
+  width: 100%;
+}
+.vla select { text-overflow: ellipsis; }
+.vla textarea { margin-bottom: 14px; resize: vertical; }
+.vla-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; margin-bottom: 16px; }
+.vla-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.vla-note, .vla-message { font-size: 13px; line-height: 1.6; color: var(--muted); margin: 12px 0 0; }
+.vla-message { color: var(--accent); font-weight: 600; }
+.vla .kv-list > * > :first-child { flex-shrink: 0; }
+.vla .kv-list { overflow-wrap: anywhere; }
+.vla-output { margin-top: 14px; }
+@media (max-width: 680px) {
+  .vla-model { grid-template-columns: minmax(0, 1fr); }
+  .vla .device-fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

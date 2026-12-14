@@ -9,23 +9,3 @@
   font-size: 13px;
   line-height: 1.6;
 }
-
-.thor-camera {
-  display: grid;
-  position: relative;
-  place-content: center;
-  justify-items: center;
-  gap: 10px;
-  aspect-ratio: 4 / 3;
-  color: var(--workbench-rail-text);
-  background: var(--workbench-rail);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.thor-camera img {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}

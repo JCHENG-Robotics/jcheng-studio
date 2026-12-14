@@ -71,7 +71,9 @@ export function AppShell() {
     ? catalog?.devices.find((device) => device.id === currentDeviceId) ?? null
     : null;
   const thor = currentDeviceId === "agilex.piper-x-thor";
-  const independentWorkspace = thor || currentDevice?.binding.kind === "local_workstation";
+  const vla = surfaceMatch?.params["*"] === "vla" && (thor || currentDeviceId === "agilex.piper-x");
+  const orinVla = vla && !thor;
+  const independentWorkspace = thor || orinVla || currentDevice?.binding.kind === "local_workstation";
   const activeDevice =
     catalog?.devices.find((device) => device.id === catalog.active_device_id) ??
     null;
@@ -150,7 +152,7 @@ export function AppShell() {
             <span className="topbar-label">当前设备</span>
             <span className="device-switcher-value">
               <strong>{currentDevice?.display_name ?? "设备选择"}</strong>
-              {currentDevice && (
+              {currentDevice && !vla && (
                 <DeviceStatusChip
                   status={currentDevice.binding.status}
                   detail={currentDevice.binding.detail}
@@ -162,7 +164,7 @@ export function AppShell() {
 
           <div className="topbar-status">
             {independentWorkspace ? (
-              <StatusChip tone="info" label={thor ? "Thor · ums-piper" : "实时状态与停止见工作站"} />
+              <StatusChip tone="info" label={thor ? "Thor · ums-piper" : orinVla ? "Orin · ti5robot" : "实时状态与停止见工作站"} />
             ) : armPiActive ? (
               <>
                 <div className="topbar-field">
@@ -355,7 +357,7 @@ export function AppShell() {
         <footer className="statusbar">
           <span>当前设备：{currentDevice?.display_name ?? "未选择"}</span>
           {independentWorkspace ? (
-            <span>{thor ? "Thor 主从双臂 · 只读监控" : "权限与实机状态见工作站"}</span>
+            <span>{thor ? "Thor 主从双臂 · ums-piper" : orinVla ? "Orin 单臂 · ti5robot" : "权限与实机状态见工作站"}</span>
           ) : <>
           <span>后端设备：{catalog?.active_device_id ?? "—"}</span>
           {armPiActive ? (

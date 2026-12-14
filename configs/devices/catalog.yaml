@@ -61,6 +61,9 @@ capabilities:
   - id: sensor.laserscan
     title: 二维激光扫描
     description: 单圈平面扫描；测距与视场需逐台实测。
+  - id: inference.vla
+    title: VLA 推理
+    description: 管理指定主机的视觉语言动作模型，使用合成输入做离线推理。实机任务另需系统授权。
   - id: capture.links
     title: 主从接口
     description: 采集主机的两路接口状态和收发统计。
@@ -204,6 +207,7 @@ devices:
         执行。回放时 Studio 按需向系统申请短租约并立即释放，不打开 CAN
         设备、不持有租约权威。
     capabilities:
+      - inference.vla
       - arm.position_control
       - arm.joint_feedback
     accessories:
@@ -303,6 +307,12 @@ devices:
         description: >-
           6 关节登记限位与速度、登记位姿、轨迹库与受监督回放；回放仍由系统层
           判定租约、限位与停止。
+      - id: vla
+        title: VLA 推理
+        route: vla
+        capability: inference.vla
+        access: offline
+        description: 在 Orin · ti5robot 上管理本地权重并试推理。实机任务须经专用网关单独确认。
       - id: teach
         title: 示教捕获
         route: "teach"
@@ -440,12 +450,12 @@ devices:
     category: arm
     platform_status: experimental
     data_status: partial
-    summary: 一台主臂与一台从臂。查看 Thor 的主从接口、相机和运行状态。
+    summary: 一台主臂与一台从臂。查看 Thor 的主从接口和运行状态。
     profile_ref: Jetson Thor / ums-piper
     binding:
       kind: thor_monitor
-      note: 只读查看 Thor 主机接口和设备状态。进入工作区不会切换控制台或连接设备。
-    capabilities: [capture.links, sensor.rgb_stream]
+      note: 设备监控只读。VLA 模型独立加载，进入页面不会连接设备。
+    capabilities: [capture.links, inference.vla]
     facts:
       - {label: 设备主机, value: NVIDIA Jetson Thor}
       - {label: 账户, value: ums-piper}
@@ -456,7 +466,7 @@ devices:
     contexts:
       - {label: 状态来源, value: 主机报告接口状态和累计计数，设备服务报告连接状态与相机列表。}
       - {label: 反馈范围, value: 当前接口未提供逐关节角度和力矩反馈。}
-      - {label: 访问方式, value: 只读查看。打开或关闭本页预览不会更改主机设置。}
+      - {label: 访问方式, value: 设备状态只读，模型管理和实机授权分别进行。}
     sources: []
     functions:
       - id: overview
@@ -464,19 +474,19 @@ devices:
         route: ""
         capability: capture.links
         access: read
-        description: 查看主从接口、设备连接与相机状态。
+        description: 查看主从接口和设备连接状态。
       - id: arms
         title: 双臂状态
         route: arms
         capability: capture.links
         access: read
         description: 分别查看主臂和从臂的主机接口及收发统计。
-      - id: cameras
-        title: 相机预览
-        route: cameras
-        capability: sensor.rgb_stream
-        access: read
-        description: 按需查看顶部和腕部相机画面。
+      - id: vla
+        title: VLA 推理
+        route: vla
+        capability: inference.vla
+        access: offline
+        description: 在 Thor · ums-piper 上管理本地权重并试推理。实机任务须经专用网关单独确认。
       - id: diagnostics
         title: 诊断
         route: diagnostics

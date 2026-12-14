@@ -49,6 +49,7 @@ class DeviceOperations:
 
     # The router serves capture independently of the active console.
     capture_target_ids: frozenset[str] = frozenset()
+    vla_devices: frozenset[str] = frozenset()
 
     def devices(self) -> dict[str, Any]:
         catalog = self.device_catalog
@@ -300,6 +301,10 @@ class DeviceOperations:
             return AVAILABLE, "工作区已注册；实时可用性与安全状态见面板。"
         if function.access == "static":
             return AVAILABLE, "设备档案为只读快照，不需要运行时接入。"
+        if function.id == "vla":
+            if device.id in self.vla_devices:
+                return AVAILABLE, "已登记推理主机。权重和实机准入状态见 VLA 页面。"
+            return NOT_CONFIGURED, "请使用已配置推理主机的 Studio 局域网入口。"
         if device.binding_kind == "thor_monitor":
             return binding["status"], binding["detail"]
         if device.binding_kind == "agx_nrp":
