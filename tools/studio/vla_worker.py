@@ -23,6 +23,37 @@ BASE = "observation.images.base_0_rgb"
 WRISTS = ("observation.images.right_wrist_0_rgb", "observation.images.left_wrist_0_rgb",
           "observation.images.wrist_0_rgb")
 IDLE_SECONDS = 900
+ORIN_RUNTIME = Path("/opt/jcheng/venv")
+ORIN_PROJECT_ENV = Path("/home/ti5robot/miniforge3/envs/lr")
+
+
+def select_orin_python():
+    # A running LAN server may still invoke the old project interpreter. Its
+    # .pth files import torch before the worker starts. Replace that process
+    # before reading stdin, so the two CUDA runtimes never share a worker.
+    if Path(sys.prefix) == ORIN_PROJECT_ENV:
+        python = ORIN_RUNTIME / "bin/python"
+        os.execv(python, [str(python), *sys.orig_argv[1:]])
+    if Path(sys.prefix) != ORIN_RUNTIME or sys.version_info[:2] != (3, 12):
+        raise RuntimeError("unexpected Orin runtime")
+
+
+def prepare_orin_dependencies():
+    # Keep CUDA, torch and torchvision together. LeRobot needs the project's
+    # NumPy (<2.3). Avoid processing the project's hardware plugin .pth files.
+    site = str(ORIN_PROJECT_ENV / "lib/python3.12/site-packages")
+    sys.path.insert(0, site)
+    try:
+        import numpy
+    finally:
+        sys.path.pop(0)
+    if not Path(numpy.__file__).is_relative_to(site):
+        raise RuntimeError("expected the project NumPy")
+    sys.path.extend([str(HOSTS["orin"][1].parent / "lerobot/src"), site])
+    import torch
+    import torchvision
+    if not all(Path(module.__file__).is_relative_to(ORIN_RUNTIME) for module in (torch, torchvision)):
+        raise RuntimeError("mixed Orin CUDA packages")
 
 
 def tensor_header(path):
@@ -160,6 +191,8 @@ def main():
     hardware, root = HOSTS[host]
     if hardware not in Path("/proc/device-tree/model").read_text() or not root.is_dir():
         raise RuntimeError("unexpected host")
+    if host == "orin":
+        select_orin_python()
     channel = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
     loaded = entry = lock = None
@@ -190,6 +223,8 @@ def main():
                     started = time.monotonic()
                     with warnings.catch_warnings(record=True) as notices:
                         warnings.simplefilter("always", UserWarning)
+                        if host == "orin":
+                            prepare_orin_dependencies()
                         loaded = load_model(root / entry["name"])
                     result["gpu_warning"] = any(
                         "compute capability" in str(n.message) or "support this GPU" in str(n.message)

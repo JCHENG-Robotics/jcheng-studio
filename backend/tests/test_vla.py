@@ -268,3 +268,41 @@ def test_unconfigured_gateway_cannot_execute_even_with_loaded_model(monkeypatch)
     for action in ("preflight", "execute"):
         with pytest.raises(vla.Refused, match="未配置"):
             asyncio.run(station.request(action, MODEL, TASK, "a" * 32))
+
+
+def test_host_commands_keep_orin_cuda_separate_from_thor(monkeypatch):
+    import shlex
+    monkeypatch.setenv("STUDIO_VLA_ORIN_SSH_HOST", "test-orin")
+    monkeypatch.setenv("STUDIO_VLA_ORIN_SSH_KEY", "test-key")
+    monkeypatch.setenv("STUDIO_THOR_SSH_HOST", "test-thor")
+    for host, python in (("orin", "/opt/jcheng/venv/bin/python"),
+                         ("thor", "/home/ums-piper/miniforge3/envs/lr/bin/python")):
+        args = vla.worker_command(host)
+        assert args[-2] == "test-" + host
+        assert shlex.split(args[-1]) == [python, "-I", "-B", "-u", "-c", vla.WORKER.read_text(), host]
+
+
+def test_legacy_orin_launcher_changes_interpreter_before_request(monkeypatch):
+    spec = importlib.util.spec_from_file_location("vla_worker", vla.WORKER)
+    worker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(worker)
+    argv = ["old", "-I", "-B", "-u", "-c", "test source", "orin"]
+    observed = []
+
+    def replace_process(python, args):
+        observed.append((str(python), args))
+        raise SystemExit
+
+    fake = SimpleNamespace(prefix=str(worker.ORIN_PROJECT_ENV), orig_argv=argv, version_info=(3, 12))
+    monkeypatch.setattr(worker, "sys", fake)
+    monkeypatch.setattr(worker, "os", SimpleNamespace(execv=replace_process))
+    with pytest.raises(SystemExit):
+        worker.select_orin_python()
+    runtime = "/opt/jcheng/venv/bin/python"
+    assert observed == [(runtime, [runtime, *argv[1:]])]
+    fake.prefix = str(worker.ORIN_RUNTIME)
+    worker.select_orin_python()
+    assert len(observed) == 1
+    fake.prefix = "/wrong"
+    with pytest.raises(RuntimeError, match="unexpected Orin"):
+        worker.select_orin_python()

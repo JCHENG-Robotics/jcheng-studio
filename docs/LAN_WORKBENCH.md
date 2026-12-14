@@ -85,8 +85,16 @@ For agent-backed identities the web service also needs access to the correct
 `SSH_AUTH_SOCK`. Check non-interactive access under the service identity before
 rollout. Do not put credentials or model files in this repository.
 
-Ship [the worker](../tools/studio/vla_worker.py) with the LAN backend. It runs
-under the selected project's existing `miniforge3/envs/lr` Python interpreter.
+Ship [the worker](../tools/studio/vla_worker.py) with the LAN backend. Thor uses
+its existing `miniforge3/envs/lr` interpreter. Orin uses Python 3.12 from
+`/opt/jcheng/venv` for PyTorch and torchvision, with LeRobot source and
+NumPy from the ti5robot project. The tested Orin pair was PyTorch 2.15.0+cu132
+and torchvision 0.29.2+cu132. The worker keeps the project packages intact
+and skips the project's hardware plugin startup hooks in the inference process.
+When a previously started Studio server invokes the project interpreter, the
+worker switches to the isolated interpreter before accepting any requests.
+An incompatible or missing runtime prevents loading.
+
 The browser sends an opaque inventory ID and prompt. The backend fixes the
 host, interpreter and worker source. Model IDs identify a snapshot of relative
 path, file sizes and timestamps. They are unsuitable as proofs of approval.

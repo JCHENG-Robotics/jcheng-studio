@@ -17,8 +17,8 @@ from .vla_admission import Admission, Refused
 
 WORKER = Path(__file__).resolve().parents[3] / "tools/studio/vla_worker.py"
 HOSTS = {
-    "orin": ("agilex.piper-x", "orin-ti5robot", "ti5robot"),
-    "thor": ("agilex.piper-x-thor", "thor", "ums-piper"),
+    "orin": ("agilex.piper-x", "orin-ti5robot", "/opt/jcheng/venv/bin/python"),
+    "thor": ("agilex.piper-x-thor", "thor", "/home/ums-piper/miniforge3/envs/lr/bin/python"),
 }
 ERRORS = {
     "BUSY": "主机有其他策略作业，未执行本次请求。",
@@ -32,8 +32,7 @@ ERRORS = {
 def worker_command(host):
     # The command is fixed by deployment. Model IDs and prompts go via JSON
     # on stdin and are never interpolated into a remote command.
-    account = HOSTS[host][2]
-    python = f"/home/{account}/miniforge3/envs/lr/bin/python"
+    python = HOSTS[host][2]
     command = shlex.join([python, "-I", "-B", "-u", "-c", WORKER.read_text(), host])
     if host == "thor":
         args = ssh_command(command)
