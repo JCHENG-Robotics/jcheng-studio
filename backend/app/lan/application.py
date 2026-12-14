@@ -36,6 +36,7 @@ def create_app():
         raise ValueError("JCHENG_STUDIO_BACKEND_TOKEN must not be empty")
     compatibility = Path(__file__).resolve().parents[3] / "tools/studio/lan_navigation.js"
     review = create_review()
+    review_assets = settings.frontend_dist / "qc-preview"
     index = (settings.frontend_dist / "index.html").read_text()
     index = index.replace("</head>", '<script src="/_studio-lan/browser.js"></script>\n</head>', 1)
     no_cache = {"Cache-Control": "no-store, must-revalidate"}
@@ -74,7 +75,7 @@ def create_app():
                     scope, receive, send
                 )
             return
-        if scope["type"] == "http" and not loopback and await serve_review(scope, receive, send):
+        if scope["type"] == "http" and not loopback and await serve_review(scope, receive, send, assets=review_assets):
             return
         if scope["type"] == "http" and scope["method"] in ("GET", "HEAD"):
             if scope["path"] in {"/", "/data-review", "/data-review/ckw", "/capture-workbench"}:
