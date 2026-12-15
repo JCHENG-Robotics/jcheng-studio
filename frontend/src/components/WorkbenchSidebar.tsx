@@ -5,7 +5,7 @@ import { useAuth } from "./AuthGate";
 import type { StudioActor } from "../api/types";
 import "./WorkbenchSidebar.css";
 
-export type WorkbenchDestination = "home" | "services" | "capture" | "batches" | "devices" | "dispatch" | "pool" | "mine"
+export type WorkbenchDestination = "home" | "delivery" | "services" | "capture" | "batches" | "devices" | "dispatch" | "pool" | "mine"
   | "approvals" | "training" | "accounts" | "history" | "frames" | "catalog" | "exports";
 
 export const workbenchGroups: Array<{ label: string; description: string; pages: Array<{ id: WorkbenchDestination; label: string; icon: IconName }> }> = [
@@ -23,6 +23,7 @@ export const workbenchGroups: Array<{ label: string; description: string; pages:
     { id: "approvals", label: "复审审批", icon: "check" },
   ] },
   { label: "交付与管理", description: "核对训练准入条件，导出清单并管理审计与账号。", pages: [
+    { id: "delivery", label: "归档与交付", icon: "collection" },
     { id: "training", label: "训练准入", icon: "shield" },
     { id: "exports", label: "导出清单", icon: "download" },
     { id: "history", label: "历史审计", icon: "clock" },
@@ -35,7 +36,7 @@ export const roleLabels = { manager: "主管", collector: "采集员", reviewer:
 
 export function accessibleGroups(actor?: StudioActor) {
   const visible = (id: WorkbenchDestination) => {
-    if (!actor) return id !== "services";
+    if (!actor) return id !== "services" && id !== "delivery";
     if (actor.role === "manager") return true;
     if (actor.role === "collector") return ["capture", "batches"].includes(id);
     return ["catalog", "mine", "pool", "approvals"].includes(id);

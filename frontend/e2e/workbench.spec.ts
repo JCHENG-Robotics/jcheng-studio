@@ -174,3 +174,43 @@ test("manager sees service status and one confirmed recovery action", async ({ p
   await expect(page.getByText(/共享审核的启动请求已提交/)).toBeVisible();
   expect(writes).toEqual([{ unit: "review" }]);
 });
+
+test("delivery tracks retries, review handoff and the exact archive revision on mobile", async ({ page }) => {
+  await lab(page);
+  await page.route("**/api/auth/status", route => route.fulfill({ json: {
+    required: true, authenticated: true, unified: true, actor: { name: "QA", role: "manager" },
+  } }));
+  const key = "b".repeat(64), revision = "a".repeat(64);
+  const at = new Date().toISOString();
+  const writes: unknown[] = [];
+  await page.route("**/_studio-lan/services", route => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { submitted: true } });
+  });
+  await page.route("**/_studio-lan/delivery", route => route.fulfill({ json: {
+    configured: true, location: "/archive", status: { at, archived: 1, queued: 1, held: 1,
+      sources: { "orin-ti5robot": "ready", "titan-agx": "ready" }, direct: { "orin-ti5robot": "ready" } },
+    items: [
+      { item: "test", stage: "archived", target: "orin-ti5robot", label: "测试回合", archive: key, revision,
+        dataset: "studio-archive:" + key, attempts: 2, history: [{ stage: "archived", at }, { stage: "reading", at, problem: "校验失败" }],
+        counts: { queued: 1, assigned: 0, approval: 0, done: 0, requeued: 0, rereview: 0, unplanned: 0 }, manifests: 0 },
+      { item: "held", stage: "checking", target: "titan-agx", label: "待核对回合", attempts: 1, history: [], problem: "缺少相机" },
+    ],
+  } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/data-review?view=delivery");
+  await expect(page.getByText("文件直连 · 正常")).toBeVisible();
+  await expect(page.getByRole("link", { name: "查看任务" })).toHaveAttribute("href", new RegExp(key + "&revision=" + revision));
+  await page.getByText("原件位置").click();
+  await expect(page.getByText("/archive/" + key + "/raw")).toBeVisible();
+  await page.getByText(/处理 2 次/).click();
+  await expect(page.getByText(/校验失败/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByLabel("筛选归档记录").selectOption("held");
+  await expect(page.getByText("测试回合")).toHaveCount(0);
+  await expect(page.getByText(/缺少相机/)).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "重新扫描并重试" }).click();
+  await expect(page.getByText(/已提交归档请求/)).toBeVisible();
+  expect(writes).toEqual([{ unit: "archive" }]);
+});

@@ -673,6 +673,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
     catch (err) { setError(err instanceof Error ? err.message : "登录失败"); }
     finally { setBusy(false); }
   }
+  const currentDataset = state?.datasets.find(item => item.id === dataset);
   const chosen = state?.tasks.find(task => task.id === selected);
   const manager = state?.actor.role === "manager";
   const managerOnly = page === "dispatch" || page === "accounts" || page === "training" || page === "exports" || page === "history" || page === "frames";
@@ -772,6 +773,17 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
           </div>
         </Panel>}
         {(page === "exports" || page === "training" && !standalone) && <>
+          {currentDataset && dataset.startsWith("studio-archive:") && <Panel title="归档场景分类">
+            <form className="qc-ops-body qc-ops-form" key={dataset + currentDataset.scenario}
+              onSubmit={submitForm(data => void mutate("archive-scenario", {
+                scenario: data.get("scenario"), previous: currentDataset.scenario,
+              }, "归档场景已保存"))}>
+              <label>场景名称<input name="scenario" maxLength={80} defaultValue={currentDataset.scenario}
+                placeholder="填写实际采集场景" required /></label>
+              <Submit disabled={busy || !state.registration?.revision}>保存场景</Submit>
+              <p>场景归类会写入审计记录。结构检查、人工结论和训练准入仍单独核验。</p>
+            </form>
+          </Panel>}
           <Panel title="清单生成">
             <form className="qc-ops-body qc-ops-form" onSubmit={submitForm(data => {
               const scope = data.get("scope");

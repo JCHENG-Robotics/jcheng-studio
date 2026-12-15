@@ -14,6 +14,7 @@ import sqlite3
 import tempfile
 
 from app.dataset_review import archive_store as store
+from app.dataset_review.delivery import Journal
 from app.dataset_review.registration import digest, inspect_groups
 from app.dataset_review.workflow import Workflow
 from . import archive_direct as direct
@@ -119,10 +120,14 @@ def prepare(item, raw, preview, config):
     return group
 
 
-def process(item, root, config):
+def process(item, root, config, job=None):
     ready = root / "ready" / item.key
     if ready.exists():
+        if job:
+            job.update("archived", key=item.key)
         return
+    if job:
+        job.update("checking", key=item.key)
     with tempfile.TemporaryDirectory(dir=root, prefix="work-") as folder:
         work = Path(folder)
         preview, package = work / "preview", work / "package"
@@ -130,12 +135,18 @@ def process(item, root, config):
         raw = package / "raw"
         raw.mkdir(parents=True)
         group = prepare(item, raw, preview, config)
+        if job:
+            job.update("publishing", size=sum(p.stat().st_size for p in package.rglob("*") if p.is_file()))
         transfer.publish(config["destination"], config["archive"], item.key, package, config["reserve"])
         if item.target in ("orin-ckw", "orin-ti5robot") and (
                 item.path.is_symlink() or store.sha256(item.path) != store.sha256(raw / item.path.name)):
             raise ValueError("source edited before publication")
+        if job:
+            job.update("registering")
         atomic_json(preview / "group.json", group)
         preview.rename(ready)
+        if job:
+            job.update("archived")
 
 
 def import_initial(root, source):
@@ -178,20 +189,24 @@ def run(root, config, *, baseline=False, direct_baseline=None):
             return direct.sync(root, direct_baseline, config["direct"][direct_baseline], config["reserve"],
                                None, atomic_json, baseline=True)
 
-        def consume(target, scratch):
+        journal = Journal(root)
+
+        def consume(target, scratch, job):
             items = list(discover(target, scratch))
             if len(items) != 1 or not items[0].key:
                 raise ValueError("incomplete recording")
-            process(items[0], root, config)
+            process(items[0], root, config, job)
 
         held, sources, links = 0, {}, {}
         for target, fields in config.get("direct", {}).items():
             try:
-                count = direct.sync(root, target, fields, config["reserve"], consume, atomic_json)
+                count = direct.sync(root, target, fields, config["reserve"], consume, atomic_json, journal=journal)
+                journal.finish_scan(target, "direct")
                 held += count
                 links[target] = "held" if count else "ready"
             except Exception as exc:
                 LOG.warning("Unavailable direct source %s (%s)", target, type(exc).__name__)
+                journal.start(target, "direct", "文件直连").fail(exc)
                 links[target] = "unavailable"
                 held += 1
         for target in store.TARGETS:
@@ -204,19 +219,25 @@ def run(root, config, *, baseline=False, direct_baseline=None):
             sources[target] = "ready"
             try:
                 for item in discover(target, config["sources"][target]):
+                    label = item.path.parent.name if target == "titan-agx" else item.path.name
                     if not item.key:
+                        journal.start(target, "local", label).fail(ValueError("invalid recording"))
                         held += 1
                         sources[target] = "held"
                         continue
-                    if item.key in prior[target]:
+                    if item.key in prior[target] or (root / "ready" / item.key).exists():
                         continue
+                    job = journal.start(target, "local", label)
                     try:
-                        process(item, root, config)
+                        process(item, root, config, job)
                     except Exception as exc:
+                        job.fail(exc)
                         LOG.warning("Holding %s %s (%s)", target, item.key[:12], type(exc).__name__)
                         held += 1
                         sources[target] = "held"
+                journal.finish_scan(target, "local")
             except Exception as exc:
+                journal.start(target, "local", "来源扫描").fail(exc)
                 LOG.warning("Unavailable source %s (%s)", target, type(exc).__name__)
                 sources[target] = "unavailable"
                 held += 1
@@ -232,6 +253,7 @@ def run(root, config, *, baseline=False, direct_baseline=None):
         inserted, queued = store.enqueue(workflow)
         report = dict(at=datetime.now(timezone.utc).isoformat(), sources=sources, archived=len(groups),
                       queued=queued, inserted=inserted, held=held)
+        report["location"] = str(config["archive"])
         if links:
             report["direct"] = links
         atomic_json(root / "status.json", report)

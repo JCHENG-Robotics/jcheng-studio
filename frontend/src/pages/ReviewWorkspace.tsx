@@ -1,5 +1,6 @@
 import { WorkbenchSidebar, accessibleGroups, workbenchHref, type WorkbenchDestination } from "../components/WorkbenchSidebar";
 import { useAuth } from "../components/AuthGate";
+import { DeliveryPanel } from "../features/dataset-qc/DeliveryPanel";
 import { ServicePanel } from "../features/dataset-qc/ServicePanel";
 import { Icon } from "../features/dataset-qc/Icons";
 import { SharedReview, sharedPages, type SharedPage } from "../features/dataset-qc/SharedReview";
@@ -7,14 +8,14 @@ import { integrated, reviewView } from "../workbenchNavigation";
 import { CaptureBatches } from "../features/dataset-qc/CaptureBatches";
 import "../features/dataset-qc/workspace.css";
 
-type WorkbenchPage = SharedPage | "home" | "batches" | "services";
+type WorkbenchPage = SharedPage | "home" | "batches" | "delivery" | "services";
 
 export default function ReviewWorkspace({ search }: { search: string }) {
   const { actor } = useAuth();
   const workbenchGroups = accessibleGroups(actor);
   const requested = new URLSearchParams(search);
   const view = integrated() ? reviewView(requested) : requested.get("view");
-  const wanted: WorkbenchPage = view === "services" ? "services" : integrated() && view === "batches" ? "batches" : sharedPages.find(item => item.id === view)?.id ?? "home";
+  const wanted: WorkbenchPage = view === "services" || view === "delivery" ? view : integrated() && view === "batches" ? "batches" : sharedPages.find(item => item.id === view)?.id ?? "home";
   const page = workbenchGroups.some(group => group.pages.some(item => item.id === wanted)) ? wanted : "home";
   const href = (target: WorkbenchDestination) => workbenchHref(target, requested);
   const current = workbenchGroups.flatMap(group => group.pages).find(item => item.id === page);
@@ -38,6 +39,7 @@ export default function ReviewWorkspace({ search }: { search: string }) {
           </li>)}</ul>
         </section>)}
       </div> : page === "batches" ? <CaptureBatches /> : page === "services" ? <ServicePanel /> :
+        page === "delivery" ? <DeliveryPanel /> :
         <SharedReview key={search} page={page} standalone query={requested} />}
     </main>
   </div>;

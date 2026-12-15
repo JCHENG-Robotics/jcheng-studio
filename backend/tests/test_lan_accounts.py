@@ -76,6 +76,7 @@ def test_roles_and_cookie_isolation(lab, role):
     key = issue(role)
     assert client.post("/api/auth/session", json={"token": key}).status_code == 200
     client.cookies.set(REVIEW_COOKIE, manager)
+    assert client.get("/_studio-lan/delivery").status_code == 403
     for path in ["/api/motion/start", "/_studio-lan/services", "/_studio-lan/vla/test"]:
         assert client.post(path, json={}).status_code == 403
     assert client.get("/api/capture/targets").status_code == (204 if role == "collector" else 403)

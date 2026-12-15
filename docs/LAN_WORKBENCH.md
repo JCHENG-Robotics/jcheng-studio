@@ -138,3 +138,36 @@ use the same recording and review services for read-only checks. Confirm
 `/_studio-lan/thor-datasets`, both camera previews for an existing batch, and
 `/review-workbench/` before pointing the resident service at the candidate.
 Keep the previous service configuration available for rollback.
+
+## Delivery operations
+
+Managers open **归档与交付** to view the last archive pass, source status, destination, individual attempts and current review counts. The recorder inventory shows whether a recorder can answer requests. A healthy import directory does not imply connectivity to a remote device. The archive worker keeps its own `delivery.sqlite3` in `STUDIO_ARCHIVE_STATE`. The view records the last stage reached and actual package size when known. The UI shows up to five recent attempts. Time, stage and a safe reason are retained on failure. The next locked pass records unfinished work as interrupted. A resolved scan entry can mean the source recovered or the item was removed. Only verified, published groups have review links.
+
+**重新扫描并重试** schedules the regular archive job. It processes new files as well as retryable failures. Review tasks are keyed to the current verified recording. Review and reconsideration progress comes from the shared database. The service endpoint accepts a fixed job name and enforces manager access, a state check and a cooldown. If a local preview is missing or changed after publication, check the verified archive separately before rebuilding the preview. Retrying ingestion never overwrites a published copy.
+
+From an archived item open **场景与导出**. A manager can record the actual scene for this registration revision. The first save creates the classification table in the review database. Edits require the previous scene and matching revision. The original recordings and catalog remain unchanged. Scene assignment cannot issue technical evidence or training approval. A manifest count describes past deliveries. Before downloading a formal training manifest Studio checks the current review and Learning evidence again.
+
+### Read-only Orin recorder adapter
+
+The SQLite recorder on Orin can supply files over its existing SSH loopback forward. The device extension is `backend/tools/recorder_export.py`. Install a copy next to the site's `ckw_capture.py` and launch the extension instead of the original script using the existing recorder interpreter and arguments. It delegates the app lifecycle to the installed recorder. The recorder stays on loopback. No extra port, SSH identity or grant on the recording directory is required.
+
+- Provision a separate 32-byte random hexadecimal credential as a private file on both sides. The recorder takes the file path from `STUDIO_RECORDER_EXPORT_KEY`. The worker takes its path from `STUDIO_ARCHIVE_ORIN_RECORDER_KEY` and uses `STUDIO_ARCHIVE_ORIN_RECORDER_PORT` (default 18089). Keep these credentials out of the release, repository and browser.
+- Test the listing without and with archive authorization. The worker checks size, modification time, SHA-256 and the source listing after transfer. The adapter refuses links, active journals and non-final filenames. With recordings idle, initialize the direct baseline once using the normal worker environment. Choose either this adapter or direct SSH pull for Orin. An import directory can remain active alongside either one.
+- To revert the remote adapter, stop the idle recorder, restore its previous launcher, reload the user service manager and start the original recorder. Restore the worker settings separately. Retain archive receipts and backups for any later reactivation.
+
+## Field release and rollback
+
+The field package captures the already-built LAN app, the site-specific review adapter, local device customizations and configuration templates. It relies on the installed Python environment, local intake modules, base systemd units, pinned SSH hosts, operator configuration, data directories and external credentials on the same host. The remote recorder is a separate deployment. The Git revision identifies the Studio changes and the per-file digest inventory identifies the assembled field build.
+
+1. Build both web entries with the site overlays. Run `python3 tools/studio/lan_release.py seal --root "$BUILD" --commit "$(git rev-parse HEAD)" --output "$BUNDLE"`. Retain the printed bundle digest independently. Repeated packing of identical files is byte reproducible.
+2. Check that digest before extracting the trusted bundle into a new private directory. Run `python3 tools/studio/lan_release.py verify --root "$RELEASE"`. Check the recorder statuses, workstation and leases. Record the active local units. Pause the timers and wait for current jobs to finish. Stop the LAN and affected units and back up both review databases, the capture registry and archive receipts.
+3. Use the command below with absolute paths to the user unit directory, current local review web root, an unused private rollback directory and existing data. Omit the recorder key if the extension is not deployed. Never recreate an existing baseline during an upgrade.
+
+```bash
+python3 tools/studio/lan_release.py activate --root "$RELEASE" \
+  --units "$UNITS" --admin "$ADMIN" --backup "$ROLLBACK" \
+  --database "$DATABASE" --state "$STATE" --recorder-key "$RECORDER_KEY"
+```
+
+4. Reload the user manager. Check the effective working directories and review launcher. Start the prior active units with the LAN listener last. Verify login enforcement, the service list, recorder inventory, shared catalog, direct source status and timer results.
+5. For rollback, pause and stop the same units again. Use `python3 tools/studio/lan_release.py restore --units "$UNITS" --admin "$ADMIN" --backup "$ROLLBACK"`. Reload and restore the previous active set. The installer refuses to overwrite independent changes. It restores only the three release overrides and local shared HTML. It leaves data and immutable hashed assets intact.

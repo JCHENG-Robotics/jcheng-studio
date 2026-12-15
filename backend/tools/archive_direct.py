@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from . import archive_transfer as transfer
+from . import archive_recorder as recorder
 
 TARGETS = {"orin-ti5robot": "ORIN", "titan-agx": "AGX"}
 PATTERNS = {"orin-ti5robot": r"episode-[0-9]{6,}\.sqlite3",
@@ -60,6 +61,11 @@ def configured():
         fields = tuple(os.getenv(f"STUDIO_ARCHIVE_{prefix}_{field}", "") for field in ("HOST", "ROOT", "IDENTITY"))
         if any(fields):
             result[target] = fields
+    key = os.getenv("STUDIO_ARCHIVE_ORIN_RECORDER_KEY")
+    if key:
+        if "orin-ti5robot" in result:
+            raise ValueError("select one Orin source")
+        result["orin-ti5robot"] = ("recorder", os.getenv("STUDIO_ARCHIVE_ORIN_RECORDER_PORT", "18089"), key)
     return result
 
 
@@ -87,19 +93,25 @@ def copy_episode(remote, path, scratch, reserve):
         raise ValueError("recording changed during transfer")
 
 
-def sync(root, target, fields, reserve, consume, save, *, baseline=False):
+def sync(root, target, fields, reserve, consume, save, *, baseline=False, journal=None):
     """Called under the archive lock. A receipt advances only after verification."""
     path = root / ("direct-" + target + ".json")
     if baseline == path.exists():
         raise ValueError("direct source baseline already exists" if baseline else "direct baseline required")
-    remote, folder = endpoint(*fields)
-    identity = [remote[1], folder]
+    via_recorder = target == "orin-ti5robot" and fields[0] == "recorder"
+    if via_recorder:
+        _, port, key_file = fields
+        identity = ["recorder", port]
+    else:
+        remote, folder = endpoint(*fields)
+        identity = [remote[1], folder]
     if not baseline:
         receipt = json.loads(path.read_text())
         if receipt["source"] != identity:
             raise ValueError("direct source changed")
     pattern = PATTERNS[target]
-    current = json.loads(transfer.execute(remote, LIST, [folder, pattern]))
+    current = (recorder.listing(port, key_file) if via_recorder else
+               json.loads(transfer.execute(remote, LIST, [folder, pattern])))
     if not isinstance(current, dict) or any(not re.fullmatch(pattern, name) for name in current):
         raise ValueError("invalid recording list")
     if baseline:
@@ -108,20 +120,30 @@ def sync(root, target, fields, reserve, consume, save, *, baseline=False):
     held = 0
     for name, version in current.items():
         if name in receipt["files"]:
-            held += int(receipt["files"][name] != version)
+            if receipt["files"][name] != version:
+                if journal:
+                    journal.start(target, "direct", name).fail(ValueError("recording changed"))
+                held += 1
             continue
-        source = Path(folder) / name
+        job = journal.start(target, "direct", name) if journal else None
         try:
             with tempfile.TemporaryDirectory(dir=root, prefix="incoming-") as tmp:
                 scratch = Path(tmp)
-                if target == "titan-agx":
+                if via_recorder:
+                    recorder.copy(port, key_file, name, version, scratch, reserve)
+                elif target == "titan-agx":
                     (scratch / name).mkdir()
-                    transfer.pull(remote, source, scratch / name, reserve)
+                    transfer.pull(remote, Path(folder) / name, scratch / name, reserve)
                 else:
-                    copy_episode(remote, source, scratch, reserve)
-                consume(target, scratch)
+                    copy_episode(remote, Path(folder) / name, scratch, reserve)
+                if job:
+                    consume(target, scratch, job)
+                else:
+                    consume(target, scratch)
                 receipt["files"][name] = version
                 save(path, receipt)
-        except (ValueError, OSError, subprocess.SubprocessError):
+        except Exception as exc:
+            if job:
+                job.fail(exc)
             held += 1
     return held

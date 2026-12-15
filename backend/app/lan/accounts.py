@@ -12,6 +12,7 @@ import time
 from starlette.responses import JSONResponse, Response
 
 from app.auth import LoginThrottle
+from app.dataset_review import delivery
 from app.dataset_review.http import COOKIE as REVIEW_COOKIE
 from app.dataset_review.lan_bridge import API, PREFIX, static_entry
 from app.dataset_review.workflow import token_hash
@@ -169,6 +170,14 @@ class Accounts:
             return await deny(scope, receive, send, 401, "请登录 Studio。")
         if not allowed(session.actor["role"], path, method):
             return await deny(scope, receive, send, 403, "当前账号没有此操作权限。")
+        if path == "/_studio-lan/delivery":
+            if method != "GET":
+                return await deny(scope, receive, send, 405, "请求方式不支持。")
+            try:
+                report = await asyncio.to_thread(delivery.report, self.database)
+                return await JSONResponse(report, headers=NO_STORE)(scope, receive, send)
+            except (sqlite3.Error, OSError, ValueError, KeyError):
+                return await deny(scope, receive, send, 503, "无法读取交付记录，请检查归档服务。")
         if path == "/_studio-lan/services":
             body = await read_body(receive) if method == "POST" else {}
             response = await self.supervision.handle(method, body, session.actor)

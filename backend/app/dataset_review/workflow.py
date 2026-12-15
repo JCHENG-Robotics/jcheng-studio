@@ -11,6 +11,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 
 from .registration import inspect_groups, progress
+from . import archive_store
 
 
 LEASE_SECONDS = 90
@@ -125,6 +126,16 @@ class Workflow:
                 "episodes": {} if blocked else {row["id"]: row for row in group["episodes"] if row.get("views")},
             }
         return datasets
+
+    @staticmethod
+    def apply_scenarios(db, catalog):
+        # Install this table only when a manager first writes a classification.
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='archive_scenario'").fetchone():
+            return
+        for row in db.execute("SELECT dataset, revision, scenario FROM archive_scenario"):
+            info = catalog.get(row["dataset"])
+            if info and (info["registration"] or {}).get("revision") == row["revision"]:
+                info["scenario"] = row["scenario"]
 
     @staticmethod
     def audit(db, actor, action, detail):
@@ -254,6 +265,22 @@ class Workflow:
             raise WorkflowError("共享索引未通过检查，请重新扫描后再操作", 409)
         if "registrationRevision" in body and (not check or check["revision"] != body["registrationRevision"]):
             raise WorkflowError("登记版本已变化，请刷新后再操作", 409)
+        if action == "archive-scenario":
+            key = dataset.removeprefix(archive_store.PREFIX)
+            if (not dataset.startswith(archive_store.PREFIX) or not archive_store.KEY.fullmatch(key)
+                    or not check or body.get("registrationRevision") != check["revision"]
+                    or body.get("previous") != info["scenario"]):
+                raise WorkflowError("归档或场景版本已变化，请刷新", 409)
+            scene = required_text(body, "scenario", 80)
+            if "\n" in scene:
+                raise WorkflowError("场景名称不能换行")
+            db.execute("""CREATE TABLE IF NOT EXISTS archive_scenario(
+                dataset TEXT, revision TEXT, scenario TEXT NOT NULL, PRIMARY KEY(dataset,revision))""")
+            db.execute("INSERT OR REPLACE INTO archive_scenario VALUES(?,?,?)", (dataset, check["revision"], scene))
+            self.audit(db, name, "归档场景分类", json.dumps(
+                {"dataset": dataset, "revision": check["revision"], "before": info["scenario"], "after": scene},
+                ensure_ascii=False))
+            return {}
         if action == "admission-note":
             learning = self.evidence.summary(info) if self.evidence else {}
             dossier = self.evidence.admission(info, learning) if self.evidence else None
@@ -431,7 +458,7 @@ class Workflow:
                 continue
             entries.append({
                 "dataset": info["id"], "scenario": info["scenario"], "task": info["task"], "batch": row["batch"],
-                "episode": row["episode"], "source_episode": episode.get("sourceId"), "fingerprint": row["fingerprint"],
+                "episode": row["episode"], "source_episode": episode.get("sourceId", episode.get("sourceEpisode")), "fingerprint": row["fingerprint"],
                 "review_task": row["id"], "review_version": row["version"], "reviewer": row["actor"],
                 "verdict": row["verdict"], "reviewed_at": row["at"], "reason": row["reason"], "note": row["note"],
                 "structural_check": "pass", "training_admission": "qualified" if learning["qualified"] else "pending",
@@ -451,7 +478,9 @@ class Workflow:
             raise WorkflowError("清单不存在", 404)
         entries = json.loads(row["payload"])
         if row["scope"] == "training":
-            info = self.catalog().get(row["dataset"], {})
+            catalog = self.catalog()
+            self.apply_scenarios(db, catalog)
+            info = catalog.get(row["dataset"], {})
             learning = self.evidence.summary(info) if self.evidence else {"qualified":False}
             if not learning["qualified"]:
                 raise WorkflowError("正式清单关联的 Learning 核验已失效", 409)
@@ -516,7 +545,9 @@ class Workflow:
             if operation == "detail":
                 return self.detail(db, actor, catalog, dataset, identity)
             if operation == "state":
+                self.apply_scenarios(db, catalog)
                 return self.state(db, actor, catalog, dataset, session)
             db.execute("BEGIN IMMEDIATE")
             actor = self.actor(db, key, local)
+            self.apply_scenarios(db, catalog)
             return self.change(db, actor, catalog, dataset, session, body)
