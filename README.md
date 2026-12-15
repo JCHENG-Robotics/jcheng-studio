@@ -97,6 +97,10 @@ executed — or rejected — by the system layer.
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway.
 
+## PiPER review snapshots and DexHand feedback (2026-12-15)
+
+[Studio #72](https://github.com/JCHENG-Robotics/jcheng-studio/pull/72) preserves structured PiPER mappings and evidence digests in review snapshots and keeps diagnostic snapshots pending for training. Verification used the offline 000003 index and two simulated Thor snapshot shapes. [Studio #71](https://github.com/JCHENG-Robotics/jcheng-studio/pull/71) adds idle DexHand feedback recovery. The PR records manual feedback restoration on the affected bench and 36 offline tests of the patch. Automatic recovery on hardware, other firmware and production deployment remain unverified. The separate bench path remains under ecosystem motion-authority review.
+
 ## PiPER X and DexHand bench evidence (2026-12-14)
 
 [Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified.

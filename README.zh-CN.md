@@ -61,6 +61,10 @@
 
 [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) 可读取操作员选择的 KIC 诊断导出，并显示其中的阻塞项、模型状态与标定证据。网关未配置时也可使用。
 
+## PiPER 评审快照与 DexHand 反馈（2026-12-15）
+
+[Studio #72](https://github.com/JCHENG-Robotics/jcheng-studio/pull/72) 在评审快照中保留 PiPER 结构化映射和证据摘要，诊断快照仍待训练准入。验证使用离线 000003 索引和两种模拟 Thor 快照。[Studio #71](https://github.com/JCHENG-Robotics/jcheng-studio/pull/71) 增加 DexHand 空闲时的反馈恢复。PR 记录了该台架的手动反馈恢复和补丁的 36 项离线测试。自动恢复的实机效果、其他固件及生产部署仍待验证，独立台架路径仍待生态运动权限审查。
+
 ## PiPER X 与 DexHand 台架证据（2026-12-14）
 
 [Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69)加入独立的本机 PiPER X 和 DexHand021 S 台架工作站。PR 记录了 2026-12-14 在该台架上的臂手联动。该服务需单独部署，与生态运动权威规则的对齐仍待审查。生产部署和其他固件保持未验证。

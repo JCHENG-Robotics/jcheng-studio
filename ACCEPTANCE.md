@@ -53,6 +53,10 @@ environment: **16/16 passed** (Chromium available this round, unlike the
 2026-12-10 inconclusive run). Replay execution remains refused
 (`REPLAY_CONTRACT_INVALID`, ST-23). No calibration or motion claim changes.
 
+## PiPER review snapshots and DexHand feedback (2026-12-15)
+
+[Studio #72](https://github.com/JCHENG-Robotics/jcheng-studio/pull/72) preserves structured PiPER mappings and evidence digests in review snapshots and keeps diagnostic snapshots pending for training. Verification used the offline 000003 index and two simulated Thor snapshot shapes. [Studio #71](https://github.com/JCHENG-Robotics/jcheng-studio/pull/71) adds idle DexHand feedback recovery. The PR records manual feedback restoration on the affected bench and 36 offline tests of the patch. Automatic recovery on hardware, other firmware and production deployment remain unverified. The separate bench path remains under ecosystem motion-authority review. The snapshot PR reports 16 repository gate tests and 22 frontend tests passed, with a successful frontend build. Its evidence scope is snapshot import and serialization.
+
 ## PiPER X and DexHand bench evidence (2026-12-14)
 
 [Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified.
