@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import { reviewHref } from "../../workbenchNavigation";
+import { Recorders, SharedGroups, type Registry } from "./Registration";
 import { localReviewsSchema } from "./model";
 
 type Batch = {
   batch: string; revision: string; title: string; count: number;
-  status: "matched" | "ambiguous" | "invalid" | "unavailable" | "unmatched";
-  dataset?: string;
+  status: "matched" | "ambiguous" | "invalid" | "blocked" | "unavailable" | "unmatched";
+  dataset?: string; registrationRevision?: string;
 };
-type Report = { batches: Batch[]; invalid: string[] };
+type Report = { batches: Batch[]; invalid: string[]; registry?: Registry; registering?: boolean; registryError?: boolean };
 const labels = { matched: "双路视频索引一致", ambiguous: "匹配不唯一", unmatched: "尚未匹配",
-  unavailable: "总库暂不可用", invalid: "索引不完整" };
+  unavailable: "总库暂不可用", invalid: "索引不完整", blocked: "共享索引未通过检查" };
 
 function useBatches() {
   const [attempt, setAttempt] = useState(0);
@@ -18,16 +19,22 @@ function useBatches() {
   useEffect(() => {
     const controller = new AbortController();
     setError(false);
-    setReport(undefined);
+
     void fetch("/_studio-lan/capture-batches", { signal: controller.signal, cache: "no-store" })
       .then(async response => {
         if (!response.ok) throw new Error();
         const body = await response.json();
         if (!Array.isArray(body.batches) || !Array.isArray(body.invalid)) throw new Error();
         if (!controller.signal.aborted) setReport(body);
-      }).catch(() => { if (!controller.signal.aborted) setError(true); });
+      }).catch(() => { if (!controller.signal.aborted) { setError(true); setReport(undefined); } });
     return () => controller.abort();
   }, [attempt]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") setAttempt(n => n + 1);
+    }, report?.registering ? 1500 : 30000);
+    return () => window.clearInterval(timer);
+  }, [report?.registering]);
   return { report, error, retry: () => setAttempt(n => n + 1) };
 }
 
@@ -43,7 +50,7 @@ function Destination({ row }: { row: Batch }) {
   return <div className="qc-inline-actions">
     <span>{labels[row.status]}</span>
     {row.status === "matched" && row.dataset &&
-      <a href={reviewHref("pool", { dataset: row.dataset })}>打开共享任务池</a>}
+      <a href={reviewHref("pool", { dataset: row.dataset, ...(row.registrationRevision ? { revision: row.registrationRevision } : {}) })}>打开共享任务池</a>}
   </div>;
 }
 
@@ -85,9 +92,12 @@ function LocalEpisodes() {
 export function CaptureBatches() {
   const { report, error, retry } = useBatches();
   return <>
+    {report?.registry && <Recorders registry={report.registry} retry={retry} />}
+    {report?.registering && <p role="status">正在读取采集端和共享目录…</p>}
+    {report?.registryError && <p className="qc-alert" role="alert">自动登记失败，等待下一轮扫描。</p>}
     <section className="qc-panel qc-ops-panel">
       <div className="qc-ops-heading"><h2>Thor 采集批次</h2>
-        <button type="button" className="qc-button" onClick={retry}>刷新批次</button></div>
+        {!report?.registry && <button type="button" className="qc-button" onClick={retry}>刷新批次</button>}</div>
       {error && <p className="qc-alert" role="alert">无法读取批次索引，请刷新重试。</p>}
       {!report && !error && <p role="status" className="qc-ops-note">正在核对采集批次…</p>}
       {report && <>
@@ -107,7 +117,7 @@ export function CaptureBatches() {
       </>}
       <p className="qc-ops-note">按全部回合的来源编号、帧数和两路视频分段定位数据集。历史初审单独保留，不计入共享质检。</p>
     </section>
-    <LocalEpisodes />
+    {report?.registry ? <SharedGroups registry={report.registry} /> : !report?.registering && <LocalEpisodes />}
     <div className="qc-inline-actions">
       <a className="qc-button" href="/#/capture-workbench">返回数据采集</a>
       <a className="qc-button" href={reviewHref("catalog")}>浏览全部已入库数据</a>

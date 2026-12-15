@@ -11,7 +11,8 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from app.config import Settings
 from app.dataset_review.lan_bridge import serve_review
 from app.router import create_router_app
-from .thor_review import create_review, monitor_catalog
+from .thor_review import ROOT, create_review, monitor_catalog, read_inputs
+from .capture_registry import CaptureRegistry
 
 TOKEN = b"x-armpi-token"
 
@@ -35,7 +36,8 @@ def create_app():
     if not token:
         raise ValueError("JCHENG_STUDIO_BACKEND_TOKEN must not be empty")
     compatibility = Path(__file__).resolve().parents[3] / "tools/studio/lan_navigation.js"
-    review = create_review()
+    registry = CaptureRegistry(ROOT / "capture-registry.sqlite3", studio.state.capture_targets, read_inputs)
+    review = create_review(registry)
     review_assets = settings.frontend_dist / "qc-preview"
     index = (settings.frontend_dist / "index.html").read_text()
     index = index.replace("</head>", '<script src="/_studio-lan/browser.js"></script>\n</head>', 1)
@@ -44,9 +46,13 @@ def create_app():
     async def app(scope, receive, send):
         if scope["type"] == "lifespan":
             monitor = asyncio.create_task(monitor_catalog())
+            registration = asyncio.create_task(registry.monitor())
             try:
                 await studio(scope, receive, send)
             finally:
+                registration.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await registration
                 monitor.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await monitor

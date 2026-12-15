@@ -87,3 +87,36 @@ test("a phone can navigate from the overview to the capture batch index", async 
   await expect(page.getByRole("link", { name: "打开共享任务池" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
 });
+
+test("registry isolates offline devices, quarantines bad indexes and pins review versions", async ({ page }) => {
+  await lab(page);
+  const revision = "a".repeat(64);
+  const batch = { batchId: "b".repeat(64), revision, count: 1, reviewed: 0, passed: 0, failed: 0, provisional: 0 };
+  await page.route("**/_studio-lan/capture-batches", route => route.fulfill({ json: {
+    batches: [], invalid: [], registry: {
+      scanned: "2026-12-01T08:00:00Z", available: true,
+      sources: [
+        { label: "Orin", target: "orin-ti5robot", status: "offline", batches: [] },
+        { label: "ckw", target: "orin-ckw", status: "ok", batches: [{ ...batch, index: 0, savedAt: "2026-01-02T06:05:04Z" }] },
+      ],
+      groups: [{ ...batch, dataset, title: "待派发组", issues: [] },
+        { ...batch, dataset: "first", batchId: "other", title: "异常组", issues: ["指纹无效"] }],
+    },
+  }}));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/data-review?view=batches");
+  await expect(page.getByText("暂时离线")).toBeVisible();
+  await expect(page.getByText("2 个回合组 · 2 个回合")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  await page.getByRole("checkbox", { name: /仅看异常/ }).check();
+  await expect(page.getByText("指纹无效")).toBeVisible();
+  await expect(page.getByRole("link", { name: "查看进度" })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: /仅看异常/ }).uncheck();
+  await page.getByRole("link", { name: "查看进度" }).click();
+  await expect(page.getByText(/登记版本已变化/)).toBeVisible();
+  await page.getByRole("link", { name: "返回采集批次" }).click();
+  await page.getByText("1 个回合，0 个已有初审结论").click();
+  await page.getByRole("link", { name: /回合 0 ·/ }).click();
+  await expect(page.getByText(/指定回合已变化/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /保存审核/ })).toHaveCount(0);
+});

@@ -128,7 +128,30 @@ async def monitor_catalog():
         await asyncio.sleep(15)
 
 
-def create_review():
+def read_inputs():
+    catalog = None
+    if INTAKE_CATALOG:
+        try:
+            catalog = json.loads(INTAKE_CATALOG.read_text())
+        except (OSError, ValueError):
+            LOG.warning("Shared intake catalog unavailable")
+    snapshots = []
+    invalid = []
+    for path in [SNAPSHOT, *sorted(REGISTRY.glob("*.json"), reverse=True)]:
+        batch = "thor-tray-20261212" if path == SNAPSHOT else path.stem
+        if not re.fullmatch(BATCH, batch) or not path.is_file() or path.is_symlink():
+            continue
+        try:
+            payload = checked_snapshot(path)
+            if payload["dataset"]["id"] != batch or not payload["dataset"].get("title"):
+                raise ValueError("snapshot identity mismatch")
+            snapshots.append(payload)
+        except (ValueError, TypeError, KeyError, OSError, AttributeError):
+            invalid.append(batch)
+    return catalog, snapshots, invalid
+
+
+def create_review(registry=None):
     REGISTRY.mkdir(mode=0o700, exist_ok=True)
     known = {}
     def get_snapshot(batch):
@@ -139,34 +162,17 @@ def create_review():
         return known.get(batch)
 
     CACHE.mkdir(mode=0o700, exist_ok=True)
-    def capture_batches():
-        catalog = None
-        if INTAKE_CATALOG:
-            try:
-                catalog = json.loads(INTAKE_CATALOG.read_text())
-            except (OSError, ValueError):
-                LOG.warning("Shared intake catalog unavailable")
-        snapshots = []
-        invalid = []
-        for path in [SNAPSHOT, *sorted(REGISTRY.glob("*.json"), reverse=True)]:
-            batch = "thor-tray-20261212" if path == SNAPSHOT else path.stem
-            if not re.fullmatch(BATCH, batch) or not path.is_file() or path.is_symlink():
-                continue
-            try:
-                payload = checked_snapshot(path)
-                if payload["dataset"]["id"] != batch or not payload["dataset"].get("title"):
-                    raise ValueError("snapshot identity mismatch")
-                snapshots.append(payload)
-            except (ValueError, TypeError, KeyError, OSError, AttributeError):
-                invalid.append(batch)
-        return {"batches": batch_links(snapshots, catalog), "invalid": invalid}
-
     encoder = asyncio.Lock()
 
     async def route(scope, receive, send):
         path = scope["path"]
         if path == "/_studio-lan/capture-batches":
-            payload = await asyncio.to_thread(capture_batches)
+            payload = registry.report if registry else None
+            if payload is None:
+                catalog, snapshots, invalid = await asyncio.to_thread(read_inputs)
+                payload = {"batches": batch_links(snapshots, catalog), "invalid": invalid}
+                if registry:
+                    payload["registering"] = True
             await JSONResponse(payload, headers={"Cache-Control": "no-store"})(scope, receive, send)
             return True
         if path == "/catalog-intake-5090.json" and INTAKE_CATALOG and INTAKE_CATALOG.is_file():

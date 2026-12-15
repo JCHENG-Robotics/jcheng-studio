@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from app.dataset_review.evidence import Evidence
+from app.dataset_review.registration import catalog_groups
 from app.dataset_review.http import API, serve
 
 
@@ -31,7 +32,7 @@ class ReviewHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(settings.assets), **kwargs)
 
     def groups(self):
-        return json.loads(self.settings.catalog.read_text(encoding="utf-8"))["groups"]
+        return catalog_groups(json.loads(self.settings.catalog.read_text(encoding="utf-8")))
 
     def send_json(self, value, status=200):
         content = json.dumps(value, ensure_ascii=False).encode()

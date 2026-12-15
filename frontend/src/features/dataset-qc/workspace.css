@@ -585,3 +585,8 @@ a.qc-brand:focus-visible { outline-color: var(--workbench-mark); }
 .qc-image-pair figcaption { margin-bottom: 6px; font-weight: 600; }
 .qc-image-pair img { display: block; width: 100%; height: auto; }
 @media (max-width: 680px) { .qc-image-pair { grid-template-columns: 1fr; } }
+
+.qc-ops-fields input[type="checkbox"] { min-height: auto; width: auto; }
+.qc-ops-table details summary { cursor: pointer; }
+.qc-ops-table details .qc-inline-actions { display: flex; flex-wrap: wrap; margin-top: 8px; }
+.qc-ops-heading .qc-inline-actions { flex-wrap: wrap; }

@@ -37,7 +37,7 @@ function axes(sample: Sample | undefined, unit: string) {
   return sample ? `${sample.xyz.map((value) => value.toFixed(3)).join(" / ")} ${unit}（${sample.offset_ms.toFixed(1)} ms）` : "本帧无配对采样";
 }
 
-function EpisodePlayer({ index, onReviewSaved }: { index: number; onReviewSaved: () => void }) {
+function EpisodePlayer({ index, saved: expectedStamp, onReviewSaved }: { index: number; saved: string; onReviewSaved: () => void }) {
   const [timeline, setTimeline] = useState<Timeline>();
   const [frame, setFrame] = useState<Frame>();
   const [position, setPosition] = useState(0);
@@ -54,11 +54,14 @@ function EpisodePlayer({ index, onReviewSaved }: { index: number; onReviewSaved:
 
   useEffect(() => {
     const request = new AbortController();
-    void read<Timeline>(`/${index}`, request.signal).then(setTimeline).catch(() => {
+    void read<Timeline>(`/${index}`, request.signal).then(value => {
+      if (value.episode.saved_at !== expectedStamp) setError("回合已更新，请重新选择。");
+      else setTimeline(value);
+    }).catch(() => {
       if (!request.signal.aborted) setError("无法读取回合时间轴。");
     });
     return () => request.abort();
-  }, [index]);
+  }, [index, expectedStamp]);
 
   useEffect(() => {
     if (!timeline || !reviewKey) return;
@@ -207,8 +210,10 @@ export function CkwReview() {
   const [reload, setReload] = useState(0);
   const filter = params.get("verdict") === "pass" ? "pass" : "all";
   const requested = params.get("episode");
+  const saved = params.get("saved");
   const filtered = episodes?.filter((episode) => filter === "all" || episode.review?.verdict === "pass");
   const selected = requested === null ? filtered?.[0]?.index : Number(requested);
+  const current = filtered?.find(row => row.index === selected && (saved === null || saved === row.saved_at));
   useEffect(() => {
     const request = new AbortController();
     const refresh = () => void read<Episode[]>("", request.signal).then((rows) => {
@@ -241,17 +246,18 @@ export function CkwReview() {
           }}>
             <option value="all">全部回合</option><option value="pass">仅看通过</option>
           </select></label>
-          {filtered?.length ? <label>已保存回合<select value={selected ?? ""} onChange={(event) =>
+          {filtered?.length ? <label>已保存回合<select value={current?.index ?? ""} onChange={(event) =>
             setParams(filter === "pass" ? { verdict: "pass", episode: event.target.value } : { episode: event.target.value })}>
+            {!current && <option value="" disabled>请重新选择回合</option>}
             {filtered.map((episode) => <option key={episode.index} value={episode.index}>
               回合 {episode.index} · {episode.task} · {verdictLabels[episode.review?.verdict ?? "pending"]}
             </option>)}
           </select></label> : <p>{filtered ? filter === "pass" ? "暂无已通过回合。" : "暂无已保存回合。" : "正在读取回合…"}</p>}
         </div>
-        {selected != null && filtered?.some((episode) => episode.index === selected) &&
-          <EpisodePlayer key={selected} index={selected} onReviewSaved={() => setReload((value) => value + 1)}/>}
-        {requested !== null && filtered && !filtered.some((episode) => episode.index === selected) &&
-          <p className="qc-alert" role="alert">指定回合不在当前列表中，请从列表选择或切换筛选。</p>}
+        {current &&
+          <EpisodePlayer key={current.index + current.saved_at} index={current.index} saved={current.saved_at} onReviewSaved={() => setReload((value) => value + 1)}/>}
+        {requested !== null && filtered && !current &&
+          <p className="qc-alert" role="alert">指定回合已变化或不在当前列表中，请从列表选择或切换筛选。</p>}
       </main>
     </div>
   </div>;

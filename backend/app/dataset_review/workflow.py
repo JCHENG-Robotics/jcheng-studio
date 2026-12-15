@@ -10,6 +10,8 @@ import time
 from contextlib import closing
 from datetime import datetime, timezone
 
+from .registration import inspect_groups, progress
+
 
 LEASE_SECONDS = 90
 REASONS = {
@@ -108,11 +110,19 @@ class Workflow:
 
     def catalog(self):
         datasets = {}
-        for group in self.groups():
+        groups = list(self.groups())
+        try:
+            checks = inspect_groups(groups)
+        except ValueError as exc:
+            raise WorkflowError("共享目录格式异常，请重新扫描", 409) from exc
+        for group in groups:
+            check = checks.get(group["id"])
+            blocked = bool(check and check["issues"])
             datasets[group["id"]] = {
                 "id": group["id"], "name": group.get("name", group.get("task", group["id"])),
                 "scenario": group.get("scenario", ""), "task": group.get("task", ""), "source": group.get("source"),
-                "episodes": {row["id"]: row for row in group["episodes"] if row.get("views")},
+                "registration": {k: v for k, v in check.items() if k != "episodes"} if check else None,
+                "episodes": {} if blocked else {row["id"]: row for row in group["episodes"] if row.get("views")},
             }
         return datasets
 
@@ -165,10 +175,12 @@ class Workflow:
             "frameEpisodes": [{"episode": int(i), "frames": row["frames"], "flags": row["flags"]}
                               for i,row in evidence_index["episodes"].items()] if manager and evidence_index else [],
             "actor": actor, "datasets": [
-                {**{key: value for key, value in item.items() if key not in {"episodes", "source"}},
+                {**{key: value for key, value in item.items() if key not in {"episodes", "source", "registration"}},
                  "episodeCount": len(item["episodes"]), "assigned": assigned.get(item["id"], 0)}
                 for item in catalog.values()
             ],
+            "registration": info.get("registration"),
+            "progress": progress(tasks, requests, len(info["episodes"])) if manager and dataset in catalog else None,
             "batches": list(batches.values()), "tasks": tasks,
             "requests": requests if manager else [row for row in requests if row["requester"] == actor["name"]],
             "people": [dict(row) for row in db.execute("SELECT name,role,enabled FROM reviewer ORDER BY name")] if manager else [],
@@ -232,6 +244,11 @@ class Workflow:
         info = catalog.get(dataset)
         if not info:
             raise WorkflowError("请先选择已登记数据集")
+        check = info.get("registration")
+        if check and check["issues"]:
+            raise WorkflowError("共享索引未通过检查，请重新扫描后再操作", 409)
+        if "registrationRevision" in body and (not check or check["revision"] != body["registrationRevision"]):
+            raise WorkflowError("登记版本已变化，请刷新后再操作", 409)
         if action == "admission-note":
             learning = self.evidence.summary(info) if self.evidence else {}
             dossier = self.evidence.admission(info, learning) if self.evidence else None

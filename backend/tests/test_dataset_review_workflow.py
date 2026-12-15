@@ -81,17 +81,22 @@ def test_rereview_and_reproducible_candidate_exports(review):
     assert json.loads(download("jsonl")[1])["fingerprint"] == "r1"
     call("request", key=key, task=task, note="请补看俯视和夹爪")
     assert state()["candidates"] == 0
+    assert state()["progress"]["approval"] == 1 and state()["progress"]["done"] == 0
+    assert state(key=key)["progress"] is None
     request = state()["requests"][0]["id"]
     with pytest.raises(WorkflowError, match="需要质检主管权限"):
         call("decide", key=key, request=request, decision="approved", note="同意")
     call("decide", request=request, decision="approved", note="复核原片")
+    assert state()["progress"]["requeued"] == 1 and sum(state()["progress"].values()) == 1
     queued = state()["tasks"][0]
     assert (queued["version"], queued["previous"], queued["status"]) == (2, task, "queued")
     assert state()["candidates"] == 0
     assert download("json")[1] == generated
     call("assign", batch="tray", people=["审核甲"])
+    assert state()["progress"]["rereview"] == 1
     call("claim", key=key, task=queued["id"])
     call("submit", key=key, task=queued["id"], verdict="pass", note="复审通过")
+    assert state()["progress"]["done"] == 1 and sum(state()["progress"].values()) == 1
     assert state()["candidates"] == 1
     detail = workflow.handle("detail", local=False, key=key, session="manager", dataset="tray", identity=queued["id"])
     assert [row["version"] for row in detail["history"]] == [2, 1]

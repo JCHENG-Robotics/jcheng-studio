@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { capturePath, reviewHref } from "../../workbenchNavigation";
+
+type RecordSummary = { batchId: string; count: number; reviewed: number; revision: string };
+type Recording = RecordSummary & { provisional: number; passed: number; failed: number; index?: number; savedAt?: string };
+type Dataset = RecordSummary & { title: string; dataset: string; issues: string[] };
+const labels = { ok: "已读取", offline: "暂时离线", invalid: "无法读取", unconfigured: "未配置", partial: "部分待核对" };
+type Source = { target: string; label: string; status: keyof typeof labels; invalid?: number; excluded?: number; batches: Recording[] };
+export type Registry = { scanned: string; available: boolean; catalogTime?: string; sources: Source[]; groups: Dataset[] };
+
+function stamp(iso: string) {
+  return new Date(iso).toLocaleString("zh-CN", { hour12: false });
+}
+
+function RecordList({ rows }: { rows: Recording[] }) {
+  const count = rows.reduce((total, row) => total + row.count, 0);
+  const reviewed = rows.reduce((total, row) => total + row.reviewed, 0);
+  if (!count) return <>暂无已保存回合</>;
+  return <details>
+    <summary>{count} 个回合，{reviewed} 个已有初审结论</summary>
+    {rows.map(row => <div className="qc-inline-actions" key={row.batchId}>
+      <code title={row.batchId}>{row.batchId.slice(0, 12)}</code>
+      {row.index !== undefined && row.savedAt
+        ? <a href={"/#/data-review/ckw?" + new URLSearchParams({ episode: String(row.index), saved: row.savedAt })}>
+          回合 {row.index} · {stamp(row.savedAt)}</a>
+        : <span>{row.count} 个回合</span>}
+      <span>初审通过 {row.passed} · 未通过 {row.failed} · 待确认 {row.count - row.reviewed}</span>
+      {row.provisional > 0 && <span>{row.provisional} 条仅有临时编号，需核对来源</span>}
+    </div>)}
+  </details>;
+}
+
+export function Recorders({ registry, retry }: { registry: Registry; retry: () => void }) {
+  return <section className="qc-panel qc-ops-panel">
+    <div className="qc-ops-heading">
+      <h2>采集端登记</h2>
+      <div className="qc-inline-actions"><span>最近读取 {stamp(registry.scanned)}</span>
+        <button type="button" className="qc-button" onClick={retry}>刷新批次</button>
+      </div>
+    </div>
+    <div className="qc-ops-table-wrap" tabIndex={0} role="region" aria-label="采集端登记">
+      <table className="qc-ops-table">
+        <thead><tr><th>来源</th><th>索引状态</th><th>已保存的回合</th><th>操作</th></tr></thead>
+        <tbody>{registry.sources.map(source => <tr key={source.target}>
+          <td><strong>{source.label}</strong></td>
+          <td>{labels[source.status]}{source.invalid ? ` · ${source.invalid} 条标识或帧数异常` : ""}
+            {source.excluded ? ` · 已排除 ${source.excluded} 条` : ""}</td>
+          <td>{source.status === "ok" || source.status === "partial"
+            ? <RecordList rows={source.batches} /> : "—"}</td>
+          <td><a href={"/#" + capturePath(source.target)}>进入采集</a>
+            {source.target === "orin-ckw" && <> · <a href="/#/data-review/ckw">本机 ckw 回合与初审</a></>}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <p className="qc-ops-note">每 30 秒自动登记已保存回合的元数据。展开数量可查看批次编号。设备端记录和共享目录分别统计，初审结论仅供参考。</p>
+  </section>;
+}
+
+export function SharedGroups({ registry }: { registry: Registry }) {
+  const [search, setSearch] = useState("");
+  const [issues, setIssues] = useState(false);
+  const rows = registry.groups.filter(row => (!issues || row.issues.length > 0) &&
+    (row.title + row.batchId).toLowerCase().includes(search.trim().toLowerCase()));
+  const count = registry.groups.reduce((n, row) => n + row.count, 0);
+  const blocked = registry.groups.filter(row => row.issues.length).length;
+  return <section className="qc-panel qc-ops-panel">
+    <div className="qc-ops-heading"><h2>共享目录 · 索引检查</h2>
+      {registry.catalogTime && <span>目录扫描 {stamp(registry.catalogTime)}</span>}</div>
+    {!registry.available ? <p className="qc-alert" role="alert">共享目录暂不可用，等待扫描恢复。</p> : <>
+      <div className="qc-ops-toolbar qc-ops-fields">
+        <strong>{registry.groups.length} 个回合组 · {count} 个回合</strong>
+        <input type="search" aria-label="搜索共享回合组" placeholder="搜索名称或登记编号" value={search}
+          onChange={event => setSearch(event.target.value)} />
+        <label><input type="checkbox" checked={issues} onChange={event => setIssues(event.target.checked)} />仅看异常（{blocked}）</label>
+      </div>
+      <div className="qc-ops-table-wrap" tabIndex={0} role="region" aria-label="共享目录索引">
+        <table className="qc-ops-table">
+          <thead><tr><th>数据集</th><th>登记编号</th><th>回合</th><th>索引检查</th><th>正式审核</th></tr></thead>
+          <tbody>{rows.map(row => <tr key={row.batchId}>
+            <td>{row.title}</td><td><code title={row.batchId}>{row.batchId.slice(0, 12)}</code></td>
+            <td>{row.count}</td><td>{row.issues.join("、") || "通过"}</td>
+            <td>{row.issues.length || !row.dataset ? "暂缓派发" :
+              <a href={reviewHref("pool", { dataset: row.dataset, revision: row.revision })}>查看进度</a>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      {!rows.length && <p className="qc-ops-note">没有符合筛选条件的回合组。</p>}
+      <p className="qc-ops-note">按任务分组，检查来源、指纹格式、帧数和视频分段。录像内容与训练准入需分别核验。</p>
+    </>}
+  </section>;
+}

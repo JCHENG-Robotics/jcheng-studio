@@ -27,7 +27,7 @@ type Task = {
   verdict: string | null; previous: number | null;
 };
 type ReviewRequest = {
-  id: number; episode: number; version: number; requester: string; reason: string; at: string;
+  id: number; task: number; episode: number; version: number; requester: string; reason: string; at: string;
   status: "pending" | "approved" | "rejected"; decided_by: string | null; decision_note: string | null;
   next_task: number | null;
 };
@@ -50,6 +50,8 @@ const admissionKinds: Record<AdmissionKind,string> = {
   license: "训练使用许可", authorization: "采集授权", calibration: "实机标定", action: "训练动作语义",
 };
 type ReviewState = {
+  registration?: { revision: string; batchId: string; issues: string[] } | null;
+  progress?: { unplanned: number; queued: number; assigned: number; done: number; approval: number; requeued: number; rereview: number } | null;
   actor: Pick<Person, "name" | "role">;
   admission?: Admission | null;
   learning: Learning; frameEpisodes: Array<{ episode: number; frames: number; flags: number }>;
@@ -470,7 +472,25 @@ function ReviewDetail({ task, dataset, state, mutate, busy, close }: {
   </Panel>;
 }
 
+function ReviewProgress({ state, dataset, page }: { state: ReviewState; dataset: string; page: SharedPage }) {
+  const p = state.progress;
+  if (!p) return null;
+  const params: Record<string, string> = state.registration ? { dataset, revision: state.registration.revision } : { dataset };
+  return <section className="qc-panel qc-ops-toolbar qc-ops-fields" aria-label="当前版本审核进度">
+    <strong>当前进度</strong>
+    <span>未建任务 {p.unplanned}</span><span>待派发 {p.queued}</span>
+    <span>已派发 {p.assigned}</span><span>待审批 {p.approval}</span>
+    <span>复审待派发 {p.requeued}</span><span>复审中 {p.rereview}</span><span>已完成 {p.done}</span>
+    {p.approval > 0 && page !== "approvals" && <a href={reviewHref("approvals", params)}>处理复审申请</a>}
+    {page !== "dispatch" && (p.queued + p.requeued + p.unplanned > 0) &&
+      <a href={reviewHref("dispatch", params)}>前往批次派发</a>}
+    {page !== "pool" && <a href={reviewHref("pool", params)}>查看当前任务</a>}
+  </section>;
+}
+
 function Dispatch({ state, mutate, busy, open }: { state: ReviewState; mutate: Mutate; busy: boolean; open: (id: number) => void }) {
+  const previous = new Set(state.tasks.filter(task => task.current).map(task => task.previous));
+  const pending = new Set(state.requests.filter(row => row.status === "pending").map(row => row.task));
   const [batch, setBatch] = useState(state.batches[0]?.id ?? "");
   const [mode, setMode] = useState("count");
   const [reviewer, setReviewer] = useState("");
@@ -481,7 +501,7 @@ function Dispatch({ state, mutate, busy, open }: { state: ReviewState; mutate: M
     <Panel title="批次进度">
       <Table columns={["批次", "可审回合", "待派发", "待认领", "审核中", "已完成"]} empty="当前数据集没有带录像定位的回合"
         rows={state.batches.map(row => {
-          const tasks = state.tasks.filter(task => task.batch === row.id && task.current);
+          const tasks = state.tasks.filter(task => task.batch === row.id && task.current && !previous.has(task.id) && !pending.has(task.id));
           return { key: row.id, cells: [row.name, row.episodes, tasks.filter(task => task.status === "queued").length,
             tasks.filter(task => task.status === "assigned" && !task.expires).length, tasks.filter(task => task.expires).length,
             tasks.filter(task => task.status === "done").length] };
@@ -563,6 +583,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
   page: SharedPage; preferredDataset?: string; standalone?: boolean; query?: URLSearchParams;
 }) {
   const requested = query.get("dataset");
+  const revision = query.get("revision");
   const stateDataset = useRef("");
   const [dataset, setDataset] = useState(() => requested ?? (sessionStorage.getItem("studio-shared-dataset") || preferredDataset));
   const [state, setState] = useState<ReviewState>();
@@ -583,6 +604,12 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
         setState(undefined);
         setStatus("error");
         setLoadError("指定数据集未入库或已变更，请返回数据总库重新选择。");
+        return;
+      }
+      if (revision && revision !== value.registration?.revision) {
+        setState(undefined);
+        setStatus("error");
+        setLoadError("登记版本已变化，请返回采集批次核对最新索引。");
         return;
       }
       if (episodeDatasets.length && !present && page !== "catalog") {
@@ -609,7 +636,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
       setStatus("error");
       setLoadError(err instanceof Error ? err.message : "无法连接质检服务");
     }
-  }, [dataset, preferredDataset, requested, page]);
+  }, [dataset, preferredDataset, requested, page, revision]);
   useEffect(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
@@ -620,7 +647,9 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
   async function mutate(action: string, fields: Record<string, unknown> = {}, message = "操作已保存") {
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await request<ActionResult>("action", { action, dataset, ...fields });
+      const result = await request<ActionResult>("action", {
+        action, dataset, registrationRevision: state?.registration?.revision, ...fields,
+      });
       await refresh();
       setNotice(result.count == null ? message : `${message} · ${result.count} 条`);
       if (result.manifest) {
@@ -652,6 +681,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
     {status === "error" && <Panel title="无法加载质检数据">
       <p className="qc-alert" role="alert">{loadError}</p>
       <div className="qc-ops-body"><button type="button" className="qc-button" onClick={() => { setError(""); void refresh(); }}>重新连接</button>
+        {integrated() && <a href={reviewHref("batches")}>返回采集批次</a>}
         {standalone && <a href={reviewHref("catalog")}>返回数据总库</a>}</div>
     </Panel>}
     {status === "login" && <Panel title="登录 Studio 质检">
@@ -686,10 +716,14 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
         {standalone && state.actor.name === "Studio 本机管理员" && <small>本机管理会话</small>}
       </div>
       {!state.datasets.length && <p>目录暂无可审数据。完成入库后可重新连接。</p>}
-      {managerOnly && !manager ? <Panel title="此页面需要质检主管权限">
+      {state.registration?.issues.length && !["accounts", "catalog", "history"].includes(page) ?
+        <p className="qc-alert" role="alert">索引检查未通过，已暂停派发与审核。{state.registration.issues.join("、")}</p> :
+      managerOnly && !manager ? <Panel title="此页面需要质检主管权限">
         <p className="qc-ops-note">审核员可以在个人看板处理派发任务，并在复审审批查看自己的申请。</p>
       </Panel> : chosen ? <ReviewDetail key={chosen.id} task={chosen} dataset={dataset} state={state} mutate={mutate}
         busy={busy} close={() => setSelected(undefined)} /> : <>
+        {manager && ["pool", "dispatch", "approvals"].includes(page) &&
+          <ReviewProgress state={state} dataset={dataset} page={page} />}
         {page === "catalog" && <WorkspaceCatalog datasets={state.datasets} gallery={query.get("gallery")} />}
         {page === "frames" && <Frames key={dataset} dataset={dataset} state={state} />}
         {page === "dispatch" && <Dispatch key={dataset} state={state} mutate={mutate} busy={busy} open={setSelected} />}
@@ -701,7 +735,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
             <span>{state.tasks.filter(task => task.current && task.status === "assigned" &&
               (page !== "mine" || task.reviewer === state.actor.name)).length} 条处理中</span>
           </div>
-          {manager && standalone && dataset && !state.tasks.length && <p className="qc-ops-note">
+          {manager && standalone && dataset && !state.progress && !state.tasks.length && <p className="qc-ops-note">
             此数据集尚未生成质检任务。<a href={reviewHref("dispatch", { dataset })}>前往批次派发</a>
           </p>}
           <Table columns={["回合", "批次", "审核员", "状态", "人工结论", "操作"]} empty="当前数据集下没有匹配的任务"
