@@ -320,6 +320,7 @@ class Workstation:
         self.hand_tx.setsockopt(SOL_CAN_RAW, CAN_RAW_FD_FRAMES, 1)
         self.hand_tx.bind((self.hand.interface,))
         self.hand_tx.settimeout(0.2)
+        threading.Thread(target=self._hand_watchdog, daemon=True).start()
         # If the arm is already armed (CAN mode + drivers enabled), resume the
         # session instead of stranding the page after a service restart.
         deadline = time.monotonic() + 2.0
@@ -343,6 +344,28 @@ class Workstation:
                     pass
         self.arm.close_sock()
         self.hand.close_sock()
+
+    def _hand_watchdog(self) -> None:
+        """Re-arm the hand when its stream stops (it resets on every power cycle).
+
+        Without the auto-feedback setting the hand stays silent, the capture
+        service records nothing and prepare refuses with NO_HAND_FEEDBACK.
+        Only the two documented non-motion configuration frames are sent.
+        """
+        last_try = 0.0
+        while not self.stop_event.wait(2.0):
+            if self.moving:
+                continue
+            if self.hand.latest(HAND_MOTOR_ID, max_age=3.0) is not None:
+                continue
+            if time.monotonic() - last_try < 5.0:
+                continue
+            last_try = time.monotonic()
+            try:
+                self.rearm_hand()
+                sys.stderr.write("hand watchdog: re-sent clear-error + auto-feedback\n")
+            except OSError as exc:
+                sys.stderr.write(f"hand watchdog: {exc}\n")
 
     # -- feedback ----------------------------------------------------------
     def measured(self) -> list[float] | None:
@@ -413,14 +436,23 @@ class Workstation:
         with self.hand_tx_lock:
             self.hand_tx.send(frame)
 
-    def clear_hand_error(self) -> None:
-        """The manual's clear-error frame; the probe sends it before every move."""
+    def _send_hand_config(self, payload: bytes) -> None:
         if self.hand_tx is None:
             return
-        frame = struct.pack("=IBBBB64s", 0x001, 8, 0x01, 0, 0,
-                            bytes([0x03, 0xA4, 0, 0, 0, 0, 0, 0]).ljust(64, b"\x00"))
+        frame = struct.pack("=IBBBB64s", 0x001, len(payload), 0x01, 0, 0,
+                            payload.ljust(64, b"\x00"))
         with self.hand_tx_lock:
             self.hand_tx.send(frame)
+
+    def clear_hand_error(self) -> None:
+        """The manual's clear-error frame; the probe sends it before every move."""
+        self._send_hand_config(bytes([0x03, 0xA4, 0, 0, 0, 0, 0, 0]))
+
+    def rearm_hand(self) -> None:
+        """Clear error, then switch periodic feedback on (Sys_id 0x01)."""
+        self.clear_hand_error()
+        time.sleep(0.05)
+        self._send_hand_config(bytes([0x03, 0x23, 0x00, 0x00, 0x01, 0x14, 0x00, 0x00]))
 
     def send_hand(self, angles_deg: list[float], *, stop_on_request: bool = False) -> bool:
         """Send all four finger targets. Returns False if a stop interrupted it."""
