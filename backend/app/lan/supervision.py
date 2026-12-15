@@ -7,6 +7,8 @@ import time
 
 from starlette.responses import JSONResponse
 
+from app.dataset_review import review_source
+
 LOG = logging.getLogger(__name__)
 UNITS = {
     "studio": ("Studio 网页", "jcheng-studio-lan.service"),
@@ -49,6 +51,8 @@ def snapshot():
             units[fields["Id"]] = fields
     rows = []
     for key, (title, unit) in UNITS.items():
+        if review_source.shared_only() and key in ("archive", "archiveTimer"):
+            continue
         info = units.get(unit, {})
         state = info.get("ActiveState", "unknown")
         if info.get("LoadState") != "loaded":
@@ -88,6 +92,8 @@ class Supervision:
             if (set(body) != {"unit"} or not isinstance(key, str)
                     or key not in RECOVER | JOBS):
                 return reply({"detail": "该服务不支持网页操作。"}, 400)
+            if review_source.shared_only() and key in ("archive", "archiveTimer"):
+                return reply({"detail": "共享总库只读，已停用原件归档。"}, 409)
             async with self.lock:
                 if key in self.last and time.monotonic() - self.last[key] < 30:
                     return reply({"detail": "请稍后再试，避免重复触发。"}, 429)

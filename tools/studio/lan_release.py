@@ -104,10 +104,11 @@ def restore(units, admin, backup):
             path.unlink()
 
 
-def activate(root, units, admin, backup, database, state, recorder_key):
+def activate(root, units, admin, backup, database, state, recorder_key,
+             review_host=None, review_root=None, frame_evidence=None):
     """Only call while the affected user services are stopped."""
     verify(root)
-    for path in (root, database, state, recorder_key):
+    for path in (root, database, state, recorder_key, frame_evidence):
         if path and (not path.is_absolute() or not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(path))):
             raise ValueError("absolute service paths without substitutions required")
     if not database.is_file() or not (state / "baseline.json").is_file():
@@ -116,6 +117,22 @@ def activate(root, units, admin, backup, database, state, recorder_key):
                          or not (state / "direct-orin-ti5robot.json").is_file()):
         raise ValueError("missing private Orin key or direct baseline")
     common = f"[Service]\nEnvironment=STUDIO_ARCHIVE_STATE={state}\n"
+    if review_host or review_root or frame_evidence:
+        if not (review_host and re.fullmatch(r"[a-zA-Z0-9.-]+", review_host)
+                and review_root and re.fullmatch(r"/[\w./-]+", review_root)
+                and ".." not in Path(review_root).parts and not recorder_key):
+            raise ValueError("pin a shared host and absolute root without archive credentials")
+        catalog = json.loads((admin / "catalog-intake-5090.json").read_text())
+        if (catalog.get("catalogMode") != "shared-source-v1" or catalog.get("error")
+                or catalog.get("sourceHost") != review_host or catalog.get("sourceRoot") != review_root):
+            raise ValueError("deployed source does not match scanner")
+        common += f"Environment=STUDIO_REVIEW_HOST={review_host}\nEnvironment=STUDIO_REVIEW_ROOT={review_root}\n"
+        if frame_evidence:
+            proof = json.loads((frame_evidence / "index.json").read_text())
+            if not any(g["id"] == proof["dataset"] and g["source"] == proof["catalogSource"]
+                       for g in catalog["groups"]):
+                raise ValueError("diagnostic evidence is for a different dataset")
+            common += f"Environment=STUDIO_FRAME_EVIDENCE={frame_evidence}\n"
     backend = f"WorkingDirectory={root}/backend\n"
     values = [
         (common + backend + f"Environment=STUDIO_LAN_ACCOUNTS={database}\n").encode(),
@@ -169,6 +186,9 @@ def main():
     use.add_argument("--database", type=Path, required=True)
     use.add_argument("--state", type=Path, required=True)
     use.add_argument("--recorder-key", type=Path)
+    use.add_argument("--review-host")
+    use.add_argument("--review-root")
+    use.add_argument("--frame-evidence", type=Path)
     args = vars(parser.parse_args())
     command = args.pop("command")
     result = {"seal": seal, "verify": verify, "activate": activate, "restore": restore}[command](**args)

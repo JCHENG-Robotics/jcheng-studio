@@ -9,7 +9,7 @@ import math
 from pathlib import PurePosixPath
 import re
 
-from . import archive_store
+from . import archive_store, review_source
 
 
 def digest(*parts):
@@ -134,9 +134,16 @@ def progress(tasks, requests, count):
 
 def catalog_groups(catalog):
     """Keep failed scans visible for diagnosis, without dispatching stale work."""
+    review_source.verify(catalog)
     groups = catalog["groups"]
     if not isinstance(groups, list) or not all(isinstance(g, dict) for g in groups):
         raise ValueError("invalid catalog")
+    if review_source.shared_only():
+        if not review_source.fresh(catalog):
+            raise ValueError("共享源扫描失败或超时")
+        if any(str(group.get("id")).startswith(archive_store.PREFIX) for group in groups):
+            raise ValueError("独立归档不能作为共享目录数据集")
+        return [dict(group, sharedSource=True) for group in groups]
     if catalog.get("catalogMode") == "shared-source-v1":
         groups = [dict(group, sharedSource=True, sourceUnavailable=bool(catalog.get("error")))
                   for group in groups]

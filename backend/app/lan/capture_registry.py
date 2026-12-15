@@ -10,7 +10,7 @@ import sqlite3
 from app.adapters.capture_targets import TARGETS
 from app.adapters.capture_web import CaptureWebError
 from app.api import ckw_review
-from app.dataset_review import archive_store
+from app.dataset_review import archive_store, review_source
 from app.dataset_review.registration import (
     catalog_groups, digest, identifier, initial, inspect_groups, number,
 )
@@ -165,6 +165,9 @@ def _summary(row):
 
 def register(path, devices, inputs):
     catalog, snapshots, invalid = inputs
+    origin = review_source.summary(catalog)
+    if origin and not origin["available"]:
+        catalog = None
     links = batch_links(snapshots, catalog)
     scanned = datetime.now(timezone.utc).isoformat()
     records, sources, shared = [], [], []
@@ -180,7 +183,7 @@ def register(path, devices, inputs):
         sources.append({**report, "target": target, "label": TARGETS[target], "batches": batches})
     available = isinstance(catalog, dict) and isinstance(catalog.get("groups"), list) and not catalog.get("error")
     checks = {}
-    if available or archive_store.state_root():
+    if available or (not origin and archive_store.state_root()):
         try:
             groups = catalog_groups(catalog if available else {"groups": []})
             checks = inspect_groups(groups)
@@ -202,7 +205,7 @@ def register(path, devices, inputs):
                 batch.update(archiveDataset=dataset, archiveRevision=check["revision"])
     for snapshot, link in zip(snapshots, links):
         archived = archive_store.PREFIX + digest("thor", "snapshot", link["batch"])
-        if archived in checks and link["status"] != "invalid":
+        if archived in checks and link["status"] == "unmatched":
             link.update(status="archived", dataset=archived)
         if link["status"] in ("matched", "archived"):
             check = checks.get(link["dataset"])
@@ -224,9 +227,9 @@ def register(path, devices, inputs):
             archive["navigation"] = {"dataset": link["dataset"], "revision": link["registrationRevision"]}
         records.append(archive)
     _persist(path, scanned, records)
-    archive = archive_store.status()
+    archive = None if origin else archive_store.status()
     return {"batches": links, "invalid": invalid, "registry": {
-        "archive": archive,
+        "archive": archive, "source": origin,
         "scanned": scanned, "sources": sources, "available": available, "groups": shared,
         "catalogTime": catalog.get("scannedAt") if available else None}}
 

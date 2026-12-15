@@ -46,6 +46,15 @@ def test_reproducible_package_and_reversible_activation(tmp_path, monkeypatch):
     assert changes[-1].read_text() == "old"
     assert all(not p.exists() for p in changes[:-1])
     assert db.read_text() == "unchanged"
+    (admin / "catalog-intake-5090.json").write_text(
+        '{"catalogMode":"shared-source-v1","sourceHost":"server","sourceRoot":"/data"}')
+    backup = tmp_path / "backup-shared"
+    with pytest.raises(ValueError, match="does not match"):
+        release.activate(root, units, admin, backup, db, tmp_path, None, "wrong", "/data")
+    release.activate(root, units, admin, backup, db, tmp_path, None, "server", "/data")
+    assert all("STUDIO_REVIEW_HOST=server" in p.read_text() for p in changes[:-1])
+    release.restore(units, admin, backup)
+    assert all(not p.exists() for p in changes[:-1])
     (root / asset).write_text("tampered")
     with pytest.raises(ValueError, match="integrity mismatch"):
         release.verify(root)

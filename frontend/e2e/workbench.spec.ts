@@ -214,3 +214,26 @@ test("delivery tracks retries, review handoff and the exact archive revision on 
   await expect(page.getByText(/已提交归档请求/)).toBeVisible();
   expect(writes).toEqual([{ unit: "archive" }]);
 });
+
+test("shared review reports the pinned source and never offers raw transfers", async ({ page }) => {
+  await lab(page);
+  await page.route("**/api/auth/status", route => route.fulfill({ json: {
+    required: true, authenticated: true, unified: true, actor: { name: "QA", role: "manager" },
+  } }));
+  let available = true;
+  await page.route("**/_studio-lan/delivery", route => route.fulfill({ json: {
+    configured: false, items: [], source: { host: "shared.test", root: "/data/实验室", available,
+      groups: 2, episodes: 10, galleries: 1, images: 21, waiting: 0, at: new Date().toISOString() },
+  } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/data-review?view=delivery");
+  await expect(page.getByText("shared.test", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 个图像集 · 21 张图像")).toBeVisible();
+  await expect(page.getByRole("link", { name: "打开数据总库" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "重新扫描并重试" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  available = false;
+  await page.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect(page.getByText(/共享源未通过核对/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "打开数据总库" })).toHaveCount(0);
+});

@@ -7,10 +7,14 @@ import os
 from pathlib import Path
 import re
 import shlex
+import subprocess
 import tempfile
 
 from starlette.responses import FileResponse, JSONResponse
 
+from app.dataset_review import review_source
+from app.dataset_review.evidence import Evidence
+from app.dataset_review.registration import catalog_groups, inspect_groups
 from .capture_batches import batch_links
 
 ROOT = Path(os.environ.get("STUDIO_LAN_STATE", Path.home() / ".config/jcheng/studio-lan"))
@@ -163,10 +167,31 @@ def collector_report(report):
                     for row in source["batches"]]
             sources.append({**source, "batches": rows})
         result["registry"] = {**registry, "groups": [], "sources": sources}
+        result["registry"].pop("source", None)
     return result
 
 
+def shared_clip(evidence, snapshot, episode, camera):
+    # Only use an exact, single batch match and a current, version-bound evidence copy.
+    catalog, snapshots, _ = read_inputs()
+    if not catalog or not evidence:
+        return None
+    groups = catalog_groups(catalog)
+    links = batch_links(snapshots, catalog)
+    matched = [link["dataset"] for s, link in zip(snapshots, links)
+               if s == snapshot and link["status"] == "matched"]
+    if len(matched) != 1 or inspect_groups(groups)[matched[0]]["issues"]:
+        return None
+    group = next(g for g in groups if g["id"] == matched[0])
+    rows = {e["id"]: e for e in group["episodes"]}
+    actual, = [e for e in rows.values() if e["sourceEpisode"] == episode["sourceId"]]
+    return evidence.clip(dict(group, episodes=rows), actual["id"], "observation.images." + camera)
+
+
 def create_review(registry=None):
+    evidence = None
+    if review_source.shared_only() and os.getenv("STUDIO_FRAME_EVIDENCE"):
+        evidence = Evidence(os.environ["STUDIO_FRAME_EVIDENCE"], FFMPEG, Path(FFMPEG).with_name("ffprobe"))
     REGISTRY.mkdir(mode=0o700, exist_ok=True)
     known = {}
     def get_snapshot(batch):
@@ -191,6 +216,13 @@ def create_review(registry=None):
             if scope.get("studio_role") == "collector":
                 payload = collector_report(payload)
             await JSONResponse(payload, headers={"Cache-Control": "no-store"})(scope, receive, send)
+            return True
+        if path == "/catalog-intake-5090.json" and review_source.shared_only():
+            catalog = await asyncio.to_thread(review_source.read)
+            response = JSONResponse(catalog if catalog and review_source.fresh(catalog) else None,
+                                    status_code=200 if catalog and review_source.fresh(catalog) else 503,
+                                    headers={"Cache-Control": "no-store"})
+            await response(scope, receive, send)
             return True
         if path == "/catalog-intake-5090.json" and INTAKE_CATALOG and INTAKE_CATALOG.is_file():
             await FileResponse(INTAKE_CATALOG, media_type="application/json",
@@ -233,6 +265,16 @@ def create_review(registry=None):
             await JSONResponse({"detail": "未找到回合视角"}, status_code=404)(scope, receive, send)
             return True
         revision = selected[1]["dataset"]["revision"]
+        if review_source.shared_only() and revision == MOVED_REVISION:
+            try:
+                video = await asyncio.to_thread(shared_clip, evidence, selected[1], episode, camera)
+            except (KeyError, ValueError, TypeError, OSError, AttributeError, subprocess.SubprocessError):
+                video = None
+            response = FileResponse(video, media_type="video/mp4", headers={
+                "Cache-Control": "private, no-store"}) if video else JSONResponse(
+                {"detail": "共享源与帧证据未能核对，已暂停历史回放"}, status_code=503)
+            await response(scope, receive, send)
+            return True
         video = CACHE / f"{batch}-{index}-{camera}.mp4"
         if not video.is_file():
             async with encoder:

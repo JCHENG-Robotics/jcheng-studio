@@ -60,6 +60,19 @@ def write(path, value):
     tmp.replace(path)
 
 
+def shared_fingerprint(raw, views):
+    # Same canonical encoding as the shared-source-v1 scanner, including video stats.
+    return hashlib.sha256(json.dumps([raw, views], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def verify_shared_files(local, remote):
+    if set(local) != set(remote) or any(
+        meta["sha256"] != remote[name]["sha256"] or meta["size"] != remote[name]["size"]
+        for name, meta in local.items()
+    ):
+        raise ValueError("共享目录与本地核验副本的文件或内容不一致")
+
+
 def build(args):
     source = args.source.resolve()
     catalog = json.loads(args.catalog.read_text())
@@ -96,6 +109,17 @@ def build(args):
             raise ValueError(f"Learning 导入后源文件发生变化: {name}")
         stat = path.stat()
         hashes[name] = {"sha256": sha, "size": stat.st_size, "mtimeNs": stat.st_mtime_ns}
+    shared = catalog.get("catalogMode") == "shared-source-v1"
+    session = group["name"]
+    if shared:
+        if (catalog.get("error") or not args.shared_inventory or not args.capture_session
+                or not Path(group["source"]).is_relative_to(catalog["sourceRoot"])):
+            raise ValueError("共享目录需要当前源文件校验清单和原始采集会话")
+        proof = json.loads(args.shared_inventory.read_text())
+        if (proof["host"], proof["source"]) != (catalog["sourceHost"], group["source"]):
+            raise ValueError("共享目录与校验清单的来源不一致")
+        verify_shared_files(hashes, proof["files"])
+        session = args.capture_session
     learning = json.loads(args.report.read_text())
     if (learning["schema"] != "jcheng.dataset-quality-report.v1"
             or learning["dataset"]["id"] != manifest["dataset_id"]
@@ -122,6 +146,8 @@ def build(args):
         count = len(rows)
         arrays = [np.asarray(rows[field].to_pylist(), dtype=fmt) for field, fmt in zip(FIELDS, FORMATS, strict=True)]
         fingerprint = hashlib.sha256(b"".join(item.tobytes() for item in arrays)).hexdigest()
+        if shared:
+            fingerprint = shared_fingerprint(fingerprint, v["views"])
         if count != meta[episode_id]["length"] or count != v["frames"] or fingerprint != v["fingerprint"]:
             raise ValueError(f"回合 {episode_id} 与 Studio 登记不一致")
         if not np.array_equal(arrays[0], np.arange(count)) or not np.allclose(arrays[1], np.arange(count)/fps, rtol=0, atol=5e-6):
@@ -129,7 +155,7 @@ def build(args):
         trace = [json.loads(line) for line in (source / f"meta/capture_trace/episode-{episode_id:06d}.jsonl").read_text().splitlines()]
         head, *trace = trace
         if (head["schema"] != "studio.capture_trace.v1" or head["episode_index"] != episode_id
-                or head["fps"] != fps or head["session"] != group["name"]
+                or head["fps"] != fps or head["session"] != session
                 or [row["frame_index"] for row in trace] != list(range(count))):
             raise ValueError(f"回合 {episode_id} 缺少匹配的原始采集时序")
         follower = np.asarray([[row["follower_feedback"][name] for name in labels] for row in trace], dtype="<f4")
@@ -150,6 +176,9 @@ def build(args):
         for camera in cameras:
             entry = v["views"][camera]
             rel = str(Path(entry["path"]).relative_to(group["source"]))
+            if shared and (rel not in hashes or entry["fileStat"] != [
+                    proof["files"][rel]["size"], proof["files"][rel]["mtimeNs"]]):
+                raise ValueError("共享录像文件已更新，请重新核验")
             if rel not in media:
                 media[rel] = media_index(source / rel, args.ffprobe, fps)
             start = round(entry["start"]*fps)
@@ -208,6 +237,8 @@ if __name__ == "__main__":
     for name in ("source", "catalog", "report", "native-provenance", "native-manifest", "output"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--qualification", type=Path)
+    parser.add_argument("--capture-session")
+    parser.add_argument("--shared-inventory", type=Path)
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--ffprobe", default="ffprobe")
     build(parser.parse_args())

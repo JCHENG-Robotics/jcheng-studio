@@ -13,7 +13,7 @@ from contextlib import closing
 import sqlite3
 import tempfile
 
-from app.dataset_review import archive_store as store
+from app.dataset_review import archive_store as store, review_source
 from app.dataset_review.delivery import Journal
 from app.dataset_review.registration import digest, inspect_groups
 from app.dataset_review.workflow import Workflow
@@ -170,6 +170,8 @@ def import_initial(root, source):
 
 
 def run(root, config, *, baseline=False, direct_baseline=None):
+    if review_source.shared_only():
+        raise RuntimeError("Shared review source is read-only")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     (root / "ready").mkdir(mode=0o700, exist_ok=True)
     with (root / "lock").open("a") as lock:
@@ -261,6 +263,8 @@ def run(root, config, *, baseline=False, direct_baseline=None):
 
 
 def main():
+    if review_source.shared_only():
+        raise SystemExit("Shared review source is read-only")
     parser = argparse.ArgumentParser()
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--baseline", action="store_true")

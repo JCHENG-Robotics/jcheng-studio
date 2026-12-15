@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { reviewHref } from "../../workbenchNavigation";
+import type { ReviewSource } from "./Registration";
 import "./DeliveryPanel.css";
 
 const names: Record<string, string> = {
   "orin-ckw": "本机 ckw", thor: "Thor", "orin-ti5robot": "Orin · ti5robot", "titan-agx": "钛虎 AGX",
 };
 const stages: Record<string, string> = {
-  reading: "读取源文件", checking: "检查视频与索引", publishing: "传输至 5090 并校验",
+  reading: "读取源文件", checking: "检查视频与索引", publishing: "传输至归档目录并校验",
   registering: "登记本地副本", archived: "已归档", resolved: "来源恢复或记录已移除",
 };
 const modes: Record<string, string> = {
@@ -22,7 +23,7 @@ type Summary = {
   at: string; archived: number; held: number; queued: number;
   sources: Record<string, string>; direct?: Record<string, string>;
 };
-type Delivery = { configured: boolean; status?: Summary | { unavailable: true }; location?: string; items: Item[] };
+type Delivery = { source?: ReviewSource; configured: boolean; status?: Summary | { unavailable: true }; location?: string; items: Item[] };
 
 const time = (value: string) => new Date(value).toLocaleString("zh-CN", { hour12: false });
 function stage(item: Attempt) {
@@ -87,11 +88,33 @@ export function DeliveryPanel() {
     finally { setSending(false); }
   }
 
+  const source = report?.source;
+  if (source) return <div className="qc-delivery">
+    <section className="qc-panel qc-ops-panel">
+      <div className="qc-ops-heading"><h2>共享审核总库</h2>
+        <button type="button" className="qc-button" onClick={() => setReload(v => v + 1)}>刷新</button>
+      </div>
+      <div className="qc-ops-body">
+        <p><strong>{source.host}</strong> · <code>{source.root}</code></p>
+        {source.available ? <dl>
+          <div><dt>回合数据</dt><dd>{source.groups} 个回合组 · {source.episodes} 个回合</dd></div>
+          <div><dt>图像数据</dt><dd>{source.galleries} 个图像集 · {source.images} 张图像</dd></div>
+          <div><dt>最近扫描</dt><dd>{source.at && time(source.at)} · {source.waiting} 批等待</dd></div>
+        </dl> : <p className="qc-alert" role="alert">共享源未通过核对或扫描超时，已暂停派发。请检查共享目录扫描服务。</p>}
+        <p>新录制原件保留在采集端。Studio 只读扫描共享目录，已停用原件自动归档。</p>
+        <div className="qc-inline-actions">
+          {source.available && <a href={reviewHref("catalog")}>打开数据总库</a>}
+          <a href={reviewHref("batches")}>查看采集批次</a>
+          <a href={reviewHref("services")}>检查后台服务</a>
+        </div>
+      </div>
+    </section>
+  </div>;
   const summary = report?.status && !("unavailable" in report.status) ? report.status : undefined;
   const rows = report?.items.filter(item => filter === "all" || (filter === "held" ? item.problem : item.target === filter)) ?? [];
   return <div className="qc-delivery">
     <section className="qc-panel qc-ops-panel">
-      <div className="qc-ops-heading"><h2>5090 自动归档</h2>
+      <div className="qc-ops-heading"><h2>原件自动归档</h2>
         <div className="qc-inline-actions">
           <button className="qc-button" type="button" onClick={() => setReload(v => v + 1)}>刷新</button>
           {report?.configured && <button className="qc-button" type="button" disabled={sending} onClick={() => void retry()}>

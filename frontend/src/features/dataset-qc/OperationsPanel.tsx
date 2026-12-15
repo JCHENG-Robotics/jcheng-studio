@@ -348,7 +348,7 @@ function Database(props: SharedProps) {
           ]),
         ])} />
     </Panel>}
-    {intake && <Panel title="5090 自动入库" action={<button className="qc-button" onClick={() => { void rescan(); }}>立即重扫 5090</button>}>
+    {intake && <Panel title="共享目录扫描" action={<button className="qc-button" onClick={() => { void rescan(); }}>重新扫描共享目录</button>}>
       {intakeNotice && <p role="status" className="qc-ops-note">{intakeNotice}</p>}
       <p className="qc-ops-note">{props.sharedReview
         ? <button type="button" className="qc-button" onClick={() => navigate("training")}>打开共享训练候选交付</button>
@@ -356,7 +356,7 @@ function Database(props: SharedProps) {
       <p className="qc-ops-note">最近扫描 {new Date(intake.scannedAt).toLocaleString("zh-CN")}{intake.error && ` · ${intake.error}`}</p>
       <details className="qc-ops-body">
         <summary>{intake.batches.length} 个批次 · {countIntake()} 条新增 · {intake.batches.reduce((n, b) => n + b.duplicate, 0)} 条重复 · {intake.batches.reduce((n, b) => n + b.held, 0)} 条历史排除 · {intake.waiting.length} 个等待</summary>
-        <Table columns={["5090 原始批次", "新增", "重复", "历史排除", "状态", "操作"]} rows={[
+        <Table columns={["源批次", "新增", "重复", "历史排除", "状态", "操作"]} rows={[
           ...intake.batches.map((batch) => [batch.source, batch.new, batch.duplicate, batch.held, "已扫描", <Action label="重试该批" onClick={() => { void rescan(batch.source); }} />]),
           ...intake.waiting.map((batch) => [batch.source, "—", "—", "—", batch.reason, <Action label="重试该批" onClick={() => { void rescan(batch.source); }} />]),
         ]} />
@@ -367,7 +367,7 @@ function Database(props: SharedProps) {
         <span className="qc-info-chip">{state.settings.source}</span><span>{snapshot.episodes.length} 条已载入</span>
         <button className="qc-button" onClick={() => save(state, "检查本地快照", `已核对 ${snapshot.batches.length} 个批次、${snapshot.episodes.length} 个回合的索引关系。`)}>检查当前快照</button>
       </div>
-      <p className="qc-ops-note">扫描状态见「5090 自动入库」。此处检查已载入的快照索引。</p>
+      <p className="qc-ops-note">扫描状态见「共享目录扫描」。此处检查已载入的快照索引。</p>
     </Panel>
     <Panel title="按场景与任务浏览">
       <div className="qc-ops-toolbar qc-ops-fields">
@@ -395,7 +395,7 @@ function Database(props: SharedProps) {
             imported.source === movedTray ? "放置托盘 · Thor" : imported.name,
             itemScenario || "待确认", itemTask, item.quantity, item.kind, item.labels.join(" / ") || "—",
             <details>
-              <summary>{itemScenario ? "待质检 · 原片在 5090" : "归属待确认 · 原片在 5090"}</summary>
+              <summary>{itemScenario ? "待质检 · 查看原片位置" : "归属待确认 · 查看原片位置"}</summary>
               <p>{imported.source}</p>
               <ul>{imported.episodes.map((episode) => <li key={episode.id}>
                 {episodeLabel(episode.id)} · {episode.frames} 帧
@@ -698,7 +698,7 @@ function Issues({state,save}:SharedProps) {
 }
 
 type DataConnections = {
-  scanner: {active: boolean; scannedAt: string | null; batches: number; waiting: number; error: string | null};
+  scanner: {sourceHost?: string; sourceRoot?: string; active: boolean; scannedAt: string | null; batches: number; waiting: number; error: string | null};
   learning: {available: boolean; job?: {state: string}; evidence: {
     dataset: string; checkedAt: string;
     summary: {result: string; checks: number; warnings: number; errors: number; skipped: number};
@@ -753,7 +753,8 @@ function DataConnectionsPanel({snapshot}: {snapshot: QcSnapshot}) {
   return <Panel title="数据接入与指标">
     <div className="qc-ops-body qc-ops-integration">
       <p><Icon name="database"/> 数据来源 · {snapshot.dataset.sample ? "示例数据" : dataset}</p>
-      <p>5090 自动扫描 · {scanner?.active ? `运行中 · 已登记 ${scanner.batches} 批 · ${scanner.waiting} 批等待` : scanner ? "扫描异常或超时" : "等待服务状态"}</p>
+      {scanner?.sourceHost && <p>审核总库 · {scanner.sourceHost} · {scanner.sourceRoot}</p>}
+      <p>共享源自动扫描 · {scanner?.active ? `运行中 · 已登记 ${scanner.batches} 批 · ${scanner.waiting} 批等待` : scanner ? "扫描异常或超时" : "等待服务状态"}</p>
       {scanner?.scannedAt && <p>最近扫描 · {new Date(scanner.scannedAt).toLocaleString("zh-CN")}</p>}
       {scanner?.error && <p role="alert">{scanner.error}</p>}
       {failed && <p role="status">工作台暂时无法读取服务状态。</p>}
@@ -774,7 +775,7 @@ function DataConnectionsPanel({snapshot}: {snapshot: QcSnapshot}) {
       {learningJob?.state === "error" && <p role="alert">最近一次 Learning 核验未生成报告，可重新运行。</p>}
       {data?.learning.available && <Action label="重新运行 Learning 核验" onClick={() => { void recheck(); }} />}
       {notice && <p role="status">{notice}</p>}
-      <p>回合媒体 · 当前数据集 {previews} 条自带短片{data?.media.preview && " · 5090 新回合支持按需生成多视角短片"}</p>
+      <p>回合媒体 · 当前数据集 {previews} 条自带短片{data?.media.preview && " · 新回合支持按需生成多视角短片"}</p>
     </div>
   </Panel>;
 }

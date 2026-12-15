@@ -7,7 +7,11 @@ type Dataset = RecordSummary & { archived?: boolean; title: string; dataset: str
 const labels = { ok: "已读取", offline: "暂时离线", invalid: "无法读取", unconfigured: "未配置", partial: "部分待核对" };
 type Source = { target: string; label: string; status: keyof typeof labels; invalid?: number; excluded?: number; batches: Recording[] };
 type Archive = { unavailable: true } | { unavailable?: false; at: string; held: number; archived: number; queued?: number; inserted?: number; direct?: Record<string, string>; sources: Record<string, string> };
-export type Registry = { archive?: Archive | null; scanned: string; available: boolean; catalogTime?: string; sources: Source[]; groups: Dataset[] };
+export type ReviewSource = {
+  host: string; root: string; available: boolean; at?: string; groups?: number; episodes?: number;
+  galleries?: number; images?: number; waiting?: number;
+};
+export type Registry = { source?: ReviewSource; archive?: Archive | null; scanned: string; available: boolean; catalogTime?: string; sources: Source[]; groups: Dataset[] };
 
 function stamp(iso: string) {
   return new Date(iso).toLocaleString("zh-CN", { hour12: false });
@@ -37,7 +41,7 @@ function ArchiveStatus({ archive }: { archive: Archive }) {
   if (archive.unavailable) return <p className="qc-alert" role="alert">归档服务暂未返回检查结果。</p>;
   const stale = Date.now() - Date.parse(archive.at) > 5 * 60 * 1000;
   return <div className="qc-ops-note">
-    <strong>5090 自动归档</strong> · 已校验 {archive.archived} 组 · 待核对 {archive.held} 项 · 最近检查 {stamp(archive.at)}
+    <strong>原件自动归档</strong> · 已校验 {archive.archived} 组 · 待核对 {archive.held} 项 · 最近检查 {stamp(archive.at)}
     {stale && <span role="status"> · 等待下一次归档结果</span>}
     {archive.queued !== undefined && <p>归档回合中有 {archive.queued} 条待派发，最近一次检查新增 {archive.inserted ?? 0} 条。</p>}
     <p>新录制完成归档和视频检查后，自动建立待派发任务。主管负责分配审核员，历史数据保持原状。</p>
@@ -99,6 +103,10 @@ export function SharedGroups({ registry }: { registry: Registry }) {
   return <section className="qc-panel qc-ops-panel">
     <div className="qc-ops-heading"><h2>共享目录 · 索引检查</h2>
       {registry.catalogTime && <span>目录扫描 {stamp(registry.catalogTime)}</span>}</div>
+    {registry.source && <p className="qc-ops-note" style={{ overflowWrap: "anywhere" }}>
+      审核总库 · {registry.source.host} · {registry.source.root}
+      {registry.source.available && <> · <a href={reviewHref("catalog")}>{registry.source.galleries} 个图像集 · {registry.source.images} 张图像</a></>}
+    </p>}
     {!registry.available && <p className="qc-alert" role="alert">共享目录暂不可用，等待扫描恢复。</p>}
     {(registry.available || registry.groups.length > 0) && <>
       <div className="qc-ops-toolbar qc-ops-fields">

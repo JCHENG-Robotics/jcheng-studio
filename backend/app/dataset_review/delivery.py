@@ -6,7 +6,7 @@ import json
 import sqlite3
 import subprocess
 
-from . import archive_store as store
+from . import archive_store as store, review_source
 from .registration import digest, inspect_groups, progress
 
 
@@ -40,7 +40,7 @@ def reason(exc, stage):
     }.get(str(exc), {
         "reading": "来源无法读取或传输中断",
         "checking": "源数据、视频或索引检查失败",
-        "publishing": "5090 传输或目标校验失败",
+        "publishing": "归档传输或目标校验失败",
         "registering": "本地登记失败，请核对空间及权限",
     }.get(stage, "来源暂不可用"))
 
@@ -95,6 +95,8 @@ class Attempt:
 
 
 def report(database):
+    if review_source.shared_only():
+        return {"configured": False, "items": [], "source": review_source.summary(review_source.read())}
     root = store.state_root()
     if not root:
         return {"configured": False, "items": []}

@@ -137,6 +137,24 @@ def serve(handler, database, groups, preview, *, post=False, evidence=None):
         if operation == "capabilities":
             handler.send_json({"sharedReview": True})
             return
+        if operation == "media" and "sample" in query:
+            variant = query.get("variant")
+            digest = workflow.handle("image-media", key=key, local=local, session=session,
+                                     dataset=query["dataset"], identity=int(query["sample"]), camera=variant)
+            if not re.fullmatch(r"[a-f0-9]{64}", digest):
+                raise WorkflowError("图像校验记录无效", 409)
+            suffix = ".instances.png" if variant == "colored-mask" else ".png"
+            path = Path(database).parent / "catalog-images" / (digest + suffix)
+            if path.is_symlink() or not path.is_file():
+                raise WorkflowError("图像缓存尚未就绪", 503)
+            content = path.read_bytes()
+            handler.send_response(200)
+            handler.send_header("Content-Type", "image/png")
+            handler.send_header("Cache-Control", "private, no-store")
+            handler.send_header("Content-Length", str(len(content)))
+            handler.end_headers()
+            handler.wfile.write(content)
+            return
         if operation in {"frame", "frame-media"}:
             result = workflow.handle(operation, key=key, local=local, session=session,
                                      dataset=query["dataset"], identity=int(query["id"]) if "id" in query else None,

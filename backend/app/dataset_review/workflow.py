@@ -111,17 +111,20 @@ class Workflow:
 
     def catalog(self):
         datasets = {}
-        groups = list(self.groups())
         try:
+            groups = list(self.groups())
             checks = inspect_groups(groups)
-        except ValueError as exc:
-            raise WorkflowError("共享目录格式异常，请重新扫描", 409) from exc
+        except (ValueError, OSError, TypeError, KeyError, AttributeError) as exc:
+            raise WorkflowError("共享目录格式异常、不可用或扫描过期，请检查数据源并重新扫描", 409) from exc
         for group in groups:
             check = checks.get(group["id"])
             blocked = bool(check and check["issues"])
             datasets[group["id"]] = {
                 "id": group["id"], "name": group.get("name", group.get("task", group["id"])),
                 "scenario": group.get("scenario", ""), "task": group.get("task", ""), "source": group.get("source"),
+                "date": group.get("date"),
+                "kind": group.get("kind", "episodes"),
+                "samples": group.get("samples", []),
                 "registration": {k: v for k, v in check.items() if k != "episodes"} if check else None,
                 "episodes": {} if blocked else {row["id"]: row for row in group["episodes"] if row.get("views")},
             }
@@ -186,7 +189,8 @@ class Workflow:
             "frameEpisodes": [{"episode": int(i), "frames": row["frames"], "flags": row["flags"]}
                               for i,row in evidence_index["episodes"].items()] if manager and evidence_index else [],
             "actor": actor, "datasets": [
-                {**{key: value for key, value in item.items() if key not in {"episodes", "source", "registration"}},
+                {**{key: value for key, value in item.items() if key not in {"episodes", "source", "samples", "registration"}},
+                 **({"sampleLabels": [row["label"] for row in item["samples"]]} if item["kind"] == "images" else {}),
                  "episodeCount": len(item["episodes"]), "assigned": assigned.get(item["id"], 0)}
                 for item in catalog.values()
             ],
@@ -523,6 +527,12 @@ class Workflow:
             if operation == "download":
                 return self.download(db, actor, identity)
             catalog = self.catalog()
+            if operation == "image-media":
+                info = catalog.get(dataset, {})
+                samples = info.get("samples", []) if info.get("kind") == "images" else []
+                if identity is None or not 0 <= identity < len(samples) or camera not in {"image", "mask", "colored-mask"}:
+                    raise WorkflowError("找不到这张图像或掩码", 404)
+                return samples[identity]["image" if camera == "image" else "mask"]
             if operation in {"frame", "frame-media"}:
                 if dataset not in catalog or not self.evidence:
                     raise WorkflowError("当前数据集没有帧级证据", 404)
