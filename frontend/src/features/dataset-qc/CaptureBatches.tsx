@@ -5,11 +5,11 @@ import { localReviewsSchema } from "./model";
 
 type Batch = {
   batch: string; revision: string; title: string; count: number;
-  status: "matched" | "ambiguous" | "invalid" | "blocked" | "unavailable" | "unmatched";
+  status: "matched" | "archived" | "ambiguous" | "invalid" | "blocked" | "unavailable" | "unmatched";
   dataset?: string; registrationRevision?: string;
 };
 type Report = { batches: Batch[]; invalid: string[]; registry?: Registry; registering?: boolean; registryError?: boolean };
-const labels = { matched: "双路视频索引一致", ambiguous: "匹配不唯一", unmatched: "尚未匹配",
+const labels = { archived: "归档已校验", matched: "双路视频索引一致", ambiguous: "匹配不唯一", unmatched: "尚未匹配",
   unavailable: "总库暂不可用", invalid: "索引不完整", blocked: "共享索引未通过检查" };
 
 function useBatches() {
@@ -49,7 +49,7 @@ function historicalCount(row: Batch) {
 function Destination({ row }: { row: Batch }) {
   return <div className="qc-inline-actions">
     <span>{labels[row.status]}</span>
-    {row.status === "matched" && row.dataset &&
+    {(row.status === "matched" || row.status === "archived") && row.dataset &&
       <a href={reviewHref("pool", { dataset: row.dataset, ...(row.registrationRevision ? { revision: row.registrationRevision } : {}) })}>打开共享任务池</a>}
   </div>;
 }

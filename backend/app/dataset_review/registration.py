@@ -9,6 +9,8 @@ import math
 from pathlib import PurePosixPath
 import re
 
+from . import archive_store
+
 
 def digest(*parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True, allow_nan=False,
@@ -132,7 +134,12 @@ def progress(tasks, requests, count):
 
 def catalog_groups(catalog):
     """Keep failed scans visible for diagnosis, without dispatching stale work."""
+    groups = catalog["groups"]
+    if not isinstance(groups, list) or not all(isinstance(g, dict) for g in groups):
+        raise ValueError("invalid catalog")
     if catalog.get("catalogMode") == "shared-source-v1":
-        return [dict(group, sharedSource=True, sourceUnavailable=bool(catalog.get("error")))
-                for group in catalog["groups"]]
-    return catalog["groups"]
+        groups = [dict(group, sharedSource=True, sourceUnavailable=bool(catalog.get("error")))
+                  for group in groups]
+    # The scanner cannot mint a trusted archive entry or shadow an existing one.
+    external = [g for g in groups if not str(g.get("id")).startswith(archive_store.PREFIX)]
+    return external + archive_store.published(archive_store.state_root())

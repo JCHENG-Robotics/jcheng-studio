@@ -20,9 +20,35 @@ Studio writes only metadata to `STUDIO_LAN_STATE/capture-registry.sqlite3`. The 
 - Native episode IDs are scoped by recorder. ckw binds the episode index to the save timestamp and checks the number of stored observations. A reusable v1 position within a named recording is provisional and cannot inherit a verdict. Missing identities, duplicate slots and excluded records do not enter the active batch list.
 - The shared index has separate keys for source batches, source episodes and review groups. A source batch can be split by task. The group revision is computed over the ordered mapping between source identities, review positions and upstream fingerprints. The browser checks the supplied revision when opening a group and sends the current revision on edits.
 - A shared-source scan checks unique identifiers, positive frame counts, fingerprint format, camera paths, file metadata and time spans. Invalid groups are withheld from dispatch. A failed scan suspends new work on the affected shared catalog until a successful scan. A successful index check only describes metadata. The intake service still owns media transfer, discovery and video duration checks.
-- Initial decisions remain scoped to the source. Studio stores verdicts without notes in the registration history. Older browser annotations remain on that browser. Managers create the formal plan and approve or reject reconsideration. Their progress view counts the latest task version for each current fingerprint once, including pending approval and newly opened reviews. Reviewers retain their existing scoped view.
+- Initial decisions remain scoped to the source. Studio stores verdicts without notes in the registration history. Older browser annotations remain on that browser. Managers can create manual plans for shared sources. Verified archives enter the unassigned queue automatically when the archive worker is enabled. Managers handle dispatch and reconsideration. Their progress view counts the latest task version for each current fingerprint once, including pending approval and newly opened reviews. Reviewers retain their existing scoped view.
 
 When embedding the shared handler in another service, pass the full catalog through `app.dataset_review.registration.catalog_groups` in its group callback. This propagates scan errors for `shared-source-v1`. Update the review service and the LAN app together. Rollback leaves the separate registration file unused and requires no edits to either review database.
+
+## Verified capture archives
+
+Run `python3 -m tools.archive_capture --baseline` once from the backend with recorders paused. Review the source list first. This records existing identities without transferring them or creating review work. Use `python3 -m tools.archive_capture` for scheduled passes. The deployment uses a user oneshot service and a timer that fires 60 seconds after each pass. File locking prevents overlapping runs. A missing baseline blocks transfer. A new source absent from the baseline stays pending.
+
+The LAN and review processes both read `STUDIO_ARCHIVE_STATE`, a private directory outside the repository. Only the worker needs the following settings.
+
+| Setting | Meaning |
+|---|---|
+| `STUDIO_REVIEW_DATABASE` | Existing shared review SQLite file |
+| `STUDIO_LAN_STATE` | LAN snapshots and existing SSH credential files |
+| `JCHENG_CKW_REVIEW_ROOT` | Finalized local SQLite episodes and optional initial annotations |
+| `STUDIO_THOR_SOURCE`, `STUDIO_THOR_SSH_HOST` | Dedicated Thor dataset directory and SSH endpoint |
+| `STUDIO_ARCHIVE_REMOTE`, `STUDIO_5090_SSH_HOST` | Dedicated absolute archive directory and SSH endpoint on 5090 |
+| `STUDIO_LAN_FFMPEG` | Executable with ffprobe in the same directory |
+| `STUDIO_ORIN_INBOX`, `STUDIO_AGX_INBOX` | Optional trusted local import directories |
+
+Use Python 3.11 or newer, rsync, sshpass, SSH with pinned host keys, and FFmpeg with H.264 encoding. Restrict local state and credential access to the Studio service account. The local archive holds review clips and receipts. Keep it backed up alongside the review database. The 5090 archive holds raw copies, source manifests and per-file SHA-256 inventories. Only a complete, verified copy is renamed into place. Identical retries reuse the destination. A conflicting destination remains unchanged. The capacity check reserves 5 GiB. Originals are retained.
+
+- ckw and the Orin inbox accept finalized `episode-NNNNNN.sqlite3` files. Hand or wrist JPEG samples, optional top images, timestamps, counts and decoded review frame counts are checked. A preview uses the average recorded frame rate. Consult the original database for timing and non-video sensor streams. The most recent ckw note and verdict are mirrored by exact index and save timestamp.
+- Thor requires the recorder's completed conversion snapshot and a matching dataset directory. The worker reads only the named dataset and checks source and staging inventories, frame counts, both camera spans and decoded clips.
+- The AGX inbox accepts an imported `studio_YYYYMMDD_HHMMSS_abcdefgh` directory ending in eight lowercase hex digits. Supply `head.mp4`, `left_wrist.mp4`, `right_wrist.mp4` and a final `completed.json` containing the matching episode_id, task, frames, phase completed and package_summary.result PASS. Publish the complete package atomically. Inbox support alone does not transfer remote device files.
+
+New verified records receive an independent archive dataset ID. The worker creates one unassigned v1 task per episode and logs the change in one transaction. Retries skip every existing task version, including finished and reopened work. Assignment, human verdicts and training approval remain separate. The scanner-owned catalog stays untouched. Archived clips are served through the authenticated review media route with checksum and range checks.
+
+To roll back, stop the archive timer and let any active transfer finish. Restore the previous LAN and review services together. Preserve the archive and review files for forward recovery. Older builds cannot resolve archive dataset IDs.
 
 ## Build
 

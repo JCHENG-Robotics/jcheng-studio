@@ -1,0 +1,120 @@
+"""Local review copies for verified captures, separate from the scan-owned catalog."""
+from contextlib import closing
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+
+PREFIX = "studio-archive:"
+KEY = re.compile(r"[0-9a-f]{64}")
+CAMERA = re.compile(r"observation\.images\.[a-z0-9_]{1,40}")
+TARGETS = ("orin-ckw", "thor", "orin-ti5robot", "titan-agx")
+
+
+def sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def state_root():
+    value = os.environ.get("STUDIO_ARCHIVE_STATE")
+    return Path(value) if value else None
+
+
+def clip(root, key, index, camera):
+    if not KEY.fullmatch(key) or not CAMERA.fullmatch(camera) or type(index) is not int or index < 0:
+        raise ValueError("bad archive clip")
+    path = root / "ready" / key / "videos" / camera / f"{index}.mp4"
+    if not path.is_file() or path.resolve() != path.absolute():
+        raise ValueError("unavailable archive clip")
+    return path
+
+
+def media(dataset, index, camera, fingerprint):
+    """Only called after the normal review actor and task checks."""
+    root = state_root()
+    key = dataset.removeprefix(PREFIX)
+    if not root or not dataset.startswith(PREFIX):
+        raise ValueError("archive unavailable")
+    path = clip(root, key, index, camera)
+    group = json.loads((root / "ready" / key / "group.json").read_text())
+    episode = group["episodes"][index]
+    if (group["id"] != dataset or episode["id"] != index or episode["fingerprint"] != fingerprint
+            or sha256(path) != episode["views"][camera]["sha256"]):
+        raise ValueError("archive clip changed")
+    return path
+
+
+def published(root):
+    """A directory becomes visible only after successful destination verification."""
+    if not root:
+        return []
+    groups = []
+    initial_path = root / "initial.json"
+    try:
+        initial = json.loads(initial_path.read_text()) if initial_path.is_file() else {}
+    except (ValueError, OSError):
+        initial = {}
+    for path in sorted((root / "ready").glob("*/group.json")):
+        key = path.parent.name
+        if not KEY.fullmatch(key) or path.resolve() != path.absolute():
+            continue
+        try:
+            group = json.loads(path.read_text())
+            if group["id"] != PREFIX + key or group["archiveTarget"] not in TARGETS:
+                continue
+            for index, episode in enumerate(group["episodes"]):
+                if episode["id"] != index or episode["sourceBatch"] != group["id"]:
+                    raise ValueError("bad group")
+                for camera, view in episode["views"].items():
+                    info = clip(root, key, index, camera).stat()
+                    if [info.st_size, info.st_mtime_ns] != view["fileStat"]:
+                        raise ValueError("archive clip changed")
+            if group["archiveTarget"] == "orin-ckw" and key in initial:
+                first = initial[key]
+                group["episodes"][0].update(verdict=first["verdict"], note=first["note"],
+                                             initialRevision=first["revision"], initialAt=first["updated_at"])
+            groups.append(group)
+        except (ValueError, OSError, KeyError, AttributeError, TypeError):
+            continue
+    return groups
+
+
+def status():
+    root = state_root()
+    if not root:
+        return None
+    try:
+        data = json.loads((root / "status.json").read_text())
+        return {k: data[k] for k in ("at", "archived", "held", "sources")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"unavailable": True}
+
+
+def enqueue(workflow):
+    """Only newly archived, structurally valid groups. No human impersonation."""
+    catalog = workflow.catalog()
+    if not catalog:
+        return 0, 0
+    inserted = 0
+    with closing(workflow.connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        for dataset, info in catalog.items():
+            check = info.get("registration")
+            if not dataset.startswith(PREFIX) or not check or check["issues"] or not info["episodes"]:
+                continue
+            previous = dict(db.execute("SELECT episode,fingerprint FROM work WHERE dataset=?", (dataset,)))
+            if any(i not in info["episodes"] or info["episodes"][i]["fingerprint"] != fp
+                   for i, fp in previous.items()):
+                raise ValueError("archived task source changed")
+            jobs = [(dataset, i, e["fingerprint"], e["batchId"]) for i, e in info["episodes"].items()
+                    if i not in previous]
+            if jobs:
+                db.executemany("""INSERT INTO work(dataset,episode,fingerprint,batch,version,plan,status)
+                                  VALUES(?,?,?,?,1,'capture','queued')""", jobs)
+                workflow.audit(db, "Studio 自动入库", "归档后建立待派发任务", f"{dataset} · {len(jobs)} 条")
+                inserted += len(jobs)
+        queued = db.execute("SELECT count(*) FROM work WHERE dataset GLOB ? AND status='queued'",
+                            (PREFIX + "*",)).fetchone()[0]
+    return inserted, queued

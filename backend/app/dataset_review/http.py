@@ -11,6 +11,7 @@ from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 
 from .workflow import Workflow, WorkflowError
+from . import archive_store
 
 
 COOKIE = "studio_qc_access"
@@ -176,6 +177,12 @@ def serve(handler, database, groups, preview, *, post=False, evidence=None):
             view = result["views"].get(camera)
             if not view:
                 raise WorkflowError("此视角的录像暂不可用", 404)
+            if dataset.startswith(archive_store.PREFIX):
+                try:
+                    path = archive_store.media(dataset, result["episode"], camera, result["fingerprint"])
+                except (ValueError, OSError, IndexError, KeyError, TypeError) as exc:
+                    raise WorkflowError("归档录像校验失败，已暂停播放", 409) from exc
+                return send_video(handler, path)
             if view.get("preview"):
                 path = view["preview"]
                 if not re.fullmatch(r"episode-media/(?:[\w-]+/)?[\w.-]+\.mp4", path):

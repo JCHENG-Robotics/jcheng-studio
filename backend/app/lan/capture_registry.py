@@ -10,6 +10,7 @@ import sqlite3
 from app.adapters.capture_targets import TARGETS
 from app.adapters.capture_web import CaptureWebError
 from app.api import ckw_review
+from app.dataset_review import archive_store
 from app.dataset_review.registration import (
     catalog_groups, digest, identifier, initial, inspect_groups, number,
 )
@@ -179,11 +180,11 @@ def register(path, devices, inputs):
         sources.append({**report, "target": target, "label": TARGETS[target], "batches": batches})
     available = isinstance(catalog, dict) and isinstance(catalog.get("groups"), list) and not catalog.get("error")
     checks = {}
-    if available:
+    if available or archive_store.state_root():
         try:
-            groups = catalog_groups(catalog)
+            groups = catalog_groups(catalog if available else {"groups": []})
             checks = inspect_groups(groups)
-        except (ValueError, TypeError):
+        except (AttributeError, KeyError, ValueError, TypeError):
             available, groups = False, []
             links = batch_links(snapshots, None)
         by_id = {group["id"]: group for group in groups}
@@ -191,10 +192,19 @@ def register(path, devices, inputs):
             if not check["issues"]:
                 records.append(dict(check, source="shared", dataset=dataset))
             group = by_id[dataset]
-            shared.append({**_summary(check), "dataset": dataset if not dataset.startswith("/") else "",
+            shared.append({**_summary(check), "archived": dataset.startswith(archive_store.PREFIX), "dataset": dataset if not dataset.startswith("/") else "",
                            "title": group.get("name") or group.get("task") or "共享数据集"})
+    for source in sources:
+        for batch in source["batches"]:
+            dataset = archive_store.PREFIX + batch["batchId"]
+            check = checks.get(dataset)
+            if check and not check["issues"]:
+                batch.update(archiveDataset=dataset, archiveRevision=check["revision"])
     for snapshot, link in zip(snapshots, links):
-        if link["status"] == "matched":
+        archived = archive_store.PREFIX + digest("thor", "snapshot", link["batch"])
+        if archived in checks and link["status"] != "invalid":
+            link.update(status="archived", dataset=archived)
+        if link["status"] in ("matched", "archived"):
             check = checks.get(link["dataset"])
             if check and check["issues"]:
                 del link["dataset"]
@@ -214,7 +224,9 @@ def register(path, devices, inputs):
             archive["navigation"] = {"dataset": link["dataset"], "revision": link["registrationRevision"]}
         records.append(archive)
     _persist(path, scanned, records)
+    archive = archive_store.status()
     return {"batches": links, "invalid": invalid, "registry": {
+        "archive": archive,
         "scanned": scanned, "sources": sources, "available": available, "groups": shared,
         "catalogTime": catalog.get("scannedAt") if available else None}}
 
