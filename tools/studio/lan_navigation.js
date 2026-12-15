@@ -15,24 +15,28 @@ if (typeof crypto.randomUUID !== "function") {
 // Installed only in the LAN Studio shell by the deployment.
 document.documentElement.dataset.studioSharedReview = "1";
 
+// Only the direct loopback entry needs the separate review process.
+if (window.location.hostname !== "127.0.0.1") {
+  document.documentElement.dataset.studioIntegrated = "1";
+  if (!window.location.hash) {
+    const { pathname, search } = window.location;
+    const entry = pathname === "/" ? "/data-review?view=home" : pathname + search;
+    window.history.replaceState(window.history.state, "", "/#" + entry);
+  }
+  return;
+}
+
 const reviewViews = new Set([
   "home", "catalog", "mine", "pool", "dispatch", "approvals", "history", "accounts", "training", "exports", "frames",
 ]);
 
 function openReviewFromStudio() {
-  const local = window.location.hostname === "127.0.0.1";
-  if (!local && !window.location.hash && window.location.pathname === "/") {
-    window.location.replace("/review-workbench/");
-    return;
-  }
   const route = new URL(window.location.hash.slice(1) || window.location.pathname, window.location.origin);
   if (route.pathname !== "/data-review" || route.searchParams.has("batch")) return;
-  const requested = route.searchParams.get("view");
-  const settings = local && requested === "settings";
-  const destination = local
-    ? new URL(settings ? "http://127.0.0.1:4178/review-workbench/" : "http://127.0.0.1:4178/review-workbench/shared.html")
-    : new URL("/review-workbench/", window.location.origin);
-  destination.searchParams.set("view", settings ? "settings" : requested === "database" || (local && !requested)
+  const requested = route.searchParams.get("view") || route.searchParams.get("tab");
+  const settings = requested === "settings";
+  const destination = new URL(settings ? "http://127.0.0.1:4178/review-workbench/" : "http://127.0.0.1:4178/review-workbench/shared.html");
+  destination.searchParams.set("view", settings ? "settings" : requested === "database" || !requested
     ? "catalog" : reviewViews.has(requested) ? requested : "mine");
   const dataset = route.searchParams.get("dataset");
   if (dataset) destination.searchParams.set("dataset", dataset);

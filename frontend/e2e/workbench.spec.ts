@@ -1,0 +1,89 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+const batch = "thor-piper_20261215_123456";
+const revision = "piper_20261215_123456";
+const dataset = "shared:测试&录制+01";
+const catalog = ["first", dataset].map(id => ({
+  id, name: id, scenario: "实验室", task: "放置", assigned: 0, episodeCount: 1,
+}));
+
+async function lab(page: Page) {
+  // Only load the built frontend. The mock server on loopback supplies device APIs.
+  const html = readFileSync("dist/index.html", "utf8").replace("<html ", "<html data-studio-integrated data-studio-shared-review ");
+  await page.route(/\/$/, route => route.request().isNavigationRequest()
+    ? route.fulfill({ contentType: "text/html", body: html }) : route.continue());
+  await page.route("**/review-workbench/api/shared-qc/state?*", route => route.fulfill({ json: {
+    actor: { name: "QA", role: "reviewer" }, datasets: catalog, tasks: [], requests: [],
+    batches: [], learning: { status: "missing" }, frameEpisodes: [],
+  }}));
+  await page.route("**/_studio-lan/capture-batches", route => route.fulfill({ json: {
+    batches: [{ batch, revision, title: "测试采集", count: 1, status: "matched", dataset }], invalid: [],
+  }}));
+  await page.route("**/_studio-lan/thor-datasets/*.json", route => route.fulfill({ json: {
+    schema: "studio.dataset-qc-preview.v1",
+    dataset: { id: batch, revision, title: "测试采集", platform: "Thor", dateLabel: "", format: "LeRobot",
+      sample: false, training: "pending" },
+    batches: [{ id: batch, name: "托盘", timeLabel: "" }],
+    episodes: [{ id: 0, batchId: batch, sourceId: 0, frames: 10, technical: "pending", verdict: "pending", note: "", views: {} }],
+  }}));
+  await page.route("**/api/ckw-review/episodes", route => route.fulfill({ json: [
+    { review: null }, { review: { verdict: "pass" } }, { review: { verdict: "pending" } },
+  ] }));
+  await page.route("**/api/capture/targets", route => route.fulfill({ json: { targets: [
+    { id: "orin-ckw", label: "本机", configured: false }, { id: "thor", label: "Thor", configured: false },
+  ] }}));
+}
+
+test("LAN navigation stays in Studio and preserves the exact shared dataset", async ({ page }) => {
+  await lab(page);
+  const documents: string[] = [];
+  const writes: string[] = [];
+  page.on("request", request => {
+    if (request.resourceType() === "document") documents.push(request.url());
+    if (request.method() !== "GET") writes.push(request.url());
+  });
+  await page.goto("/#/data-review?tab=database");
+  await expect(page.getByRole("heading", { name: "数据总库", exact: true })).toBeVisible();
+  await page.getByRole("row").filter({ hasText: dataset }).getByRole("link", { name: "质检" }).click();
+  await expect(page.getByLabel("数据集", { exact: true })).toHaveValue(dataset);
+  await page.getByLabel("数据集", { exact: true }).selectOption("first");
+  await expect(page).toHaveURL(/dataset=first/);
+  await page.getByRole("link", { name: "采集批次" }).click();
+  await expect(page.getByText("3 个回合，1 个已有初审结论")).toBeVisible();
+  await page.getByRole("link", { name: "批次回放" }).click();
+  await expect(page.getByText("历史初审 · 只读")).toBeVisible();
+  await expect(page.getByRole("button", { name: "记录审核" })).toHaveCount(0);
+  await page.getByRole("link", { name: "打开共享任务池" }).click();
+  await expect(page.getByLabel("数据集", { exact: true })).toHaveValue(dataset);
+  await page.goBack();
+  await page.getByRole("link", { name: "返回数据总库" }).click();
+  await expect(page.getByRole("heading", { name: "数据总库", exact: true })).toBeVisible();
+  expect(documents).toHaveLength(1);
+  expect(writes).toEqual([]);
+});
+
+test("missing dataset, unknown batch and absent host never silently select a replacement", async ({ page }) => {
+  await lab(page);
+  await page.goto("/#/data-review?view=pool&dataset=removed");
+  await expect(page.getByText(/指定数据集未入库/)).toBeVisible();
+  await expect(page.getByLabel("数据集", { exact: true })).toHaveCount(0);
+  await page.goto("/#/data-review?batch=wrong");
+  await expect(page.getByText(/无法识别此采集批次/)).toBeVisible();
+  await page.goto("/#/capture-workbench?target=removed");
+  await expect(page.getByText(/原采集主机不可用/)).toBeVisible();
+  await page.getByRole("combobox", { name: "采集主机" }).selectOption("thor");
+  await expect(page).toHaveURL(/target=thor/);
+  await page.getByRole("link", { name: "查看采集批次" }).click();
+  await page.getByRole("link", { name: "数据采集", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "采集主机" })).toHaveValue("thor");
+});
+
+test("a phone can navigate from the overview to the capture batch index", async ({ page }) => {
+  await lab(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/data-review?view=home");
+  await page.getByRole("main").getByRole("link", { name: "采集批次" }).click();
+  await expect(page.getByRole("link", { name: "打开共享任务池" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+});

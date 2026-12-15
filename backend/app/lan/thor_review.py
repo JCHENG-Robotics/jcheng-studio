@@ -11,6 +11,8 @@ import tempfile
 
 from starlette.responses import FileResponse, JSONResponse
 
+from .capture_batches import batch_links
+
 ROOT = Path(os.environ.get("STUDIO_LAN_STATE", Path.home() / ".config/jcheng/studio-lan"))
 SOURCE = os.environ.get("STUDIO_THOR_SOURCE", "/home/ums-piper/piper_datasets/studio")
 INTAKE_SOURCE = os.environ.get("STUDIO_5090_SOURCE", "/home/ums-5090/studio-intake")
@@ -137,10 +139,36 @@ def create_review():
         return known.get(batch)
 
     CACHE.mkdir(mode=0o700, exist_ok=True)
+    def capture_batches():
+        catalog = None
+        if INTAKE_CATALOG:
+            try:
+                catalog = json.loads(INTAKE_CATALOG.read_text())
+            except (OSError, ValueError):
+                LOG.warning("Shared intake catalog unavailable")
+        snapshots = []
+        invalid = []
+        for path in [SNAPSHOT, *sorted(REGISTRY.glob("*.json"), reverse=True)]:
+            batch = "thor-tray-20261212" if path == SNAPSHOT else path.stem
+            if not re.fullmatch(BATCH, batch) or not path.is_file() or path.is_symlink():
+                continue
+            try:
+                payload = checked_snapshot(path)
+                if payload["dataset"]["id"] != batch or not payload["dataset"].get("title"):
+                    raise ValueError("snapshot identity mismatch")
+                snapshots.append(payload)
+            except (ValueError, TypeError, KeyError, OSError, AttributeError):
+                invalid.append(batch)
+        return {"batches": batch_links(snapshots, catalog), "invalid": invalid}
+
     encoder = asyncio.Lock()
 
     async def route(scope, receive, send):
         path = scope["path"]
+        if path == "/_studio-lan/capture-batches":
+            payload = await asyncio.to_thread(capture_batches)
+            await JSONResponse(payload, headers={"Cache-Control": "no-store"})(scope, receive, send)
+            return True
         if path == "/catalog-intake-5090.json" and INTAKE_CATALOG and INTAKE_CATALOG.is_file():
             await FileResponse(INTAKE_CATALOG, media_type="application/json",
                                headers={"Cache-Control": "no-store"})(scope, receive, send)
@@ -149,7 +177,10 @@ def create_review():
             batches = {"thor-tray-20261212", *(p.stem for p in REGISTRY.glob("*.json") if re.fullmatch(BATCH, p.stem))}
             items = []
             for batch in sorted(batches, reverse=True):
-                _, payload, episodes = get_snapshot(batch)
+                selected = get_snapshot(batch)
+                if selected is None:
+                    continue
+                _, payload, episodes = selected
                 items.append({**payload["dataset"], "episodeCount": len(episodes)})
             await JSONResponse(items, headers={"Cache-Control": "no-store"})(scope, receive, send)
             return True

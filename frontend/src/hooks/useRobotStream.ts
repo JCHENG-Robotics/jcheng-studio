@@ -138,6 +138,7 @@ export function useRobotStream(): void {
 
     return () => {
       disposed = true;
+      store.setWsConnected(false);
       if (stateRetry !== undefined) window.clearTimeout(stateRetry);
       if (eventRetry !== undefined) window.clearTimeout(eventRetry);
       if (pollTimer !== undefined) window.clearTimeout(pollTimer);

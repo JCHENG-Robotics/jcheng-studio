@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { CaptureConsole } from "../features/dataset-qc/CaptureConsole";
-import { workbenchHref } from "../components/WorkbenchSidebar";
+import { captureKey, integrated } from "../workbenchNavigation";
 import { CollectionWorkspace } from "../features/dataset-qc/CollectionWorkspace";
 import { OrinCaptureSession } from "./OrinCaptureSession";
 
 const DEFAULT_TARGET = "orin-ckw";
-const CAPTURE_TARGET_KEY = "studio.capture-target";
 
 function CollectionLive() {
   const [search, setSearch] = useSearchParams();
@@ -25,13 +24,12 @@ function CollectionLive() {
     return () => { current = false; };
   }, [refresh]);
 
-  const requested = search.get("target") ?? sessionStorage.getItem(CAPTURE_TARGET_KEY) ?? DEFAULT_TARGET;
-  const target = targets?.find((item) => item.id === requested)
-    ?? targets?.find((item) => item.id === DEFAULT_TARGET)
-    ?? targets?.[0];
+  const requested = search.get("target") ?? sessionStorage.getItem(captureKey) ?? DEFAULT_TARGET;
+  const target = targets?.find((item) => item.id === requested);
+  const unavailable = targets && !target;
   const selected = target?.id ?? requested;
   useEffect(() => {
-    if (target) sessionStorage.setItem(CAPTURE_TARGET_KEY, target.id);
+    if (target) sessionStorage.setItem(captureKey, target.id);
   }, [target]);
   const select = (value: string) => setSearch((previous) => {
     const next = new URLSearchParams(previous);
@@ -44,16 +42,17 @@ function CollectionLive() {
       <div className="qc-ops-body qc-capture-target-bar">
         <label>采集主机
           <select aria-label="采集主机" value={selected} disabled={!targets} onChange={(event) => select(event.target.value)}>
+            {unavailable && <option value={requested} disabled>请选择采集主机</option>}
             {(targets ?? [{ id: selected, label: "正在读取采集主机", configured: false }]).map((item) =>
               <option key={item.id} value={item.id}>{item.label}{targets && !item.configured ? "（待接入）" : ""}</option>)}
           </select>
         </label>
         {problem && <div role="alert">{problem} <button className="qc-button" onClick={() => setRefresh((n) => n + 1)}>重试</button></div>}
-        {document.documentElement.hasAttribute("data-studio-shared-review") &&
-          <a className="qc-button" href={workbenchHref("home")}>数据工作台</a>}
+        {unavailable && <span role="alert">原采集主机不可用，请手动选择。</span>}
+        {integrated() && <Link className="qc-button" to="/data-review?view=batches">查看采集批次</Link>}
       </div>
     </section>
-    {target?.configured
+    {unavailable ? null : target?.configured
       ? <OrinCaptureSession key={target.id} target={target.id} label={target.label} />
       : <CaptureConsole ercsCapture={target?.id === "titan-agx"} handCamera={target?.id === "orin-ckw"}
           singleWrist={target?.id === "thor" || target?.id === "orin-ti5robot"}
@@ -66,6 +65,7 @@ function CollectionLive() {
 export function DataCapture() {
   return <CollectionWorkspace homeTo="/" live={<CollectionLive />}>
     <Link className="qc-button qc-top-secondary" to="/">设备选择</Link>
-    <Link className="qc-button" to="/data-review">数据审查工作台</Link>
+    {integrated() ? <Link className="qc-button" to="/data-review?view=catalog">数据总库</Link> :
+      <Link className="qc-button" to="/data-review">数据审查工作台</Link>}
   </CollectionWorkspace>;
 }

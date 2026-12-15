@@ -1,14 +1,16 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "../features/dataset-qc/Icons";
+import { capturePath, integrated, reviewHref } from "../workbenchNavigation";
 import "./WorkbenchSidebar.css";
 
-export type WorkbenchDestination = "home" | "capture" | "devices" | "dispatch" | "pool" | "mine"
+export type WorkbenchDestination = "home" | "capture" | "batches" | "devices" | "dispatch" | "pool" | "mine"
   | "approvals" | "training" | "accounts" | "history" | "frames" | "catalog" | "exports";
 
 export const workbenchGroups: Array<{ label: string; description: string; pages: Array<{ id: WorkbenchDestination; label: string; icon: IconName }> }> = [
   { label: "设备调试区", description: "选择设备，进入对应的调试工作台。", pages: [{ id: "devices", label: "设备选择", icon: "layers" }] },
   { label: "数据工作区", description: "录制采集回合，浏览已入库的数据集。", pages: [
     { id: "capture", label: "数据采集", icon: "video" },
+    ...(integrated() ? [{ id: "batches", label: "采集批次", icon: "collection" } as const] : []),
     { id: "catalog", label: "数据总库", icon: "database" },
   ] },
   { label: "质检", description: "认领或派发质检任务，核查帧级证据并复审。", pages: [
@@ -26,11 +28,15 @@ export const workbenchGroups: Array<{ label: string; description: string; pages:
   ] },
 ];
 
-export function workbenchHref(destination: WorkbenchDestination, query = new URLSearchParams()) {
+export function workbenchHref(destination: WorkbenchDestination, query = new URLSearchParams(), target?: string) {
   const workbenchIsSeparate = window.location.port === "4178";
   const studio = workbenchIsSeparate ? "http://127.0.0.1:18806" : "";
   if (destination === "devices") return studio + "/#/?view=devices";
-  if (destination === "capture") return studio + "/#/capture-workbench";
+  if (destination === "capture") return studio + "/#" + capturePath(target);
+  if (integrated()) {
+    const dataset = query.get("dataset");
+    return reviewHref(destination, dataset && destination !== "batches" && destination !== "home" ? { dataset } : {});
+  }
   const params = new URLSearchParams(query);
   params.set("view", destination);
   return (window.location.port === "18806" ? "http://127.0.0.1:4178" : "") + `/review-workbench/shared.html?${params}`;

@@ -11,6 +11,7 @@ import { usePreferences, useRobotStore } from "../store/robotStore";
 import { getSessionId } from "../session";
 import { Button, SourceBadge, StatusChip } from "./ui";
 import { WorkbenchSidebar, workbenchHref } from "./WorkbenchSidebar";
+import { captureKey, capturePath, targetForDevice } from "../workbenchNavigation";
 import { DeviceSidebar } from "../pages/devices/DeviceSidebar";
 
 function connectionTone(state: string | undefined): "ok" | "warning" | "fault" | "neutral" {
@@ -67,6 +68,10 @@ export function AppShell() {
   const surfaceMatch = useMatch("/devices/:deviceId/*");
   const exactMatch = useMatch("/devices/:deviceId");
   const currentDeviceId = surfaceMatch?.params.deviceId ?? exactMatch?.params.deviceId;
+  const captureTarget = targetForDevice(currentDeviceId);
+  useEffect(() => {
+    if (captureTarget) sessionStorage.setItem(captureKey, captureTarget);
+  }, [captureTarget]);
   const currentDevice = currentDeviceId
     ? catalog?.devices.find((device) => device.id === currentDeviceId) ?? null
     : null;
@@ -121,7 +126,7 @@ export function AppShell() {
   const sharedWorkbench = document.documentElement.hasAttribute("data-studio-shared-review");
   return (
     <div className={`app-shell density-${preferences.density}`}>
-      {sharedWorkbench ? <WorkbenchSidebar page="devices" href={workbenchHref}
+      {sharedWorkbench ? <WorkbenchSidebar page="devices" href={page => workbenchHref(page, undefined, captureTarget)}
         deviceItems={currentDevice ? <div className="qc-lan-device-links"><DeviceSidebar device={currentDevice} /></div> : undefined} /> :
       <aside className="studio-rail">
         <Link to="/" className="brand">
@@ -137,7 +142,7 @@ export function AppShell() {
             设备选择
           </Link>
           <Link to="/data-review" className="nav-link">数据审查工作台</Link>
-          <Link to="/capture-workbench" className="nav-link">数据采集工作台</Link>
+          <Link to={capturePath(captureTarget)} className="nav-link">数据采集工作台</Link>
         </nav>
 
         {currentDevice && <DeviceSidebar device={currentDevice} />}

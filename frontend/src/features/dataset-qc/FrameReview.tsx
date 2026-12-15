@@ -1,3 +1,4 @@
+import { sharedApi } from "../../workbenchNavigation";
 import { useEffect, useRef, useState } from "react";
 
 const labels: Record<string, string> = {
@@ -124,7 +125,7 @@ export function FrameReview({ data, mediaQuery }: { data: FrameData; mediaQuery:
           onLoadedMetadata={event => { event.currentTarget.currentTime = (frame+0.2)/data.fps; }}
           onEnded={() => jump(data.frames-1)}
           onError={() => setErrors(current => [...new Set([...current,camera])])}
-          src={`./api/shared-qc/frame-media?${mediaQuery}&camera=${encodeURIComponent(camera)}`} />
+          src={`${sharedApi()}frame-media?${mediaQuery}&camera=${encodeURIComponent(camera)}`} />
         <small>{errors.includes(camera) ? "录像加载失败" : observed[camera] === undefined ? "正在读取画面" :
           `已显示 #${observed[camera]} · 原片 #${data.views[camera].first + observed[camera]}`}</small>
       </div>)}

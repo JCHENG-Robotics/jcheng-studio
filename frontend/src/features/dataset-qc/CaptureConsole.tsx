@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { integrated } from "../../workbenchNavigation";
 import { Link } from "react-router-dom";
 import type { CaptureDatasetKind, CaptureEpisode, CaptureStatus } from "../../api/types";
 import { Icon } from "./Icons";
@@ -63,7 +64,7 @@ function EpisodeRow({ episode, onSave, busy, readOnly, reviewLink }: {
   }
   return <>
     <tr>
-      <th scope="row">回合 {episode.index}</th><td>{reviewLink ? <Link to={reviewLink}>{episode.task} · 审核</Link> : episode.task}{episode.dataset_kind === "dual" && <div className="qc-form-note">
+      <th scope="row">回合 {episode.index}</th><td>{reviewLink ? <Link to={reviewLink}>{episode.task} · {integrated() ? "采集初审" : "审核"}</Link> : episode.task}{episode.dataset_kind === "dual" && <div className="qc-form-note">
         {episode.accepted_teleop_events == null ? "动作未核验" :
           episode.accepted_teleop_events === 0 ? "无已接收的遥操作动作" : `已接收遥操作动作 · ${episode.accepted_teleop_events} 条`}
       </div>}</td><td>{episode.frames}</td>
@@ -282,8 +283,8 @@ export function CaptureConsole({
           {conversion?.message && <p className="qc-form-note">{conversion.message}</p>}
           {conversion?.output && <p className="qc-capture-path">转换输出 · {conversion.output}</p>}
           {conversionDone && status?.next_batch_ready && <p className="qc-form-note">
-            已登记到数据总库。重新连接设备即可开始下一批。
-            {conversion?.batch && <> <a href={`/#/data-review?batch=${conversion.batch}`}>打开本批审核</a></>}
+            {integrated() ? "采集端已完成转换，请核对共享入库状态。" : "已登记到数据总库。重新连接设备即可开始下一批。"}
+            {conversion?.batch && <> <a href={`/#/data-review?batch=${encodeURIComponent(conversion.batch)}`}>{integrated() ? "查看本批与共享任务" : "打开本批审核"}</a></>}
           </p>}
           {conversionDone && !status?.next_batch_ready && <p className="qc-form-note">本次采集已收尾。重新录制前需要重启采集服务。</p>}
           {progress?.active && <div className="qc-capture-progress">

@@ -837,7 +837,15 @@ async def ws_events(websocket: WebSocket) -> None:
                     return
                 await websocket.send_json(item)
                 after = max(after, int(item["seq"]))
-            await asyncio.sleep(0.25)
+            # No events means no send to detect a closed browser. Observe the
+            # disconnect while retaining the fixed poll interval for live tabs.
+            try:
+                async with asyncio.timeout(0.25):
+                    while True:
+                        if (await websocket.receive())["type"] == "websocket.disconnect":
+                            return
+            except TimeoutError:
+                pass
     except WebSocketDisconnect:
         return
     except Exception:

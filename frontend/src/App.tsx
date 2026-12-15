@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
-import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
+import { integrated } from "./workbenchNavigation";
 import { AppShell } from "./components/AppShell";
 import { AuthGate } from "./components/AuthGate";
 import { DeviceCatalogProvider } from "./devices/DeviceCatalog";
@@ -10,6 +11,7 @@ import { DeviceWorkspace } from "./pages/devices/DeviceWorkspace";
 
 import type { QcSnapshot } from "./features/dataset-qc/model";
 
+const ReviewWorkspace = lazy(() => import("./pages/ReviewWorkspace"));
 const DataReview = lazy(() => import("./pages/DataReview").then(({ DataReview }) => ({ default: DataReview })));
 const CkwReview = lazy(() => import("./pages/CkwReview").then(({ CkwReview }) => ({ default: CkwReview })));
 const DataCapture = lazy(() => import("./pages/DataCapture").then(({ DataCapture }) => ({ default: DataCapture })));
@@ -100,10 +102,21 @@ function StudioRoutes() {
   );
 }
 
+function WorkspaceRoutes() {
+  const location = useLocation();
+  // Shared QC uses its own cookie and role checks. Do not open robot streams here.
+  if (integrated() && location.pathname === "/data-review" && !new URLSearchParams(location.search).has("batch")) {
+    return <Suspense fallback={<p role="status">正在加载工作区…</p>}>
+      <ReviewWorkspace search={location.search} />
+    </Suspense>;
+  }
+  return <StudioRoutes />;
+}
+
 export default function App() {
   return (
     <AuthGate>
-      <StudioRoutes />
+      <WorkspaceRoutes />
     </AuthGate>
   );
 }

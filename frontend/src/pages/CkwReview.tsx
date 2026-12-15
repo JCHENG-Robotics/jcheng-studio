@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { integrated } from "../workbenchNavigation";
+import { WorkbenchSidebar, workbenchHref } from "../components/WorkbenchSidebar";
 import { contextHeaders } from "../api/context";
 import { WorkspaceBrand } from "../features/dataset-qc/WorkspaceBrand";
 import "../features/dataset-qc/workspace.css";
@@ -217,18 +219,21 @@ export function CkwReview() {
     return () => { window.clearInterval(timer); request.abort(); };
   }, [reload]);
 
-  return <div className="qc-workspace">
-    <aside className="qc-sidebar"><WorkspaceBrand homeTo="/" /></aside>
+  return <div className={integrated() ? "qc-workspace qc-workspace-shared" : "qc-workspace"}>
+    {integrated() ? <WorkbenchSidebar page="batches" href={page => workbenchHref(page, undefined, "orin-ckw")} /> :
+      <aside className="qc-sidebar"><WorkspaceBrand homeTo="/" /></aside>}
     <div className="qc-content">
       <header className="qc-topbar">
         <div className="qc-breadcrumb"><span>数据审查工作台</span></div>
         <nav className="qc-topbar-actions" aria-label="工作台导航">
-          <Link className="qc-button" to="/data-review">审核总览</Link>
-          <Link className="qc-button qc-top-secondary" to="/capture-workbench">采集工作台</Link>
+          {integrated() ? <Link className="qc-button" to="/data-review?view=batches">返回采集批次</Link> :
+            <Link className="qc-button" to="/data-review">审核总览</Link>}
+          <Link className="qc-button qc-top-secondary" to="/capture-workbench?target=orin-ckw">采集工作台</Link>
         </nav>
       </header>
       <main className="qc-main">
         <div className="qc-page-heading"><h1>本机 · ckw 回合审核</h1></div>
+        {integrated() && <p className="qc-form-note">这里的初审保存在 ckw 采集服务。正式质检与训练准入以共享数据总库为准。</p>}
         {error && <p className="qc-alert" role="alert">{error}</p>}
         <div className="qc-panel qc-ops-panel qc-ops-heading qc-ops-form">
           <label>筛选审核结论<select value={filter} onChange={(event) => {

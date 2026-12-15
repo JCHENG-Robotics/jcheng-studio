@@ -1,6 +1,15 @@
 # LAN web workbench
 
-The web console and review sidecar share a workbench sidebar. Devices remain in the Studio router, including the per-device tools and existing gateway controls. The review sidecar owns the shared catalog, claims, review revisions, training evidence and manifests.
+The LAN application uses Studio's hash router for devices, recording, batch playback and shared review. The review service still owns claims, review revisions, training evidence and manifests. The device gateway retains control authority.
+
+## Capture and review
+
+- Open `/#/data-review?view=home` for the overview. Older LAN bookmarks to `/review-workbench/` and `/review-workbench/shared.html` redirect into Studio. Both `tab=database` and `view=database` resolve to the catalog.
+- The device workspace links to its recorder through `/#/capture-workbench?target=...`. The recorder selection is scoped to the tab. An unknown target requires manual selection. Navigating to capture never starts a recording.
+- Open **采集批次** for Thor playback, per-browser historical counts and ckw initial review. LAN Thor playback is read-only. Browser history can be exported. ckw initial reviews remain keyed by episode and save time in the existing recorder database.
+- `GET /_studio-lan/capture-batches` reads local snapshots and the latest intake catalog. A unique match requires the same source episode IDs, frame counts, and both cameras' relative file paths and exact start and end times. Renaming a parent directory is supported. Missing, ambiguous, malformed or partial matches provide no shared task link. An index match only suggests a destination. It does not verify media bytes, copy decisions, create tasks or grant training approval.
+- A manager can use **批次派发** to plan work on the selected shared dataset. The task pool only contains tasks available to the current reviewer. An explicit dataset ID that has disappeared must be resolved in **数据总库**. No alternative dataset is selected implicitly for that link.
+- The LAN frontend calls `/review-workbench/api/shared-qc/` on the same origin, including media and downloads. The dedicated loopback review UI remains available to local operators. Keep the LAN launcher script, frontend assets and bridge from the same release. Restore the previous release as a unit for rollback. No database migration is needed.
 
 ## Build
 
@@ -22,7 +31,7 @@ python -m tools.serve_shared_review \
   --database /path/to/shared-review.sqlite3
 ```
 
-The sidecar is loopback-only. The LAN deployment must apply its subnet, Host and Origin admission before dispatching the `/review-workbench/` path to `app.dataset_review.lan_bridge.serve_review`. `/review-workbench/` is the landing page: the bridge and the sidecar both serve `shared.html` there instead of returning 404. Install `tools/studio/lan_navigation.js` as a synchronous script in the LAN Studio shell. Existing device and recording routes remain served by Studio. The existing catalog service can also mount `app.dataset_review.http.serve` in its loopback handler to keep its own intake and preview integration.
+The sidecar listens on loopback. Apply subnet, Host and Origin checks before dispatching requests to `app.dataset_review.lan_bridge.serve_review`. Load `tools/studio/lan_navigation.js` synchronously in the Studio shell. The standalone sidecar still serves `shared.html` for direct loopback clients. An existing catalog service may mount `app.dataset_review.http.serve` in its loopback handler to keep its own intake and preview integration.
 
 ## Access and training export
 
