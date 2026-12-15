@@ -1,16 +1,21 @@
-import { WorkbenchSidebar, workbenchGroups, workbenchHref, type WorkbenchDestination } from "../components/WorkbenchSidebar";
+import { WorkbenchSidebar, accessibleGroups, workbenchHref, type WorkbenchDestination } from "../components/WorkbenchSidebar";
+import { useAuth } from "../components/AuthGate";
+import { ServicePanel } from "../features/dataset-qc/ServicePanel";
 import { Icon } from "../features/dataset-qc/Icons";
 import { SharedReview, sharedPages, type SharedPage } from "../features/dataset-qc/SharedReview";
 import { integrated, reviewView } from "../workbenchNavigation";
 import { CaptureBatches } from "../features/dataset-qc/CaptureBatches";
 import "../features/dataset-qc/workspace.css";
 
-type WorkbenchPage = SharedPage | "home" | "batches";
+type WorkbenchPage = SharedPage | "home" | "batches" | "services";
 
 export default function ReviewWorkspace({ search }: { search: string }) {
+  const { actor } = useAuth();
+  const workbenchGroups = accessibleGroups(actor);
   const requested = new URLSearchParams(search);
   const view = integrated() ? reviewView(requested) : requested.get("view");
-  const page: WorkbenchPage = integrated() && view === "batches" ? "batches" : sharedPages.find(item => item.id === view)?.id ?? "home";
+  const wanted: WorkbenchPage = view === "services" ? "services" : integrated() && view === "batches" ? "batches" : sharedPages.find(item => item.id === view)?.id ?? "home";
+  const page = workbenchGroups.some(group => group.pages.some(item => item.id === wanted)) ? wanted : "home";
   const href = (target: WorkbenchDestination) => workbenchHref(target, requested);
   const current = workbenchGroups.flatMap(group => group.pages).find(item => item.id === page);
   return <div className="qc-lan-shell">
@@ -32,7 +37,7 @@ export default function ReviewWorkspace({ search }: { search: string }) {
             <a href={href(item.id)}><Icon name={item.icon} /><span>{item.label}</span><Icon name="chevron" size={15} /></a>
           </li>)}</ul>
         </section>)}
-      </div> : page === "batches" ? <CaptureBatches /> :
+      </div> : page === "batches" ? <CaptureBatches /> : page === "services" ? <ServicePanel /> :
         <SharedReview key={search} page={page} standalone query={requested} />}
     </main>
   </div>;

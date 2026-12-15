@@ -183,3 +183,73 @@ def test_real_clip_encode_and_verified_queue(tmp_path, monkeypatch):
     group, = store.published(root)
     assert len(group["episodes"][0]["views"]) == 2
     assert capture.run(root, cfg)["inserted"] == 0
+
+
+@pytest.mark.skipif(not shutil.which("rsync"), reason="rsync needed for local transport")
+def test_direct_sources_skip_history_verify_and_retry(setup, monkeypatch):
+    """Use real rsync and the normal inventory scripts over a local test transport."""
+    from tools import archive_direct as direct
+    root, cfg, _ = setup
+    transport = root.parent / "test-transport"
+    transport.write_text("""#!/usr/bin/env python3
+import os,shlex,sys
+args=sys.argv[1:]
+assert args.pop(0)=='local'
+if len(args)==1:
+    args=shlex.split(args[0])
+assert args[0] in ('rsync','python3')
+os.execvp(args[0],args)
+""")
+    transport.chmod(0o700)
+    monkeypatch.setattr(direct, "endpoint", lambda host, folder, key: (([str(transport)], host), folder))
+    orin = root.parent / "orin"
+    agx = root.parent / "agx"
+    orin.mkdir()
+    agx.mkdir()
+    recording(orin, 0, arm=True)
+    cfg["direct"] = {"orin-ti5robot": ("local", str(orin), ""), "titan-agx": ("local", str(agx), "")}
+    capture.run(root, cfg, baseline=True)
+    assert capture.run(root, cfg)["held"] == 2
+    assert capture.run(root, cfg, direct_baseline="orin-ti5robot") == 1
+    assert capture.run(root, cfg, direct_baseline="titan-agx") == 0
+    with pytest.raises(ValueError):
+        capture.run(root, cfg, direct_baseline="orin-ti5robot")
+    episode = recording(orin, 1, arm=True)
+    journal = Path(str(episode) + "-journal")
+    journal.touch()
+    pkg = agx / "studio_20260101_010101_abcd1234"
+    pkg.mkdir()
+    check = capture.run(root, cfg)
+    assert check["inserted"] == 0 and check["direct"]["orin-ti5robot"] == "unavailable"
+    journal.unlink()
+    for camera in ("head", "left_wrist", "right_wrist"):
+        (pkg / f"{camera}.mp4").write_bytes(b"test")
+    (pkg / "completed.json").write_text(json.dumps(dict(phase="completed", frames=4, task="sample",
+        episode_id=pkg.name, package_summary={"result": "PASS"})))
+    check = capture.run(root, cfg)
+    assert check["inserted"] == check["queued"] == check["archived"] == 2
+    assert check["held"] == 0
+    assert store.status()["direct"] == {"titan-agx": "ready", "orin-ti5robot": "ready"}
+    assert capture.run(root, cfg)["inserted"] == 0
+    episode.write_bytes(b"changed")
+    assert capture.run(root, cfg)["direct"]["orin-ti5robot"] == "held"
+    assert len(store.published(root)) == 2
+    (orin / "episode-000009.sqlite3").symlink_to(episode)
+    assert capture.run(root, cfg)["direct"]["orin-ti5robot"] == "unavailable"
+    assert not list(root.glob("incoming-*"))
+
+
+def test_direct_archive_config_is_explicit(tmp_path, monkeypatch):
+    from tools import archive_direct as direct
+    key = tmp_path / "identity"
+    key.touch()
+    name = "reader@example"
+    for host, path in (("-o@example", "/data"), (name, "/"), (name, "/a/../b"), (name, "relative")):
+        with pytest.raises(ValueError):
+            direct.endpoint(host, path, str(key))
+    monkeypatch.setenv("STUDIO_ARCHIVE_ORIN_HOST", name)
+    monkeypatch.setenv("STUDIO_ARCHIVE_ORIN_ROOT", "/data")
+    monkeypatch.setenv("STUDIO_ARCHIVE_ORIN_IDENTITY", str(key))
+    (ssh, host), folder = direct.endpoint(*direct.configured()["orin-ti5robot"])
+    assert host == name and folder == "/data"
+    assert "BatchMode=yes" in ssh and "StrictHostKeyChecking=yes" in ssh and "IdentitiesOnly=yes" in ssh

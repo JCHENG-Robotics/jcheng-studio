@@ -29,7 +29,7 @@ def login_key(presented, *, bridge):
     try:
         config = json.loads(Path(alias_file).read_text(encoding="utf-8"))
         alias, key = config["alias"], config["access_key"]
-        if (isinstance(alias, str) and alias and isinstance(key, str)
+        if (isinstance(alias, str) and alias.strip() and isinstance(key, str)
                 and re.fullmatch(r"[A-Za-z0-9_-]{43}", key)
                 and hmac.compare_digest(presented.encode(), alias.encode())):
             return key

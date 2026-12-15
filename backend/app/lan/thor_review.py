@@ -151,6 +151,21 @@ def read_inputs():
     return catalog, snapshots, invalid
 
 
+def collector_report(report):
+    """Return capture summaries without the shared catalog or review destinations."""
+    result = {**report, "batches": [{k: v for k, v in row.items() if k not in ("dataset", "registrationRevision")}
+                                    for row in report["batches"]]}
+    if report.get("registry"):
+        registry = report["registry"]
+        sources = []
+        for source in registry["sources"]:
+            rows = [{k: v for k, v in row.items() if k not in ("archiveDataset", "archiveRevision")}
+                    for row in source["batches"]]
+            sources.append({**source, "batches": rows})
+        result["registry"] = {**registry, "groups": [], "sources": sources}
+    return result
+
+
 def create_review(registry=None):
     REGISTRY.mkdir(mode=0o700, exist_ok=True)
     known = {}
@@ -173,6 +188,8 @@ def create_review(registry=None):
                 payload = {"batches": batch_links(snapshots, catalog), "invalid": invalid}
                 if registry:
                     payload["registering"] = True
+            if scope.get("studio_role") == "collector":
+                payload = collector_report(payload)
             await JSONResponse(payload, headers={"Cache-Control": "no-store"})(scope, receive, send)
             return True
         if path == "/catalog-intake-5090.json" and INTAKE_CATALOG and INTAKE_CATALOG.is_file():

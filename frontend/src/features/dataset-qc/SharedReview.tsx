@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { FrameReview, type FrameData } from "./FrameReview";
 import { integrated, reviewHref, sharedApi } from "../../workbenchNavigation";
-import type { WorkbenchDestination } from "../../components/WorkbenchSidebar";
+import { roleLabels, type WorkbenchDestination } from "../../components/WorkbenchSidebar";
 import { episodeLabel } from "./model";
 import { shortDate } from "./operations";
 
-export type SharedPage = Exclude<WorkbenchDestination, "home" | "capture" | "batches" | "devices">;
+export type SharedPage = Exclude<WorkbenchDestination, "services" | "home" | "capture" | "batches" | "devices">;
 export const sharedPages: Array<{ id: SharedPage; label: string }> = [
   { id: "catalog", label: "数据总库" },
   { id: "exports", label: "导出清单" },
@@ -31,7 +31,7 @@ type ReviewRequest = {
   status: "pending" | "approved" | "rejected"; decided_by: string | null; decision_note: string | null;
   next_task: number | null;
 };
-type Person = { name: string; role: "manager" | "reviewer"; enabled: number };
+type Person = { name: string; role: "manager" | "reviewer" | "collector"; enabled: number };
 type Learning = {
   status: "missing" | "stale" | "current"; qualified: boolean; result?: string; scope?: string;
   sourceSha256?: string; reportSha256?: string; learningRoot?: string; frames?: number; episodeCount?: number;
@@ -494,7 +494,7 @@ function Dispatch({ state, mutate, busy, open }: { state: ReviewState; mutate: M
   const [batch, setBatch] = useState(state.batches[0]?.id ?? "");
   const [mode, setMode] = useState("count");
   const [reviewer, setReviewer] = useState("");
-  const reviewers = state.people.filter(person => person.enabled);
+  const reviewers = state.people.filter(person => person.enabled && person.role !== "collector");
   const queued = state.tasks.filter(task => task.batch === batch && task.status === "queued" && task.current);
   const assigned = state.tasks.filter(task => task.batch === batch && task.status === "assigned" && task.current);
   return <>
@@ -556,7 +556,8 @@ function Dispatch({ state, mutate, busy, open }: { state: ReviewState; mutate: M
 
 function Accounts({ state, mutate, busy }: { state: ReviewState; mutate: Mutate; busy: boolean }) {
   const [issued, setIssued] = useState("");
-  return <Panel title="质检账号">
+  return <Panel title="Studio 账号">
+    <p className="qc-ops-note">采集员负责录制和初审。审核员处理分配给自己的任务。主管管理设备入口、派发、复审、账号与后台服务。</p>
     <div className="qc-ops-body">
       <form className="qc-ops-form" onSubmit={submitForm(data => {
         const name = String(data.get("name")).trim(), role = data.get("role");
@@ -565,14 +566,14 @@ function Accounts({ state, mutate, busy }: { state: ReviewState; mutate: Mutate;
         void mutate("person", { name, role }, "已签发访问密钥").then(result => setIssued(result?.key ?? ""));
       })}>
         <label>账号名称<input name="name" required maxLength={80} /></label>
-        <label>角色<select aria-label="角色" name="role"><option value="reviewer">审核员</option><option value="manager">质检主管</option></select></label>
+        <label>角色<select aria-label="角色" name="role"><option value="reviewer">审核员</option><option value="collector">采集员</option><option value="manager">主管</option></select></label>
         <Submit disabled={busy}>签发访问密钥</Submit>
       </form>
       {issued && <label className="qc-ops-field">访问密钥（仅显示本次）<input value={issued} readOnly onFocus={event => event.target.select()} /></label>}
     </div>
     <Table columns={["账号", "角色", "状态", "操作"]} empty="尚无审核账号"
       rows={state.people.map(person => ({ key: person.name, cells: [
-        person.name, person.role === "manager" ? "质检主管" : "审核员", person.enabled ? "启用" : "停用",
+        person.name, roleLabels[person.role], person.enabled ? "启用" : "停用",
         <button type="button" className="qc-button" disabled={busy || !person.enabled || state.actor.name === person.name}
           onClick={() => void mutate("disable", { name: person.name }, "已停用账号")}>停用</button>,
       ] }))} />
@@ -631,6 +632,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
       if (err instanceof ApiError && err.status === 401) {
         setState(undefined);
         setStatus("login");
+        if (integrated()) window.dispatchEvent(new CustomEvent("studio:auth-required"));
         return;
       }
       setStatus("error");
@@ -711,7 +713,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
           {state.datasets.filter(row => row.kind !== "images").map(row => <option key={row.id} value={row.id}>{row.name} · {row.scenario || "归属待确认"}{row.assigned ? ` · ${row.assigned} 条待处理` : ""}</option>)}
         </select></label>}
         <span>{state.actor.name} · {manager ? "质检主管" : "审核员"}</span>
-        {state.actor.name !== "Studio 本机管理员" && <button type="button" className="qc-button" disabled={busy}
+        {!integrated() && state.actor.name !== "Studio 本机管理员" && <button type="button" className="qc-button" disabled={busy}
           onClick={() => void session("logout", {})}>退出质检账号</button>}
         {standalone && state.actor.name === "Studio 本机管理员" && <small>本机管理会话</small>}
       </div>

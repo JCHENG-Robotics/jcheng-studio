@@ -120,3 +120,57 @@ test("registry isolates offline devices, quarantines bad indexes and pins review
   await expect(page.getByText(/指定回合已变化/)).toBeVisible();
   await expect(page.getByRole("button", { name: /保存审核/ })).toHaveCount(0);
 });
+
+test("unified account routes and logout follow the current LAN role", async ({ page }) => {
+  await lab(page);
+  let role = "collector";
+  await page.route("**/api/auth/status", route => route.fulfill({ json: {
+    required: true, authenticated: !!role, unified: true, actor: role ? { name: "QA", role } : null,
+  } }));
+  await page.route("**/api/auth/logout", route => {
+    role = "";
+    return route.fulfill({ json: { authenticated: false } });
+  });
+  const nav = page.getByRole("navigation", { name: "Studio 导航" });
+  await page.goto("/#/data-review?view=services");
+  await expect(page.getByRole("heading", { name: "工作区总览" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "数据采集", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /账号管理|后台服务|任务池|数据总库/ })).toHaveCount(0);
+  role = "reviewer";
+  await page.reload();
+  await expect(nav.getByRole("link", { name: "我的任务" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /设备选择|数据采集|账号管理|后台服务/ })).toHaveCount(0);
+  await page.goto("/#/devices/rokae.ar5");
+  await expect(page).toHaveURL(/data-review\?view=home/);
+  await page.getByRole("button", { name: "退出账号" }).click();
+  await expect(page.getByLabel("访问密钥")).toBeVisible();
+  await expect(nav).toHaveCount(0);
+});
+
+test("manager sees service status and one confirmed recovery action", async ({ page }) => {
+  await lab(page);
+  await page.route("**/api/auth/status", route => route.fulfill({ json: {
+    required: true, authenticated: true, unified: true, actor: { name: "QA", role: "manager" },
+  } }));
+  const writes: unknown[] = [];
+  await page.route("**/_studio-lan/services", route => {
+    if (route.request().method() === "POST") {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ status: 202, json: { submitted: true } });
+    }
+    return route.fulfill({ json: { at: new Date().toISOString(), units: [
+      { id: "review", title: "共享审核", state: "failed", action: "恢复服务", restart: true, restarts: 2 },
+      { id: "agx", title: "AGX 采集通道", state: "inactive", action: null, restart: false, restarts: 0 },
+    ] } });
+  });
+  await page.goto("/#/data-review?view=services");
+  const region = page.getByRole("region", { name: "后台服务状态" });
+  await expect(region.getByRole("button")).toHaveCount(1);
+  page.once("dialog", dialog => dialog.dismiss());
+  await region.getByRole("button", { name: "恢复服务" }).click();
+  expect(writes).toEqual([]);
+  page.once("dialog", dialog => dialog.accept());
+  await region.getByRole("button", { name: "恢复服务" }).click();
+  await expect(page.getByText(/共享审核的启动请求已提交/)).toBeVisible();
+  expect(writes).toEqual([{ unit: "review" }]);
+});

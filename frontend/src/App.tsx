@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 import { integrated } from "./workbenchNavigation";
 import { AppShell } from "./components/AppShell";
-import { AuthGate } from "./components/AuthGate";
+import { AuthGate, useAuth } from "./components/AuthGate";
 import { DeviceCatalogProvider } from "./devices/DeviceCatalog";
 import { useRobotStream } from "./hooks/useRobotStream";
 import { DevicePicker } from "./pages/devices/DevicePicker";
@@ -23,11 +23,17 @@ function LegacyDataAnalysis() {
   return <Navigate to={search.get("view") === "collection" ? "/capture-workbench" : "/data-review"} replace />;
 }
 
-function StudioRoutes() {
+function RobotStream() {
   useRobotStream();
+  return null;
+}
+
+function StudioRoutes() {
+  const { actor } = useAuth();
   const [reviewSnapshot, setReviewSnapshot] = useState<QcSnapshot>();
   return (
     <DeviceCatalogProvider>
+      {actor?.role !== "collector" && <RobotStream />}
       <Routes>
         <Route path="data-review" element={
           <Suspense fallback={<p className="page-loading" role="status">正在加载数据审查工作台…</p>}>
@@ -104,7 +110,13 @@ function StudioRoutes() {
 
 function WorkspaceRoutes() {
   const location = useLocation();
-  // Shared QC uses its own cookie and role checks. Do not open robot streams here.
+  const { actor } = useAuth();
+  if (actor && actor.role !== "manager" && (
+    location.pathname !== "/data-review" || new URLSearchParams(location.search).has("batch")
+  )) {
+    const capture = ["/capture-workbench", "/data-review/ckw", "/data-review"].includes(location.pathname);
+    if (actor.role !== "collector" || !capture) return <Navigate to="/data-review?view=home" replace />;
+  }
   if (integrated() && location.pathname === "/data-review" && !new URLSearchParams(location.search).has("batch")) {
     return <Suspense fallback={<p role="status">正在加载工作区…</p>}>
       <ReviewWorkspace search={location.search} />

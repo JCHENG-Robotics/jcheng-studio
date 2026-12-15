@@ -1207,7 +1207,11 @@ export interface SystemStopResult {
   audit_incomplete?: boolean;
 }
 
+export type StudioActor = { name: string; role: "manager" | "reviewer" | "collector" };
+
 export interface AuthStatus {
+  unified?: boolean;
+  actor?: StudioActor | null;
   required: boolean;
   authenticated: boolean;
   session_ttl_s?: number;

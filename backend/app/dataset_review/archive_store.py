@@ -87,7 +87,9 @@ def status():
         return None
     try:
         data = json.loads((root / "status.json").read_text())
-        return {k: data[k] for k in ("at", "archived", "held", "sources")}
+        report = {k: data[k] for k in ("at", "archived", "held", "sources")}
+        report.update({k: data[k] for k in ("queued", "inserted", "direct") if k in data})
+        return report
     except (OSError, ValueError, KeyError, TypeError):
         return {"unavailable": True}
 

@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "../features/dataset-qc/Icons";
 import { capturePath, integrated, reviewHref } from "../workbenchNavigation";
+import { useAuth } from "./AuthGate";
+import type { StudioActor } from "../api/types";
 import "./WorkbenchSidebar.css";
 
-export type WorkbenchDestination = "home" | "capture" | "batches" | "devices" | "dispatch" | "pool" | "mine"
+export type WorkbenchDestination = "home" | "services" | "capture" | "batches" | "devices" | "dispatch" | "pool" | "mine"
   | "approvals" | "training" | "accounts" | "history" | "frames" | "catalog" | "exports";
 
 export const workbenchGroups: Array<{ label: string; description: string; pages: Array<{ id: WorkbenchDestination; label: string; icon: IconName }> }> = [
@@ -25,8 +27,23 @@ export const workbenchGroups: Array<{ label: string; description: string; pages:
     { id: "exports", label: "导出清单", icon: "download" },
     { id: "history", label: "历史审计", icon: "clock" },
     { id: "accounts", label: "账号管理", icon: "shield" },
+    { id: "services", label: "后台服务", icon: "layers" },
   ] },
 ];
+
+export const roleLabels = { manager: "主管", collector: "采集员", reviewer: "审核员" };
+
+export function accessibleGroups(actor?: StudioActor) {
+  const visible = (id: WorkbenchDestination) => {
+    if (!actor) return id !== "services";
+    if (actor.role === "manager") return true;
+    if (actor.role === "collector") return ["capture", "batches"].includes(id);
+    return ["catalog", "mine", "pool", "approvals"].includes(id);
+  };
+  return workbenchGroups.map(group => ({
+    ...group, pages: group.pages.filter(item => visible(item.id)),
+  })).filter(group => group.pages.length);
+}
 
 export function workbenchHref(destination: WorkbenchDestination, query = new URLSearchParams(), target?: string) {
   const workbenchIsSeparate = window.location.port === "4178";
@@ -47,16 +64,21 @@ export function WorkbenchSidebar({ page, href, deviceItems }: {
   href: (destination: WorkbenchDestination) => string;
   deviceItems?: ReactNode;
 }) {
+  const { actor, logout } = useAuth();
   return <aside className="qc-lan-sidebar" aria-label="Studio 工作区">
     <a className="qc-lan-brand" href={href("home")}><Icon name="logo" size={21} /><span>JCHENG Studio</span></a>
     <nav className="qc-lan-navigation" aria-label="Studio 导航">
       <a className="qc-lan-home" href={href("home")} aria-current={page === "home" ? "page" : undefined}><Icon name="home" /><span>总览</span></a>
-      {workbenchGroups.map(group => <div className="qc-lan-navgroup" role="group" aria-label={group.label} key={group.label}>
+      {accessibleGroups(actor).map(group => <div className="qc-lan-navgroup" role="group" aria-label={group.label} key={group.label}>
         <h2>{group.label}</h2>
         {group.pages.map(item => <a key={item.id} href={href(item.id)}
           aria-current={page === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span></a>)}
         {group.pages[0]?.id === "devices" && deviceItems}
       </div>)}
     </nav>
+    {actor && <div className="qc-account">
+      <div><strong>{actor.name}</strong><small>{roleLabels[actor.role]}</small></div>
+      <button type="button" onClick={() => void logout()}>退出账号</button>
+    </div>}
   </aside>;
 }

@@ -102,7 +102,7 @@ class Workflow:
     def actor(self, db, key, local):
         if key:
             row = db.execute("SELECT name, role FROM reviewer WHERE token=? AND enabled=1", (token_hash(key),)).fetchone()
-            if row:
+            if row and row["role"] in ("manager", "reviewer"):
                 return dict(row)
         elif local:
             return {"name": "Studio 本机管理员", "role": "manager"}
@@ -225,8 +225,13 @@ class Workflow:
         if action == "person":
             person = required_text(body, "name", 80)
             role = body["role"]
-            if role not in {"reviewer", "manager"} or person == "Studio 本机管理员":
+            if role not in {"reviewer", "manager", "collector"} or person == "Studio 本机管理员":
                 raise WorkflowError("账号或角色无效")
+            if role == "collector" and db.execute(
+                    "SELECT 1 FROM work WHERE reviewer=? AND status='assigned'", (person,)).fetchone():
+                raise WorkflowError("请先转派该账号正在审核的任务", 409)
+            if person == name:
+                raise WorkflowError("请由其他主管或本机管理员重新签发当前账号", 409)
             key = secrets.token_urlsafe(32)
             db.execute("""INSERT INTO reviewer(name,role,token,enabled) VALUES(?,?,?,1)
                 ON CONFLICT(name) DO UPDATE SET role=excluded.role,token=excluded.token,enabled=1""",
@@ -297,7 +302,7 @@ class Workflow:
             if not isinstance(people, list) or not people or len(people) != len(set(people)):
                 raise WorkflowError("请选择审核员")
             for person in people:
-                if not db.execute("SELECT 1 FROM reviewer WHERE name=? AND enabled=1", (person,)).fetchone():
+                if not db.execute("SELECT 1 FROM reviewer WHERE name=? AND enabled=1 AND role IN ('manager','reviewer')", (person,)).fetchone():
                     raise WorkflowError("审核员不存在或已停用")
             if action == "assign":
                 rows = db.execute("SELECT id,episode,fingerprint FROM work WHERE dataset=? AND batch=? AND status='queued' ORDER BY id",

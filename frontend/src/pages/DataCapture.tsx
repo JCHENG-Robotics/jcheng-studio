@@ -1,3 +1,4 @@
+import { useAuth } from "../components/AuthGate";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -63,9 +64,12 @@ function CollectionLive() {
 }
 
 export function DataCapture() {
+  const collector = useAuth().actor?.role === "collector";
   return <CollectionWorkspace homeTo="/" live={<CollectionLive />}>
-    <Link className="qc-button qc-top-secondary" to="/">设备选择</Link>
-    {integrated() ? <Link className="qc-button" to="/data-review?view=catalog">数据总库</Link> :
-      <Link className="qc-button" to="/data-review">数据审查工作台</Link>}
+    {!collector && <>
+      <Link className="qc-button qc-top-secondary" to="/">设备选择</Link>
+      {integrated() ? <Link className="qc-button" to="/data-review?view=catalog">数据总库</Link> :
+        <Link className="qc-button" to="/data-review">数据审查工作台</Link>}
+    </>}
   </CollectionWorkspace>;
 }

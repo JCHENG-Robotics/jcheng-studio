@@ -1,3 +1,4 @@
+import { useAuth } from "../../components/AuthGate";
 import { useEffect, useState } from "react";
 import { reviewHref } from "../../workbenchNavigation";
 import { Recorders, SharedGroups, type Registry } from "./Registration";
@@ -90,6 +91,7 @@ function LocalEpisodes() {
 }
 
 export function CaptureBatches() {
+  const collector = useAuth().actor?.role === "collector";
   const { report, error, retry } = useBatches();
   return <>
     {report?.registry && <Recorders registry={report.registry} retry={retry} />}
@@ -117,10 +119,10 @@ export function CaptureBatches() {
       </>}
       <p className="qc-ops-note">按全部回合的来源编号、帧数和两路视频分段定位数据集。历史初审单独保留，不计入共享质检。</p>
     </section>
-    {report?.registry ? <SharedGroups registry={report.registry} /> : !report?.registering && <LocalEpisodes />}
+    {report?.registry ? !collector && <SharedGroups registry={report.registry} /> : !report?.registering && <LocalEpisodes />}
     <div className="qc-inline-actions">
       <a className="qc-button" href="/#/capture-workbench">返回数据采集</a>
-      <a className="qc-button" href={reviewHref("catalog")}>浏览全部已入库数据</a>
+      {!collector && <a className="qc-button" href={reviewHref("catalog")}>浏览全部已入库数据</a>}
     </div>
   </>;
 }

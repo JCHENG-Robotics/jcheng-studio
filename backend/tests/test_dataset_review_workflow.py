@@ -139,3 +139,17 @@ def test_formal_export_requires_current_learning_and_current_review(review):
     call("request", key=key, task=task, note="重新确认")
     with pytest.raises(WorkflowError, match="数据或审查版本已变化"):
         download()
+
+
+def test_capture_account_does_not_receive_formal_work(review):
+    _, _, call, state, _, _ = review
+    collector = call("person", name="采集甲", role="collector")["key"]
+    with pytest.raises(WorkflowError):
+        state(key=collector, local=False)
+    with pytest.raises(WorkflowError, match="请先转派"):
+        call("person", name="审核甲", role="collector")
+    with pytest.raises(WorkflowError, match="审核员不存在"):
+        call("transfer", task=state()["tasks"][0]["id"], people=["采集甲"])
+    manager = call("person", name="主管", role="manager")["key"]
+    with pytest.raises(WorkflowError, match="本机管理员"):
+        call("person", key=manager, name="主管", role="manager")

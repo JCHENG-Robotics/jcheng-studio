@@ -13,6 +13,7 @@ from app.dataset_review.lan_bridge import serve_review
 from app.router import create_router_app
 from .thor_review import ROOT, create_review, monitor_catalog, read_inputs
 from .capture_registry import CaptureRegistry
+from .accounts import Accounts
 
 TOKEN = b"x-armpi-token"
 
@@ -28,6 +29,7 @@ def listeners():
 
 def create_app():
     settings = Settings.from_env()
+    accounts = Accounts(Path(os.environ["STUDIO_LAN_ACCOUNTS"])) if "STUDIO_LAN_ACCOUNTS" in os.environ else None
     studio = create_router_app(settings)
     lab = ipaddress.ip_network(os.environ["STUDIO_LAN_SUBNET"])
     addresses = listeners()
@@ -81,6 +83,12 @@ def create_app():
                     scope, receive, send
                 )
             return
+        if accounts and not loopback:
+            return await accounts.admit(scope, receive, send, dispatch)
+        return await dispatch(scope, receive, send)
+
+    async def dispatch(scope, receive, send):
+        loopback = scope["server"] == loopback_address
         if scope["type"] == "http" and not loopback and await serve_review(scope, receive, send, assets=review_assets):
             return
         if scope["type"] == "http" and scope["method"] in ("GET", "HEAD"):

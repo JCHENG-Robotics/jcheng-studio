@@ -74,7 +74,32 @@ The sidecar listens on loopback. Apply subnet, Host and Origin checks before dis
 
 ## Access and training export
 
-Issue and revoke review access keys through the approved local manager session. The optional deployment-only `STUDIO_QC_LAN_ACCESS_ALIAS_FILE` points to a mode 0600 external JSON file containing `alias` and `access_key`. Set the latter to an issued key. The alias is accepted only when the request came through the same-origin LAN bridge. Keep this setting disabled on any shared or untrusted network. The configured alias grants the same review privileges as its backing account; it does not configure device or gateway authority.
+### Unified LAN accounts
+
+Set `STUDIO_LAN_ACCOUNTS` on the Studio LAN service to the absolute path of the shared review SQLite database. Provision a manager first using the trusted loopback review session. Keep that listener local. Remove `STUDIO_QC_LAN_ACCESS_ALIAS_FILE` from the review service when deploying unified accounts. Without `STUDIO_LAN_ACCOUNTS` the launcher retains its legacy subnet-based behavior. Check that `/api/auth/status` reports `unified: true` and that a fresh browser receives 401 for `/_studio-lan/capture-batches` after rollout.
+
+Use **账号管理** to issue individual keys, rotate an existing account or disable access. A manager needs another manager or the local operator to reissue their own key. Transfer assigned work before changing an active reviewer to a collector.
+
+| Role | LAN access |
+|---|---|
+| 主管 | Device workspace, capture, shared review, dispatch, approvals, accounts, exports and service controls |
+| 采集员 | Capture operations, recorder inventory, batch playback and initial ckw review |
+| 审核员 | Shared catalog, personal review tasks and requests. Task access and decisions remain scoped by the review service. |
+
+Studio exchanges the issued key for an opaque eight-hour HttpOnly SameSite cookie. Sessions are in memory and end on logout or web process restart. Studio checks current role and credential validity on each protected request and periodically during live streams. Only the server-side review bridge receives the review credential. The unified listener rejects aliases and ignores legacy review cookies. Same-origin device stop and capture pause requests still reach the existing safety gates when a session expires. The trusted loopback UI keeps its original access model. The lab listener uses HTTP. Keep it on an isolated trusted network and treat keys as sensitive.
+
+**后台服务** reads a fixed list of local systemd user units. A manager can start an inactive or failed review service or data timer and request a single archive or intake pass. The server rechecks state, rate limits starts and submits a fixed unit name. Device, tunnel and motion services have status only. Check the capture registry for the remote endpoint state. Starting a local unit does not establish device readiness.
+
+### Optional direct recording sources
+
+The archive worker can fetch finalized recordings using a provisioned read-only SSH account with Python 3 and rsync. Pin host keys, restrict the identity to the relevant source and use an absolute path to a dedicated directory. The deployment can continue using its local import directories independently.
+
+| Target | Worker environment variables |
+|---|---|
+| `orin-ti5robot` | `STUDIO_ARCHIVE_ORIN_HOST`, `STUDIO_ARCHIVE_ORIN_ROOT`, `STUDIO_ARCHIVE_ORIN_IDENTITY` |
+| `titan-agx` | `STUDIO_ARCHIVE_AGX_HOST`, `STUDIO_ARCHIVE_AGX_ROOT`, `STUDIO_ARCHIVE_AGX_IDENTITY` |
+
+Use `user@host`, the absolute remote directory and an absolute local identity file path respectively. Pause recording during initialization. With the existing worker environment and base archive baseline in place, run `python3 -m tools.archive_capture --baseline-direct orin-ti5robot` or `python3 -m tools.archive_capture --baseline-direct titan-agx` once per configured source. This records finalized filenames and marker sizes and modification times without copying old data. It refuses to overwrite prior receipts. The regular worker then copies new recordings through private temporary storage, verifies source and copy checksums and runs the same video and archive checks as inbox imports. A changed source location, a reused filename with a changed marker, or a failed transfer needs investigation. Keep finalized packages immutable. AGX writes its completion marker last. An unavailable direct source is reported separately from its inbox.
 
 Formal export requires an eligible review result and a current, fully qualified Learning report for the matching source fingerprint. Candidate lists record pending or failed evidence. Use the frame-evidence builder with the Learning environment if the deployment maintains pinned frame evidence.
 

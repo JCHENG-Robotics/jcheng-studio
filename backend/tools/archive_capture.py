@@ -16,6 +16,7 @@ import tempfile
 from app.dataset_review import archive_store as store
 from app.dataset_review.registration import digest, inspect_groups
 from app.dataset_review.workflow import Workflow
+from . import archive_direct as direct
 from . import archive_media as media
 from . import archive_transfer as transfer
 
@@ -157,7 +158,7 @@ def import_initial(root, source):
         atomic_json(output, initial)
 
 
-def run(root, config, *, baseline=False):
+def run(root, config, *, baseline=False, direct_baseline=None):
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     (root / "ready").mkdir(mode=0o700, exist_ok=True)
     with (root / "lock").open("a") as lock:
@@ -173,7 +174,26 @@ def run(root, config, *, baseline=False):
             atomic_json(baseline_path, prior)
             return prior
         prior = json.loads(baseline_path.read_text())
-        held, sources = 0, {}
+        if direct_baseline:
+            return direct.sync(root, direct_baseline, config["direct"][direct_baseline], config["reserve"],
+                               None, atomic_json, baseline=True)
+
+        def consume(target, scratch):
+            items = list(discover(target, scratch))
+            if len(items) != 1 or not items[0].key:
+                raise ValueError("incomplete recording")
+            process(items[0], root, config)
+
+        held, sources, links = 0, {}, {}
+        for target, fields in config.get("direct", {}).items():
+            try:
+                count = direct.sync(root, target, fields, config["reserve"], consume, atomic_json)
+                held += count
+                links[target] = "held" if count else "ready"
+            except Exception as exc:
+                LOG.warning("Unavailable direct source %s (%s)", target, type(exc).__name__)
+                links[target] = "unavailable"
+                held += 1
         for target in store.TARGETS:
             if target not in config["sources"]:
                 sources[target] = "unconfigured"
@@ -212,13 +232,17 @@ def run(root, config, *, baseline=False):
         inserted, queued = store.enqueue(workflow)
         report = dict(at=datetime.now(timezone.utc).isoformat(), sources=sources, archived=len(groups),
                       queued=queued, inserted=inserted, held=held)
+        if links:
+            report["direct"] = links
         atomic_json(root / "status.json", report)
         return report
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--baseline", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--baseline", action="store_true")
+    modes.add_argument("--baseline-direct", choices=direct.TARGETS)
     options = parser.parse_args()
     os.umask(0o077)
     root = Path(os.environ["STUDIO_ARCHIVE_STATE"])
@@ -227,14 +251,16 @@ def main():
     for target, variable in [("orin-ti5robot", "STUDIO_ORIN_INBOX"), ("titan-agx", "STUDIO_AGX_INBOX")]:
         if variable in os.environ:
             sources[target] = Path(os.environ[variable])
-    config = dict(sources=sources, database=Path(os.environ["STUDIO_REVIEW_DATABASE"]),
+    config = dict(sources=sources, direct=direct.configured(), database=Path(os.environ["STUDIO_REVIEW_DATABASE"]),
                   archive=os.environ["STUDIO_ARCHIVE_REMOTE"], reserve=5 * 1024**3,
                   destination=transfer.secure_remote(os.environ["STUDIO_5090_SSH_HOST"], lan / "intake-5090.sshpass"),
                   thor_root=os.environ["STUDIO_THOR_SOURCE"],
                   thor=transfer.secure_remote(os.environ["STUDIO_THOR_SSH_HOST"], lan / "thor-preview.sshpass"))
     if not config["database"].is_file():
         raise FileNotFoundError("shared review database not installed")
-    print(json.dumps(run(root, config, baseline=options.baseline)))
+    if options.baseline_direct and options.baseline_direct not in config["direct"]:
+        parser.error("configure the direct source first")
+    print(json.dumps(run(root, config, baseline=options.baseline, direct_baseline=options.baseline_direct)))
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ type Recording = RecordSummary & { archiveDataset?: string; archiveRevision?: st
 type Dataset = RecordSummary & { archived?: boolean; title: string; dataset: string; issues: string[] };
 const labels = { ok: "已读取", offline: "暂时离线", invalid: "无法读取", unconfigured: "未配置", partial: "部分待核对" };
 type Source = { target: string; label: string; status: keyof typeof labels; invalid?: number; excluded?: number; batches: Recording[] };
-type Archive = { unavailable: true } | { unavailable?: false; at: string; held: number; archived: number; sources: Record<string, string> };
+type Archive = { unavailable: true } | { unavailable?: false; at: string; held: number; archived: number; queued?: number; inserted?: number; direct?: Record<string, string>; sources: Record<string, string> };
 export type Registry = { archive?: Archive | null; scanned: string; available: boolean; catalogTime?: string; sources: Source[]; groups: Dataset[] };
 
 function stamp(iso: string) {
@@ -39,12 +39,19 @@ function ArchiveStatus({ archive }: { archive: Archive }) {
   return <div className="qc-ops-note">
     <strong>5090 自动归档</strong> · 已校验 {archive.archived} 组 · 待核对 {archive.held} 项 · 最近检查 {stamp(archive.at)}
     {stale && <span role="status"> · 等待下一次归档结果</span>}
+    {archive.queued !== undefined && <p>归档回合中有 {archive.queued} 条待派发，最近一次检查新增 {archive.inserted ?? 0} 条。</p>}
     <p>新录制完成归档和视频检查后，自动建立待派发任务。主管负责分配审核员，历史数据保持原状。</p>
   </div>;
 }
 
 function archiveSource(archive: Archive | null | undefined, target: string) {
   if (!archive || archive.unavailable) return "";
+  const direct = archive.direct?.[target];
+  if (direct) {
+    const status = direct === "ready" ? "文件直连正常" : direct === "held" ? "直连文件待核对" : "文件直连不可用";
+    const inbox = archive.sources[target];
+    return status + (inbox === "ready" ? " · 可导入" : inbox === "held" ? " · 导入待核对" : "");
+  }
   switch (archive.sources[target]) {
     case "ready": return target === "orin-ckw" ? "保存后归档" : target === "thor" ? "转换后归档" : "仅接收导入目录";
     case "held": return "有记录待核对";
