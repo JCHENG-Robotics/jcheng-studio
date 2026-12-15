@@ -53,6 +53,12 @@ environment: **16/16 passed** (Chromium available this round, unlike the
 2026-12-10 inconclusive run). Replay execution remains refused
 (`REPLAY_CONTRACT_INVALID`, ST-23). No calibration or motion claim changes.
 
+## PiPER X and DexHand bench evidence (2026-12-14)
+
+[Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified.
+
+The PR records 28 passing offline workstation tests, 17 passing frontend tests and successful frontend builds. The dated physical record covers the tested arm and hand, detection of the near-limit stall and repeated actions in the same session. The result remains scoped to that bench. An ecosystem release has not been authorized.
+
 ## Studio LAN workbench (2026-12-13)
 
 [Studio #65](https://github.com/JCHENG-Robotics/jcheng-studio/pull/65) and [#66](https://github.com/JCHENG-Robotics/jcheng-studio/pull/66) brought the [browser-based LAN workbench](https://github.com/JCHENG-Robotics/jcheng-studio/blob/f463704578485779e91a0fb7b041d8070e1ab3ac/docs/LAN_WORKBENCH.md) into main, with shared device, capture and review navigation and a Thor review bridge. The Studio gateway retains device authority. [#64](https://github.com/JCHENG-Robotics/jcheng-studio/pull/64) retired desktop package entry points on the historical packaging branch.
