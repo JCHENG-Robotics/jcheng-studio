@@ -31,6 +31,37 @@ const dedupCountsSchema = z.object({
   unresolved: z.number().int().nonnegative(),
 });
 
+// Preserve the mapping on import and export. Hash syntax alone cannot verify a recording.
+const sha256 = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const angleRange = z.tuple([z.number(), z.number()]).refine(([lo, hi]) => lo < hi);
+const axes = z.strictObject({
+  order: z.array(z.string()).length(7).refine((names) =>
+    names.every((name, i) => name === (i === 6 ? "gripper" : `joint${i + 1}`))),
+  units: z.array(z.string()).length(7).refine((units) =>
+    units.every((unit, i) => unit === (i === 6 ? "m" : "rad"))),
+  deg: z.array(angleRange).length(6),
+  gripper_m: z.tuple([z.literal(0), z.number().positive().max(0.1)]),
+  sign: z.array(z.literal(1)).length(6),
+  offset_rad: z.array(z.literal(0)).length(6),
+});
+
+const captureEvidence = z.union([
+  z.strictObject({
+    schema: z.literal("studio.piper.diagnostic.v1"),
+    mode: z.enum(["simulation", "capture"]),
+    axes,
+    evidence_sha256: sha256,
+    missing: z.array(z.string().min(1)),
+    training_authorized: z.literal(false),
+  }),
+  z.strictObject({
+    axes,
+    mapping_sha256: sha256,
+    root_sha256: sha256,
+    training_authorized: z.literal(false),
+  }),
+]);
+
 export const snapshotSchema = z.object({
   schema: z.literal("studio.dataset-qc-preview.v1"),
   dataset: z.object({
@@ -46,6 +77,7 @@ export const snapshotSchema = z.object({
     format: z.string(),
     sample: z.boolean(),
     training: z.enum(["pending", "eligible"]),
+    captureEvidence: captureEvidence.optional(),
   }),
   batches: z.array(z.object({ id: z.string().min(1), name: z.string().min(1), timeLabel: z.string(), scenario: z.string().trim().min(1).optional() })),
   episodes: z.array(episodeSchema),
@@ -59,7 +91,13 @@ export const snapshotSchema = z.object({
     playableEpisodes: z.number().int().nonnegative().optional(),
     page: z.string().regex(/^(index|[a-zA-Z0-9_-]+\.review)\.html$/).optional(),
   })).optional(),
-}).superRefine(({ batches, episodes }, ctx) => {
+}).superRefine(({ dataset, batches, episodes }, ctx) => {
+  const evidence = dataset.captureEvidence;
+  if (evidence && (dataset.training !== "pending" ||
+      dataset.sample !== ("mode" in evidence && evidence.mode === "simulation"))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dataset", "captureEvidence"],
+      message: "采集证据与样例标记或训练资格不一致" });
+  }
   const batchIds = new Set(batches.map((batch) => batch.id));
   const episodeIds = new Set(episodes.map((episode) => episode.id));
   if (batchIds.size !== batches.length || episodeIds.size !== episodes.length ||
