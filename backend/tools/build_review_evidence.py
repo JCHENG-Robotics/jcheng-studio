@@ -220,7 +220,7 @@ def build(args):
         required_refs = ("capture_authorization_ref", "calibration_ref", "training_license_ref")
         if (qualification.get("source_sha256") != source_hash
                 or not all(isinstance(qualification.get(name), str) and qualification[name].strip() for name in required_refs)
-                or learning["summary"]["result"] != "pass" or not learning["summary"]["usable_for_training"]
+                or learning["summary"]["result"] != "pass" or learning["summary"]["usable_for_training"] is not True
                 or differing_frames or any(row["images"] != row["frames"] * len(cameras) for row in learning["episodes"])):
             raise ValueError("正式训练核验要求源数据版本一致、完整图像、动作语义一致、Learning 通过及授权/标定/许可依据")
         receipt.update(scope="full-capture", usableForTraining=True, limitations=[],

@@ -47,7 +47,7 @@ def lab(tmp_path, monkeypatch):
     def source():
         batch, = device_report("thor", client)["batches"]
         return dict(target="thor", batchId=batch["batchId"], revision=batch["revision"])
-    return SimpleNamespace(call=call, source=source, wf=wf, db=database, saved=saved, catalog=catalog, path=path)
+    return SimpleNamespace(call=call, source=source, accounts=accounts, wf=wf, db=database, saved=saved, catalog=catalog, path=path)
 
 
 def test_approval_requires_exact_versions_and_manual_reference(lab):
@@ -150,3 +150,50 @@ def test_source_route():
         ('0819-123','整理桌面',('待分类','任务待复核')),
     ]:
         assert route(name,[tag],False)==expected,name
+
+
+def test_three_roles_handoff_reconsideration_and_training_gate(lab):
+    source = lab.source()
+    req = lab.call("collector", action="request", **source)
+    choice, = lab.call()["requests"][0]["choices"]
+    revision = choice["version"]
+    lab.call("manager", action="confirm", **req, **source, dataset="shared",
+             first=0, version=revision, reference="TEST-ONLY")
+
+    def write(role, action, **params):
+        return lab.wf.handle("action", key=lab.accounts[role][1], local=False, dataset="shared",
+                             session=role, body=dict(action=action, registrationRevision=revision, **params))
+
+    def status():
+        item, = lab.call("collector")["requests"]
+        return item["stage"]
+
+    def assign():
+        write("manager", "assign", batch="x", people=["test-reviewer"])
+        tasks = lab.wf.handle("state", key=lab.accounts["reviewer"][1], local=False,
+                              dataset="shared", session="reviewer")["tasks"]
+        return next(t["id"] for t in tasks if t["episode"] == 0 and t["status"] == "assigned")
+
+    assert status() == "registered"
+    write("manager", "plan", mode="full", batch="x", scope="all")
+    assert status() == "queued"
+    first = assign()
+    assert status() == "review"
+    write("reviewer", "claim", task=first)
+    write("reviewer", "submit", task=first, verdict="pass", note="fixture")
+    assert status() == "done"
+    write("reviewer", "request", task=first, note="fixture")
+    assert status() == "approval"
+    request, = lab.wf.handle("state", key=lab.accounts["manager"][1], local=False,
+                             dataset="shared", session="manager")["requests"]
+    write("manager", "decide", request=request["id"], decision="approved", note="fixture")
+    assert status() == "queued"
+    second = assign()
+    assert second != first and status() == "review"
+    write("reviewer", "claim", task=second)
+    write("reviewer", "submit", task=second, verdict="pass", note="fixture")
+    assert status() == "done"
+    with pytest.raises(WorkflowError, match="Learning"):
+        write("manager", "export", format="json", scope="training")
+    with closing(sqlite3.connect(lab.db)) as db:
+        assert db.execute("SELECT COUNT(*) FROM manifest").fetchone()[0] == 0
