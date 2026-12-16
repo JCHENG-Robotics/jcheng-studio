@@ -70,6 +70,21 @@ Offline review-driven fixes: replay command aligned to the published v0.9.0 sche
 docs/pins/CI gates synced. Replay remains mock-verified only; hardware acceptance
 is separate. Details in CHANGELOG and the ST-23 decision record.
 
+## 2026-12-16 supervised replay acceptance (failed at preflight)
+
+With separate operator authorization the v0.13 candidate was bound to the
+deployed Orin HTTP gateway (recorded v0.8.0 contract override; the v0.8.0 and
+v0.9.0 messages schemas are byte-identical) and armed to `ARMED_IDLE` after the
+competing NRP bridge was stopped. The read-only smoke preflight returned HTTP
+409 `INTENT_REJECTED` / `NOT_LEASE_HOLDER`: the HTTP gateway requires `holder`
+while only the DDS runtime node binds it from `lease_id` and the published
+v0.9 `MotionCommand` schema forbids `holder`. No execute was sent, no
+operation was recorded, bus tx was unchanged and joint delta was 0.0°.
+Evidence:
+[`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md).
+Replay still requires jcheng-system PR #168, a gateway rebuild/deploy and a
+new supervised session; no stable release was created.
+
 ## Progress through 2026-12-10
 
 No commit after the 2026-12-09 docs sync. Offline gates re-ran 2026-12-10: repo

@@ -4,6 +4,11 @@ Status: **decision material only**. This document does not modify the
 published contract, the Studio command builder, the System gateway or any
 motion semantics. Replay execution remains refused by the Studio.
 
+> **2026-12-16 hardware preflight update:** the supervised replay preflight
+> against the deployed Orin HTTP gateway failed with `NOT_LEASE_HOLDER`
+> before any motion. See §10 and
+> [`evidence/20261216_piper_replay_v013_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_acceptance/README.md).
+
 The System behavior below was read from source, not executed as a System test.
 The one deliberate experiment is the Studio-side schema validation already in
 `backend/tests/test_contract_schema.py`.
@@ -71,10 +76,14 @@ acceleration coverage** when velocities are also empty. All-zero arrays give
   (`additionalProperties: false`), so the Studio command is rejected.
 - **System model**: `holder: str = ""` is an explicit optional extension
   (“the DDS MotionCommand has no holder field; legacy HTTP commands omit it”).
-- **System authorization**: the gateway binds an absent holder from the lease
-  (`_bind_holder`), and the lease authority checks the asserted holder against
-  the lease holder when `require_holder` is on. The field is an assertion /
-  defence-in-depth, not the lease identity by itself.
+- **System authorization**: the DDS runtime node binds an absent holder from
+  the lease (`_bind_holder`), and the lease authority checks the asserted
+  holder against the lease holder when `require_holder` is on. The HTTP
+  gateway did **not** bind an absent holder as of the deployed v0.8.0
+  candidate and `origin/main` on 2026-12-16 (§10); it calls
+  `HardwareAuthority.validate_arm()` with `holder=command.holder or None`, so
+  a missing holder is rejected with `NOT_LEASE_HOLDER`. The field is an
+  assertion / defence-in-depth, not the lease identity by itself.
 - **Deployed gateway**: `GatewayApp` parses the HTTP body with
   `MotionCommand.from_dict`, which accepts the extra `holder` and missing
   arrays. This is why prior supervised runs accepted the Studio shape even
@@ -229,7 +238,7 @@ behavior. Record it as a separate cross-repository task:
 | Out of scope | Studio production command changes, zero filling, removing holder, real replay |
 | Entry condition | This document reviewed; rate/acceleration/holder decision recorded |
 | Exit criteria | New interfaces tag and manifest; System tests for `_check_rates` and holder; Studio pin update; separate hardware acceptance |
-| Current state | **Studio-side implemented 2026-12-16 (§9)**; contract/System review and supervised hardware acceptance pending (`PENDING_HARDWARE_ACCEPTANCE`) |
+| Current state | **Studio-side implemented 2026-12-16 (§9); hardware preflight failed 2026-12-16 with `NOT_LEASE_HOLDER` before motion (§10); `BLOCKED_EXTERNAL`; jcheng-system PR #168 opened; gateway rebuild/deploy and a new supervised session pending** |
 
 No cross-repository issue or PR was opened from this Studio task; this table is
 the task record handed to normal review.
@@ -247,9 +256,11 @@ the task record handed to normal review.
 
 The owner authorized the Studio-side contract alignment. Option A/B are not
 required to unblock the Studio: the published v0.9.0 schema already requires
-the derivative arrays and forbids `holder`, and the gateway binds an absent
-`holder` from `lease_id` (`_bind_holder`; `require_holder` still compares the
-bound holder with the lease holder).
+the derivative arrays and forbids `holder`; the DDS runtime node binds an
+absent `holder` from `lease_id` (`_bind_holder`; `require_holder` still
+compares the bound holder with the lease holder). The HTTP gateway was
+assumed to do the same, but the 2026-12-16 hardware preflight found it does
+not (§10).
 
 Decision implemented in Studio:
 
@@ -259,8 +270,8 @@ Decision implemented in Studio:
   `(v[i]-v[i-1])/dt` for `i >= 1` and `0` at the first point (the System never
   derives acceleration for index 0). No zero filling is used for motion
   segments.
-- The command omits `holder`. The gateway's `_bind_holder` fills it from the
-  lease id, which is the only link the command carries.
+- The command omits `holder`. The DDS runtime node's `_bind_holder` fills it
+  from the lease id; the HTTP gateway requires the binding fix tracked in §10.
 - The local schema gate remains in force: any command that still does not
   validate against the pinned v0.9.0 schema is refused before any lease or
   motion call.
@@ -273,4 +284,35 @@ Decision implemented in Studio:
 
 Residual / separate: the deployed gateway must report the pinned v0.9.0
 contract hash (or the reviewed override); one supervised hardware replay is
-still required and is not claimed by this offline change.
+still required and is not claimed by this offline change. The first hardware
+preflight attempt on 2026-12-16 failed before motion (§10).
+
+## 10. 2026-12-16 supervised hardware preflight finding (FAILED, no motion)
+
+Attempted against the Orin PiPER gateway (`jcheng-piper-gateway-080`, v0.8.0
+bundle, contract `sha256:bbaf1edc…`, reviewed override because the v0.8.0 and
+v0.9.0 messages schema files are byte-identical) with separate operator
+authorization. After stopping the competing NRP `piper_bridge`, arming to
+`ARMED_IDLE`, and creating the measured smoke plan `smoke-20261216T073907Z`
+(5 waypoints / 8.0 s, `sha256:8e055caf…`), the Studio read-only preflight
+(`POST /api/piper/replay/validate`) returned HTTP 409 `INTENT_REJECTED` /
+`NOT_LEASE_HOLDER` (`validation.approved=false`, violation `control lease
+is not valid`).
+
+Finding: `GatewayApp` parses HTTP commands with `MotionCommand.from_dict()`
+and `HardwareAuthority.validate_arm()` checks `holder=command.holder or None`
+against `LeaseManager(require_holder=True)`. The DDS-only `_bind_holder` is
+not called on the HTTP paths, so a schema-valid v0.9 command (which forbids
+`holder`) cannot pass. No execute was sent, no operation was recorded,
+`can_follower1` tx_packets were unchanged (`338752`), joint positions moved
+0.0°, and the gateway was disarmed afterwards (`DISARMED`,
+`stop_latched=false`). Evidence:
+[`evidence/20261216_piper_replay_v013_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_acceptance/README.md).
+
+Disposition: hardware acceptance remains **failed at preflight**; ST-23 status
+is `BLOCKED_EXTERNAL`; replay stays refused for production; no stable v0.13
+release. [`jcheng-system` PR #168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168)
+adds missing-holder binding from `lease_id` on the HTTP validate/execute
+paths (keeping explicit mismatch rejection and `require_holder`) with
+MockStack and PiPERStack tests; after merge, gateway rebuild/deploy and a new
+supervised session are required.

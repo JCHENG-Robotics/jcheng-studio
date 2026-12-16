@@ -9,12 +9,16 @@
 > `jcheng-interfaces` v0.9.0 schema before any lease/dispatch. Since
 > 2026-12-16 the builder emits real per-point finite-difference
 > `velocities`/`accelerations` and omits the non-contract `holder` field (the
-> gateway binds the holder from `lease_id`); any command that still fails the
-> schema is refused with `REPLAY_CONTRACT_INVALID`. Capture absence
-> (`NOT_CONFIGURED`) still blocks by default; only an explicit deployment
-> sole-writer attestation may allow it. Hardware acceptance of the aligned
-> command is separate and not run. The 2026-11-30 one-click description below
-> is **historical**.
+> DDS runtime node binds the holder from `lease_id`; the HTTP gateway's
+> missing-holder binding is fixed in jcheng-system PR #168); any command that
+> still fails the schema is refused with `REPLAY_CONTRACT_INVALID`. Capture
+> absence (`NOT_CONFIGURED`) still blocks by default; only an explicit
+> deployment sole-writer attestation may allow it. The 2026-12-16 supervised
+> hardware preflight failed before motion with `NOT_LEASE_HOLDER` because the
+> deployed HTTP gateway did not bind the missing holder; see
+> [`evidence/20261216_piper_replay_v013_acceptance/README.md`](../evidence/20261216_piper_replay_v013_acceptance/README.md).
+> Hardware acceptance remains unverified. The 2026-11-30 one-click
+> description below is **historical**.
 >
 > On 2026-11-30 the owner removed the historical operator-facing confirmation
 > phrase and checklist: one **执行回放** click ran `validate` and then
@@ -55,8 +59,9 @@ The PiPER X workspace exposes the replay panel on the joints surface at
 redirects there and keeps `?trajectory=`). It exposes a bounded
 `JOINT_TRAJECTORY` preflight and execution through the system layer's single
 motion entry (`POST /v1/motion/validate` + `POST /v1/motion/execute`). The Studio refuses any command that fails the pinned v0.9.0 schema. Since
-2026-12-16 the real builder satisfies it (real derivatives, no holder; the
-gateway binds the holder from the lease). The Studio is an intent forwarder: it holds no lease authority,
+2026-12-16 the real builder satisfies it (real derivatives, no holder); the
+DDS runtime node binds the holder from the lease and the HTTP gateway binding
+fix is tracked in jcheng-system PR #168. The Studio is an intent forwarder: it holds no lease authority,
 never opens CAN or DDS, and never executes motion locally. Since 2026-11-30 it requests a **short-lived
 arm lease per validate/execute call** from the system gateway when the operator
 supplies none, and releases it immediately afterwards, so the surface is
