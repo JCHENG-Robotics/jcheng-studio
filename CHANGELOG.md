@@ -13,6 +13,19 @@ All notable changes to this project are documented here. Format based on
 - Added a read-only audit for historical coverage, telemetry overlaps and training eligibility. Training eligibility is computed from the current index and full-capture receipt. Diagnostic metadata cannot override it.
 - Added clean builds, deterministic packaging and reversible service activation. See the [LAN workbench guide](docs/LAN_WORKBENCH.md) for site prerequisites and operating procedures.
 
+- **2026-12-16 review remediation.** Fixed replay operation/lease handling (validate failures
+  abort instead of stranding `SUBMITTING`; `TIMEOUT`/`UNKNOWN` outcomes keep the Studio-requested
+  lease; preview tokens are consumed only after the operation is recorded), aligned the replay
+  command with the published v0.9.0 `MotionCommand` schema (real finite-difference
+  velocities/accelerations, no non-contract `holder`; ST-23 Studio decision), made
+  gateway-unreachable console switching safe, exempted teleop/stop routes from device-context
+  fencing, hardened auth (non-ASCII tokens, logout, locked session/throttle stores, allowlisted
+  origins override the cross-site hint, optional trusted proxy handling), required
+  `STUDIO_LAN_ACCOUNTS`, fixed workstation short-frame/stop handling, removed the retired `teach`
+  catalog entry, externalised site tables to `configs/review_intake_site.json`, unified the
+  frontend HTTP helper/types/CSS modules, split backend route modules, and synced CI gates/docs.
+  Offline/mock verified only; hardware acceptance remains separate.
+
 - **2026-12-14.** [Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified.
 
 - **2026-12-13.** [Studio #65](https://github.com/JCHENG-Robotics/jcheng-studio/pull/65) and [#66](https://github.com/JCHENG-Robotics/jcheng-studio/pull/66) brought the [browser-based LAN workbench](https://github.com/JCHENG-Robotics/jcheng-studio/blob/f463704578485779e91a0fb7b041d8070e1ab3ac/docs/LAN_WORKBENCH.md) into main, with shared device, capture and review navigation and a Thor review bridge. The Studio gateway retains device authority. [#64](https://github.com/JCHENG-Robotics/jcheng-studio/pull/64) retired desktop package entry points on the historical packaging branch.
