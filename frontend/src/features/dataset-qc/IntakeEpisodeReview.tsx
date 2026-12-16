@@ -66,7 +66,7 @@ export function IntakeEpisodeReview({ dataset, id, cameras }: { dataset: string;
     <label>相机 <select value={camera} onChange={(event) => setCamera(event.target.value)}>
       {cameras.map((item) => <option key={item}>{item}</option>)}
     </select></label>
-    {camera && <video key={camera} controls preload="none" aria-label="5090 回合短片"
+    {camera && <video key={camera} controls preload="none" aria-label="共享源回合短片"
       style={{ width: "100%", maxWidth: 480 }} src={`./api/preview?${query}`} onError={() => setNotice("短片加载失败，请重新选择视角或刷新重试。")} />}
     {state && <>
       <p>{state.approved ? "已准入训练" : "等待训练准入"}</p>

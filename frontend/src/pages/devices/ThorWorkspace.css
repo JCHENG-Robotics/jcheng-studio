@@ -1,0 +1,11 @@
+.thor-status {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.thor-note {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}

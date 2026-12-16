@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createSessionId } from "../../session";
 import { Button, Card, KeyValue } from "../../components/ui";
 
 const endpoint = "/api/router/workstation";
@@ -97,21 +98,6 @@ function JointValues({ labels, values }: { labels: string[]; values?: number[] }
   </dl>;
 }
 
-function workstationSessionId(): string {
-  // A workstation session must be per browser tab: two windows sharing a
-  // localStorage identifier would renew each other's lease and both could
-  // command the same arm.
-  try {
-    const existing = sessionStorage.getItem("ws-session");
-    if (existing) return existing;
-    const created = crypto.randomUUID();
-    sessionStorage.setItem("ws-session", created);
-    return created;
-  } catch {
-    return crypto.randomUUID();
-  }
-}
-
 export function PiperDexHandWorkstation({ view = "overview" }: { view?: "overview" | "operate" }) {
   const {telemetry, status, error, stateError, stateReadAt, statusReadAt} = useWorkstationData();
   const [angles, setAngles] = useState(names.map(() => ""));
@@ -120,7 +106,10 @@ export function PiperDexHandWorkstation({ view = "overview" }: { view?: "overvie
   const [confirmed, setConfirmed] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
-  const [session] = useState(workstationSessionId);
+  const [session] = useState(() => {
+    try { return sessionStorage.getItem("ws-session") || createSessionId(); }
+    catch { return createSessionId(); }
+  });
   const [lease, setLease] = useState(() => {
     try { return sessionStorage.getItem("ws-lease") || ""; }
     catch { return ""; }
@@ -315,11 +304,6 @@ export function PiperDexHandWorkstation({ view = "overview" }: { view?: "overvie
 
   const operateView = (
     <>
-      <Card title="安全停止" subtitle="软件保持当前位置；不释放租约" actions={
-        <Button variant="danger" disabled={!status.stop && busy !== "move"} onClick={() => void operate("stop")}>停止 PiPER</Button>
-      }>
-        <p role="status">{error || status.reason || "停止按钮始终可用；急停请使用现场物理按钮"}</p>
-      </Card>
       <Card title="PiPER X 关节目标" subtitle="臂与手在同一条时间轴上联动">
         <p role="status">{notice || error || status.reason || ""}</p>
         <p className="muted">PiPER 实机接口提供六轴位置控制，DexHand 提供三指与旋转的角度控制。关节扭矩和末端力调节未接入。</p>

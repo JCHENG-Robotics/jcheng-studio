@@ -1,7 +1,8 @@
 import { lazy, Suspense, useState } from "react";
-import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
+import { integrated } from "./workbenchNavigation";
 import { AppShell } from "./components/AppShell";
-import { AuthGate } from "./components/AuthGate";
+import { AuthGate, useAuth } from "./components/AuthGate";
 import { DeviceCatalogProvider } from "./devices/DeviceCatalog";
 import { useRobotStream } from "./hooks/useRobotStream";
 import { DevicePicker } from "./pages/devices/DevicePicker";
@@ -10,6 +11,7 @@ import { DeviceWorkspace } from "./pages/devices/DeviceWorkspace";
 
 import type { QcSnapshot } from "./features/dataset-qc/model";
 
+const ReviewWorkspace = lazy(() => import("./pages/ReviewWorkspace"));
 const DataReview = lazy(() => import("./pages/DataReview").then(({ DataReview }) => ({ default: DataReview })));
 const CkwReview = lazy(() => import("./pages/CkwReview").then(({ CkwReview }) => ({ default: CkwReview })));
 const DataCapture = lazy(() => import("./pages/DataCapture").then(({ DataCapture }) => ({ default: DataCapture })));
@@ -21,11 +23,17 @@ function LegacyDataAnalysis() {
   return <Navigate to={search.get("view") === "collection" ? "/capture-workbench" : "/data-review"} replace />;
 }
 
-function StudioRoutes() {
+function RobotStream() {
   useRobotStream();
+  return null;
+}
+
+function StudioRoutes() {
+  const { actor } = useAuth();
   const [reviewSnapshot, setReviewSnapshot] = useState<QcSnapshot>();
   return (
     <DeviceCatalogProvider>
+      {actor?.role !== "collector" && <RobotStream />}
       <Routes>
         <Route path="data-review" element={
           <Suspense fallback={<p className="page-loading" role="status">正在加载数据审查工作台…</p>}>
@@ -100,10 +108,27 @@ function StudioRoutes() {
   );
 }
 
+function WorkspaceRoutes() {
+  const location = useLocation();
+  const { actor } = useAuth();
+  if (actor && actor.role !== "manager" && (
+    location.pathname !== "/data-review" || new URLSearchParams(location.search).has("batch")
+  )) {
+    const capture = ["/capture-workbench", "/data-review/ckw", "/data-review"].includes(location.pathname);
+    if (actor.role !== "collector" || !capture) return <Navigate to="/data-review?view=home" replace />;
+  }
+  if (integrated() && location.pathname === "/data-review" && !new URLSearchParams(location.search).has("batch")) {
+    return <Suspense fallback={<p role="status">正在加载工作区…</p>}>
+      <ReviewWorkspace search={location.search} />
+    </Suspense>;
+  }
+  return <StudioRoutes />;
+}
+
 export default function App() {
   return (
     <AuthGate>
-      <StudioRoutes />
+      <WorkspaceRoutes />
     </AuthGate>
   );
 }

@@ -410,6 +410,8 @@ def create_router_app(
         async with AsyncExitStack() as stack:
             for child in children.values():
                 await stack.enter_async_context(child.router.lifespan_context(child))
+                child.state.service.capture_target_ids = frozenset(app.state.capture_targets)
+                child.state.service.vla_devices = getattr(app.state, "vla_devices", frozenset())
             yield
 
     app = FastAPI(

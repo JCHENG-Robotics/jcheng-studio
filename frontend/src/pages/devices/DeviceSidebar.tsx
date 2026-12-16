@@ -43,7 +43,9 @@ export function DeviceSidebar({ device }: { device: DeviceEntry }) {
         <strong>功能由能力决定</strong>
         <p>{device.capability_details.map((item) => item.title).join(" · ")}</p>
         <p className="muted">
-          状态来自本后端当前绑定；未接入的功能保留入口。
+          {device.binding.kind === "thor_monitor"
+            ? "设备状态只读。加载模型不会连接或驱动机械臂。"
+            : "状态来自本后端当前绑定；未接入的功能保留入口。"}
         </p>
       </div>
     </nav>

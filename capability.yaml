@@ -49,7 +49,7 @@
 # scopes, not authority. No ROS runtime surface is gained by the /v1 clients.
 schema_version: 1
 name: jcheng-studio
-version: 0.11.0
+version: 0.12.0
 contract:
   interfaces: ">=0.9,<0.10"
   contract_hash: "sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f"

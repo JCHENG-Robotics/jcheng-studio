@@ -1,5 +1,6 @@
 .qc-lan-sidebar, .qc-lan-sidebar *, .qc-lan-sidebar *::before, .qc-lan-sidebar *::after { box-sizing: border-box; }
 .qc-lan-device-links { min-width: 0; }
+.qc-lan-device-links .device-sidebar { flex-flow: column nowrap; }
 .qc-lan-sidebar {
   align-self: start;
   position: sticky;
@@ -34,10 +35,38 @@
   .qc-lan-navigation a { min-height: 42px; white-space: nowrap; padding-inline: 8px; }
   .qc-lan-sidebar { grid-template-columns: minmax(0, 1fr); }
   .qc-lan-navigation { min-width: 0; }
-  .qc-lan-device-links { display: flex; align-items: center; width: min(72vw, 300px); min-height: 42px; overflow-x: auto; }
-  .qc-lan-device-links nav { display: flex; white-space: nowrap; }
+  .qc-lan-device-links .device-sidebar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+    padding-top: 8px;
+  }
+  .qc-lan-device-links :is(.device-back, .device-sidebar-title, .device-nav-title, .nav-note, .device-nav-phase) {
+    display: none;
+  }
+  .qc-lan-device-links .device-nav-link { padding: 6px; font-size: 14px; gap: 5px; }
+  .qc-lan-device-links .device-nav-label { overflow: visible; white-space: normal; }
 }
 
 @media (max-width: 820px) {
   .app-shell:has(> .qc-lan-sidebar), .qc-workspace.qc-workspace-shared { display: block; }
+}
+
+@media (min-width: 821px) {
+  .qc-lan-sidebar:has(.qc-account) .qc-lan-navigation {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #628674 transparent;
+  }
+  .qc-lan-sidebar:has(.qc-account) .qc-lan-navgroup { gap: 1px; }
+  .qc-lan-sidebar:has(.qc-account) .qc-lan-navigation a { min-height: 36px; padding-block: 6px; }
+}
+.qc-account { margin-top: auto; border-top: 1px solid #476657; padding: 14px 8px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+.qc-account strong { overflow-wrap: anywhere; font-size: 14px; }
+.qc-account small { display: block; color: #b8d1c6; margin-top: 3px; }
+.qc-account button { font: inherit; font-size: 13px; color: inherit; padding: 7px 9px; background: transparent; border: 1px solid #628674; border-radius: 6px; cursor: pointer; }
+.qc-account button:hover { background: #315646; }
+@media (max-width: 820px) {
+  .qc-account { margin: 0; padding: 6px 8px 0; }
+  .qc-account small { display: inline; margin-left: 8px; }
 }

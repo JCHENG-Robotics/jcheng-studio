@@ -1207,7 +1207,11 @@ export interface SystemStopResult {
   audit_incomplete?: boolean;
 }
 
+export type StudioActor = { name: string; role: "manager" | "reviewer" | "collector" };
+
 export interface AuthStatus {
+  unified?: boolean;
+  actor?: StudioActor | null;
   required: boolean;
   authenticated: boolean;
   session_ttl_s?: number;
@@ -1402,6 +1406,19 @@ export interface AgxOperatorStatus {
   reported_manual_ready: boolean | null;
   physical_estop: boolean | null;
   domains: Record<string, string | null>;
+  observed_at?: string;
+  core_running?: boolean | null;
+  software_estop?: "NORMAL" | "LATCHED" | "RESET_READY" | null;
+  motion_blocked?: boolean | null;
+  domain_status?: Record<string, {
+    connected: boolean | null;
+    enabled: boolean | null;
+    fault: boolean | null;
+    feedback_age_ns: number | null;
+    detail: string | null;
+  }>;
+  chassis_policy_disabled?: boolean | null;
+  chassis_configured?: boolean | null;
 }
 
 export interface AgxNrpStatus {
@@ -1409,6 +1426,7 @@ export interface AgxNrpStatus {
   connected: boolean;
   stale: boolean;
   as_of: string | null;
+  reason?: string | null;
   software_estop: "NORMAL" | "LATCHED" | "RESET_READY" | null;
   physical_estop: boolean | null;
   motion_blocked: boolean | null;

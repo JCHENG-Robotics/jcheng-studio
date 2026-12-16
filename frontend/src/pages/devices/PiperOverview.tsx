@@ -8,6 +8,7 @@ import { DeviceStatusChip } from "../../devices/ui";
 export function PiperOverview({ device }: { device: DeviceEntry }) {
   const { catalog } = useDeviceCatalog();
   const [feedback, setFeedback] = useState<PiperFeedback | null>(null);
+  const [readAt, setReadAt] = useState<string>();
   const [message, setMessage] = useState("正在读取");
   useEffect(() => {
     const controller = new AbortController();
@@ -17,7 +18,8 @@ export function PiperOverview({ device }: { device: DeviceEntry }) {
         const result = await api.piperObserverStatus(controller.signal);
         if (controller.signal.aborted) return;
         setFeedback(result);
-        setMessage(result.fresh ? "实时反馈" : "六轴或控制器反馈已中断");
+        setReadAt(new Date().toLocaleString("zh-CN", { hour12: false }));
+        setMessage(result.fresh ? "反馈新鲜" : "六轴或控制器反馈不新鲜");
       } catch (error) {
         if (controller.signal.aborted) return;
         setFeedback(null);
@@ -35,11 +37,17 @@ export function PiperOverview({ device }: { device: DeviceEntry }) {
   const controlModes: Record<number, string> = { 0: "待机", 1: "CAN", 2: "示教", 6: "联动示教输入" };
   return (
     <div className="page">
-      <Card title="Orin 实机反馈" subtitle="ti5robot · PiPER X 单臂">
+      <Card title="PiPER Observer" subtitle="来源：ti5robot Orin → PiPER Observer">
         <div className="kv-list">
-          <KeyValue label="反馈状态">{message}</KeyValue>
+          <KeyValue label="接口状态">{feedback ? "可读" : readAt || message !== "正在读取" ? "不可用" : "正在读取"}</KeyValue>
+          <KeyValue label="最近成功读取">{readAt ?? "—"}</KeyValue>
+        </div>
+      </Card>
+      <Card title="设备域反馈" subtitle="来源：PiPER Observer · 独立显示机械臂与夹爪">
+        <div className="kv-list">
+          <KeyValue label="六轴与控制器反馈">{message}</KeyValue>
           {feedback && <KeyValue label="CAN 通道">{feedback.interface}</KeyValue>}
-          {feedback?.fresh && <KeyValue label="反馈年龄">{feedback.age_ms} ms</KeyValue>}
+          <KeyValue label="六轴反馈年龄">{feedback?.age_ms == null ? "未知" : `${feedback.age_ms} ms`}</KeyValue>
           {controller && <>
             <KeyValue label="控制器状态">{controller.name}（{controller.fault ? "有故障" : "无故障"}）</KeyValue>
             <KeyValue label="控制模式">{controlModes[controller.ctrl_mode] ?? controller.ctrl_mode}</KeyValue>
@@ -53,9 +61,16 @@ export function PiperOverview({ device }: { device: DeviceEntry }) {
           {feedback?.fresh && Object.entries(feedback.joints_deg).sort(([left], [right]) => left.localeCompare(right)).map(([joint, angle]) => (
             <KeyValue key={joint} label={joint}>{angle.toFixed(3)}°</KeyValue>
           ))}
-          {feedback && <KeyValue label="夹爪反馈">{feedback.gripper
+          <KeyValue label="夹爪反馈">{feedback?.gripper
             ? `开度 ${feedback.gripper.position_raw.toFixed(3)} / 力反馈 ${feedback.gripper.effort_raw}（原始读数），状态码 ${feedback.gripper.status_code}`
-            : "当前无新鲜反馈"}</KeyValue>}
+            : "当前无新鲜反馈"}</KeyValue>
+        </div>
+      </Card>
+
+      <Card title="急停反馈" subtitle="来源：PiPER Observer">
+        <div className="kv-list">
+          <KeyValue label="软件停止状态">未知（接口未提供）</KeyValue>
+          <KeyValue label="物理急停按钮反馈">未知（接口未提供）</KeyValue>
         </div>
       </Card>
 

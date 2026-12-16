@@ -49,6 +49,12 @@ jobs:
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet -e '.[dev]' -c constraints.txt
           python -m pip install --quiet -e ../packages/jcheng_core --no-deps
+      - name: Install media tools for archive and delivery tests
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg rsync
+          command -v ffmpeg ffprobe rsync
       - name: Backend tests
         working-directory: backend
         shell: bash

@@ -9,6 +9,7 @@ import { DispatchSummary, OperationsPanel, type OpsPage } from "./OperationsPane
 import { loadOperations, now, reasonCodes, type Operations } from "./operations";
 import { SharedReview, sharedPages, type SharedPage } from "./SharedReview";
 import { LocalClip } from "./LocalClip";
+import { WorkbenchSidebar, workbenchHref } from "../../components/WorkbenchSidebar";
 import { WorkspaceBrand } from "./WorkspaceBrand";
 import "./workspace.css";
 
@@ -172,7 +173,7 @@ function EpisodeDetail({ datasetId, episode, batch, review, onReview, setNotice,
   episode?: Episode;
   batch?: { name: string; timeLabel: string };
   review?: LocalReview;
-  onReview: () => void;
+  onReview?: () => void;
   setNotice: (notice: string) => void;
   playback: boolean;
 }) {
@@ -235,10 +236,10 @@ function EpisodeDetail({ datasetId, episode, batch, review, onReview, setNotice,
           </details>
         ) : <p className="qc-no-media">当前快照没有此视角的录像定位。</p>}
       </section>
-      <button type="button" className="qc-button qc-primary qc-review-button" onClick={onReview}>
+      {onReview && <button type="button" className="qc-button qc-primary qc-review-button" onClick={onReview}>
         <Icon name="edit" size={17} />记录审核
-      </button>
-      {playback && Object.keys(episode.views).length > 0 && <ServerEpisodeAudit dataset={datasetId} episode={episode.id} />}
+      </button>}
+      {onReview && playback && Object.keys(episode.views).length > 0 && <ServerEpisodeAudit dataset={datasetId} episode={episode.id} />}
     </aside>
   );
 }
@@ -330,6 +331,7 @@ type WorkspaceProps = {
   homeHref?: string;
   captureLink?: ReactNode;
   sharedReview?: boolean;
+  archive?: boolean;
   initialPage?: "overview" | "episodes" | "database" | "settings" | "training";
   initialEpisode?: number;
   headerExtra?: ReactNode;
@@ -346,7 +348,7 @@ export function QcWorkspace(props: WorkspaceProps) {
   return <Workspace key={`${dataset.id}:${dataset.revision}:${props.initialPage ?? ""}:${props.initialEpisode ?? ""}`} {...props} />;
 }
 
-function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banner, sharedReview = false, initialPage = "overview", initialEpisode }: WorkspaceProps) {
+function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banner, archive = false, sharedReview = false, initialPage = "overview", initialEpisode }: WorkspaceProps) {
   const { dataset, batches, episodes } = snapshot;
   const storageKey = `studio.qc-preview:${JSON.stringify([dataset.id, dataset.revision])}`;
   const [stored, setStored] = useState(() => loadReviews(storageKey));
@@ -442,7 +444,7 @@ function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banne
     const payload = {
       schema: "studio.dataset-qc-export.v1",
       scope: candidateOnly ? "visual-candidates" : "review-inventory",
-      dataset, entries,
+      dataset, entries, ...(archive ? { localHistory: stored.reviews } : {}),
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json" }));
     const link = document.createElement("a");
@@ -464,14 +466,15 @@ function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banne
   };
 
   return (
-    <div className="qc-workspace">
+    <div className={archive ? "qc-workspace qc-workspace-shared" : "qc-workspace"}>
       <a className="qc-skip" href="#qc-main" onClick={(event) => {
         event.preventDefault();
         const content = document.getElementById("qc-main");
         content?.focus();
         content?.scrollIntoView();
       }}>跳到数据审查内容</a>
-      <aside className="qc-sidebar">
+      {archive ? <WorkbenchSidebar page="batches" href={page => workbenchHref(page, undefined, "thor")} /> :
+        <aside className="qc-sidebar">
         <WorkspaceBrand homeTo={homeTo} homeHref={homeHref} />
         <p className="qc-nav-caption">数据工作区</p>
         <nav className="qc-nav" aria-label="数据工作区">
@@ -490,25 +493,32 @@ function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banne
           <div className="qc-sidebar-disk"><Icon name="database" /></div>
           <div><strong>数据源与存储</strong><span>{dataset.sample ? "示例数据" : ops.settings.source}</span></div>
         </div>
-      </aside>
+      </aside>}
 
       <div className="qc-content">
         <header className="qc-topbar">
           <div className="qc-breadcrumb">{homeHref ? <a href={homeHref}>Studio</a> : <span>Studio</span>}<Icon name="chevron" size={13}/><span>数据审查工作台</span></div>
           <div className="qc-topbar-actions">
             {headerExtra}
+            {archive ? <>
+              <span className="qc-local-label">历史初审 · 只读</span>
+              <button type="button" className="qc-button" onClick={() => navigate(page === "records" ? "episodes" : "records")}>
+                {page === "records" ? "批次回放" : "本机审核记录"}</button>
+              <button type="button" className="qc-button" onClick={() => exportReview(false)}>导出初审记录</button>
+            </> : <>
             {sharedReview && <a className="qc-button" href="./shared.html?view=frames">帧级诊断</a>}
             {sharedReview && page === "training" && <a className="qc-button" href="./index.html?view=training&mode=offline">查看离线初审候选</a>}
             <span className="qc-local-label"><i />{managedPage ? "共享质检" : dataset.sample ? "示例模式" : "离线快照"}</span>
             <button type="button" className="qc-button qc-top-secondary" onClick={() => navigate("issues")}>问题反馈</button>
             <button type="button" className="qc-button qc-top-secondary" onClick={() => navigate("dispatch")}>派发任务</button>
             <button type="button" className="qc-button" onClick={() => sharedReview ? navigate("training") : setDialog("export")}><Icon name="download" size={17}/>导出清单</button>
+            </>}
           </div>
         </header>
 
         <main className="qc-main" id="qc-main" tabIndex={-1}>
           <div className="qc-page-heading">
-            <div><h1>{pageTitles[page]}</h1><p>{page === "overview" ? "示教数据的采集批次、录像终态与审核记录" : dataset.title}</p></div>
+            <div><h1>{archive && page === "episodes" ? "批次回放" : pageTitles[page]}</h1><p>{page === "overview" ? "示教数据的采集批次、录像终态与审核记录" : dataset.title}</p></div>
             <div className="qc-review-heading-actions">
               {dataset.dateLabel && <span className="qc-date"><Icon name="clock" size={16}/>{dataset.dateLabel}</span>}
               {captureLink}
@@ -579,7 +589,7 @@ function Workspace({ snapshot, homeTo, homeHref, captureLink, headerExtra, banne
                 selectedId={selectedId} setSelectedId={openEpisode} pageNumber={pageNumber} setPageNumber={setPageNumber}
                 reviews={reviews} clear={clearFilters} />
               <EpisodeDetail key={selectedId} datasetId={dataset.id} episode={selected} batch={batches.find((batch) => batch.id === selected?.batchId)}
-                review={selected ? reviews.get(selected.id) : undefined} playback={page === "episodes"} onReview={() => setDialog("review")} setNotice={setNotice} />
+                review={selected ? reviews.get(selected.id) : undefined} playback={page === "episodes"} onReview={archive ? undefined : () => setDialog("review")} setNotice={setNotice} />
             </div>
           )}
 

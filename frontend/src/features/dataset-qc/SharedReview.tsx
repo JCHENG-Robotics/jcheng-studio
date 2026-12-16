@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { FrameReview, type FrameData } from "./FrameReview";
-import type { WorkbenchDestination } from "../../components/WorkbenchSidebar";
+import { integrated, reviewHref, sharedApi } from "../../workbenchNavigation";
+import { roleLabels, type WorkbenchDestination } from "../../components/WorkbenchSidebar";
 import { episodeLabel } from "./model";
+import { stages } from "./Intake";
 import { shortDate } from "./operations";
 
-export type SharedPage = Exclude<WorkbenchDestination, "home" | "capture" | "devices">;
+export type SharedPage = Exclude<WorkbenchDestination, "services" | "home" | "capture" | "batches" | "devices">;
 export const sharedPages: Array<{ id: SharedPage; label: string }> = [
   { id: "catalog", label: "数据总库" },
   { id: "exports", label: "导出清单" },
@@ -18,7 +20,7 @@ export const sharedPages: Array<{ id: SharedPage; label: string }> = [
   { id: "accounts", label: "账号管理" },
 ];
 
-type Dataset = { id: string; name: string; date?: string; kind?: "episodes" | "images"; sampleLabels?: string[]; scenario: string; task: string; assigned: number; episodeCount: number };
+type Dataset = { revision?: string; batchId?: string; stage?: keyof typeof stages; progress?: {done: number}; id: string; name: string; date?: string; kind?: "episodes" | "images"; sampleLabels?: string[]; scenario: string; task: string; assigned: number; episodeCount: number };
 type Task = {
   id: number; episode: number; batch: string; version: number; plan: string;
   status: "queued" | "assigned" | "done"; reviewer: string | null;
@@ -26,11 +28,11 @@ type Task = {
   verdict: string | null; previous: number | null;
 };
 type ReviewRequest = {
-  id: number; episode: number; version: number; requester: string; reason: string; at: string;
+  id: number; task: number; episode: number; version: number; requester: string; reason: string; at: string;
   status: "pending" | "approved" | "rejected"; decided_by: string | null; decision_note: string | null;
   next_task: number | null;
 };
-type Person = { name: string; role: "manager" | "reviewer"; enabled: number };
+type Person = { name: string; role: "manager" | "reviewer" | "collector"; enabled: number };
 type Learning = {
   status: "missing" | "stale" | "current"; qualified: boolean; result?: string; scope?: string;
   sourceSha256?: string; reportSha256?: string; learningRoot?: string; frames?: number; episodeCount?: number;
@@ -49,6 +51,8 @@ const admissionKinds: Record<AdmissionKind,string> = {
   license: "训练使用许可", authorization: "采集授权", calibration: "实机标定", action: "训练动作语义",
 };
 type ReviewState = {
+  registration?: { revision: string; batchId: string; issues: string[] } | null;
+  progress?: { unplanned: number; queued: number; assigned: number; done: number; approval: number; requeued: number; rereview: number } | null;
   actor: Pick<Person, "name" | "role">;
   admission?: Admission | null;
   learning: Learning; frameEpisodes: Array<{ episode: number; frames: number; flags: number }>;
@@ -65,7 +69,7 @@ type Detail = {
 type ActionResult = { count?: number; key?: string; manifest?: number };
 type Mutate = (action: string, fields?: Record<string, unknown>, message?: string) => Promise<ActionResult | undefined>;
 
-const api = "./api/shared-qc/";
+const api = sharedApi();
 let tabId: string | undefined;
 const verdicts: Record<string, string> = { pass: "通过", fail: "失败", pending: "待确认" };
 const technical: Record<string, string> = { pass: "通过", fail: "失败", pending: "待核验" };
@@ -303,7 +307,7 @@ function ImageCatalog({ dataset }: { dataset: Dataset }) {
   return <Panel title={dataset.name}>
     <div className="qc-ops-body qc-image-gallery">
       <div className="qc-image-breadcrumb">
-        <a href="./shared.html?view=catalog">返回数据总库</a>
+        <a href={reviewHref("catalog")}>返回数据总库</a>
         <span>{dataset.scenario} / {dataset.task}</span>
       </div>
       {labels.length > 0 && <>
@@ -324,15 +328,14 @@ function ImageCatalog({ dataset }: { dataset: Dataset }) {
   </Panel>;
 }
 
-function WorkspaceCatalog({ datasets }: { datasets: Dataset[] }) {
+function WorkspaceCatalog({ datasets, gallery }: { datasets: Dataset[]; gallery: string | null }) {
   const [filter, setFilter] = useState("");
-  const gallery = new URLSearchParams(window.location.search).get("gallery");
   const selected = datasets.find(row => row.kind === "images" && row.id === gallery);
   if (selected) return <ImageCatalog key={selected.id} dataset={selected} />;
   const term = filter.trim().toLowerCase();
   const matching = datasets.filter(row => `${row.name} ${row.scenario} ${row.task} ${row.id}`.toLowerCase().includes(term));
   function destination(row: Dataset, view: SharedPage) {
-    return `./shared.html?${new URLSearchParams({ view, dataset: row.id })}`;
+    return reviewHref(view, { dataset: row.id, ...(row.revision ? {revision: row.revision} : {}) });
   }
   const scenes = new Map<string, Map<string, Dataset[]>>();
   for (const row of matching) {
@@ -354,12 +357,16 @@ function WorkspaceCatalog({ datasets }: { datasets: Dataset[] }) {
       <h3 data-catalog-scene>{scene}</h3>
       {[...tasks].map(([task, entries]) => <details className="qc-catalog-task" key={task} open>
         <summary>{task}<span>{entries.length} 个数据集</span></summary>
-        <Table columns={["批次日期", "数据集", "数量", "打开"]} empty="没有匹配的数据集"
+        <Table columns={["批次日期", "数据集", "数量", "审核进度", "打开"]} empty="没有匹配的数据集"
           rows={[...entries].sort((a,b) => (a.date || a.name).localeCompare(b.date || b.name) || a.name.localeCompare(b.name)).map(row => ({ key: row.id, cells: [
             row.date || "待核", <strong>{row.name}</strong>,
             row.kind === "images" ? (row.sampleLabels?.length ?? 0) + " 张图像" : row.episodeCount + " 回合",
-            row.kind === "images" ? <a href={"./shared.html?" + new URLSearchParams({view: "catalog", gallery: row.id})}>查看图像</a> : <div className="qc-inline-actions">
-              <a href={destination(row,"pool")}>质检</a><a href={destination(row,"training")}>训练准入</a>
+            row.kind === "images" ? "图像浏览" : row.stage ? <span title={row.batchId}>{stages[row.stage]}
+              {row.progress && <small> · {row.progress.done}/{row.episodeCount}</small>}</span> : "—",
+            row.kind === "images" ? <a href={reviewHref("catalog", { gallery: row.id })}>查看图像</a> : <div className="qc-inline-actions">
+              <a href={destination(row,"pool")}>质检</a>
+              {row.revision && <a href={destination(row,"frames")}>帧级诊断</a>}
+              {row.revision && <a href={destination(row,"training")}>训练准入</a>}
             </div>,
           ] }))} />
       </details>)}
@@ -470,18 +477,36 @@ function ReviewDetail({ task, dataset, state, mutate, busy, close }: {
   </Panel>;
 }
 
+function ReviewProgress({ state, dataset, page }: { state: ReviewState; dataset: string; page: SharedPage }) {
+  const p = state.progress;
+  if (!p) return null;
+  const params: Record<string, string> = state.registration ? { dataset, revision: state.registration.revision } : { dataset };
+  return <section className="qc-panel qc-ops-toolbar qc-ops-fields" aria-label="当前版本审核进度">
+    <strong>当前进度</strong>
+    <span>未建任务 {p.unplanned}</span><span>待派发 {p.queued}</span>
+    <span>已派发 {p.assigned}</span><span>待审批 {p.approval}</span>
+    <span>复审待派发 {p.requeued}</span><span>复审中 {p.rereview}</span><span>已完成 {p.done}</span>
+    {p.approval > 0 && page !== "approvals" && <a href={reviewHref("approvals", params)}>处理复审申请</a>}
+    {page !== "dispatch" && (p.queued + p.requeued + p.unplanned > 0) &&
+      <a href={reviewHref("dispatch", params)}>前往批次派发</a>}
+    {page !== "pool" && <a href={reviewHref("pool", params)}>查看当前任务</a>}
+  </section>;
+}
+
 function Dispatch({ state, mutate, busy, open }: { state: ReviewState; mutate: Mutate; busy: boolean; open: (id: number) => void }) {
+  const previous = new Set(state.tasks.filter(task => task.current).map(task => task.previous));
+  const pending = new Set(state.requests.filter(row => row.status === "pending").map(row => row.task));
   const [batch, setBatch] = useState(state.batches[0]?.id ?? "");
   const [mode, setMode] = useState("count");
   const [reviewer, setReviewer] = useState("");
-  const reviewers = state.people.filter(person => person.enabled);
+  const reviewers = state.people.filter(person => person.enabled && person.role !== "collector");
   const queued = state.tasks.filter(task => task.batch === batch && task.status === "queued" && task.current);
   const assigned = state.tasks.filter(task => task.batch === batch && task.status === "assigned" && task.current);
   return <>
     <Panel title="批次进度">
       <Table columns={["批次", "可审回合", "待派发", "待认领", "审核中", "已完成"]} empty="当前数据集没有带录像定位的回合"
         rows={state.batches.map(row => {
-          const tasks = state.tasks.filter(task => task.batch === row.id && task.current);
+          const tasks = state.tasks.filter(task => task.batch === row.id && task.current && !previous.has(task.id) && !pending.has(task.id));
           return { key: row.id, cells: [row.name, row.episodes, tasks.filter(task => task.status === "queued").length,
             tasks.filter(task => task.status === "assigned" && !task.expires).length, tasks.filter(task => task.expires).length,
             tasks.filter(task => task.status === "done").length] };
@@ -536,7 +561,8 @@ function Dispatch({ state, mutate, busy, open }: { state: ReviewState; mutate: M
 
 function Accounts({ state, mutate, busy }: { state: ReviewState; mutate: Mutate; busy: boolean }) {
   const [issued, setIssued] = useState("");
-  return <Panel title="质检账号">
+  return <Panel title="Studio 账号">
+    <p className="qc-ops-note">采集员负责录制和初审。审核员处理分配给自己的任务。主管管理设备入口、派发、复审、账号与后台服务。</p>
     <div className="qc-ops-body">
       <form className="qc-ops-form" onSubmit={submitForm(data => {
         const name = String(data.get("name")).trim(), role = data.get("role");
@@ -545,27 +571,31 @@ function Accounts({ state, mutate, busy }: { state: ReviewState; mutate: Mutate;
         void mutate("person", { name, role }, "已签发访问密钥").then(result => setIssued(result?.key ?? ""));
       })}>
         <label>账号名称<input name="name" required maxLength={80} /></label>
-        <label>角色<select aria-label="角色" name="role"><option value="reviewer">审核员</option><option value="manager">质检主管</option></select></label>
+        <label>角色<select aria-label="角色" name="role"><option value="reviewer">审核员</option><option value="collector">采集员</option><option value="manager">主管</option></select></label>
         <Submit disabled={busy}>签发访问密钥</Submit>
       </form>
       {issued && <label className="qc-ops-field">访问密钥（仅显示本次）<input value={issued} readOnly onFocus={event => event.target.select()} /></label>}
     </div>
     <Table columns={["账号", "角色", "状态", "操作"]} empty="尚无审核账号"
       rows={state.people.map(person => ({ key: person.name, cells: [
-        person.name, person.role === "manager" ? "质检主管" : "审核员", person.enabled ? "启用" : "停用",
+        person.name, roleLabels[person.role], person.enabled ? "启用" : "停用",
         <button type="button" className="qc-button" disabled={busy || !person.enabled || state.actor.name === person.name}
           onClick={() => void mutate("disable", { name: person.name }, "已停用账号")}>停用</button>,
       ] }))} />
   </Panel>;
 }
 
-export function SharedReview({ page, preferredDataset = "", standalone = false }: {
-  page: SharedPage; preferredDataset?: string; standalone?: boolean;
+export function SharedReview({ page, preferredDataset = "", standalone = false, query = new URLSearchParams(window.location.search) }: {
+  page: SharedPage; preferredDataset?: string; standalone?: boolean; query?: URLSearchParams;
 }) {
-  const [dataset, setDataset] = useState(() => new URLSearchParams(window.location.search).get("dataset") || sessionStorage.getItem("studio-shared-dataset") || preferredDataset);
+  const requested = query.get("dataset");
+  const revision = query.get("revision");
+  const stateDataset = useRef("");
+  const [dataset, setDataset] = useState(() => requested ?? (sessionStorage.getItem("studio-shared-dataset") || preferredDataset));
   const [state, setState] = useState<ReviewState>();
   const [status, setStatus] = useState<"loading" | "ready" | "login" | "error">("loading");
   const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<number>();
@@ -575,13 +605,31 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
       const value = await request<ReviewState>(`state?${new URLSearchParams({ dataset })}`, undefined, signal);
       if (signal?.aborted) return;
       const episodeDatasets = value.datasets.filter(row => row.kind !== "images");
-      if (episodeDatasets.length && !episodeDatasets.some(row => row.id === dataset)) {
+      const present = episodeDatasets.some(row => row.id === dataset);
+      if (!present && (requested !== null || stateDataset.current === dataset && dataset !== "") && page !== "catalog") {
+        setState(undefined);
+        setStatus("error");
+        setLoadError("指定数据集未入库或已变更，请返回数据总库重新选择。");
+        return;
+      }
+      if (revision && revision !== value.registration?.revision) {
+        setState(undefined);
+        setStatus("error");
+        setLoadError("登记版本已变化，请返回采集批次核对最新索引。");
+        return;
+      }
+      if (episodeDatasets.length && !present && page !== "catalog") {
         const next = value.actor.role === "reviewer"
           ? episodeDatasets.find(row => row.assigned > 0)
           : episodeDatasets.find(row => row.id === preferredDataset);
         setDataset(next?.id ?? episodeDatasets[0].id);
         return;
       }
+      if (present && page !== "catalog") {
+        stateDataset.current = dataset;
+        sessionStorage.setItem("studio-shared-dataset", dataset);
+      }
+      setLoadError("");
       setState(value);
       setStatus("ready");
     } catch (err) {
@@ -589,12 +637,13 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
       if (err instanceof ApiError && err.status === 401) {
         setState(undefined);
         setStatus("login");
+        if (integrated()) window.dispatchEvent(new CustomEvent("studio:auth-required"));
         return;
       }
       setStatus("error");
-      setError(err instanceof Error ? err.message : "无法连接质检服务");
+      setLoadError(err instanceof Error ? err.message : "无法连接质检服务");
     }
-  }, [dataset, preferredDataset]);
+  }, [dataset, preferredDataset, requested, page, revision]);
   useEffect(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
@@ -605,7 +654,9 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
   async function mutate(action: string, fields: Record<string, unknown> = {}, message = "操作已保存") {
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await request<ActionResult>("action", { action, dataset, ...fields });
+      const result = await request<ActionResult>("action", {
+        action, dataset, registrationRevision: state?.registration?.revision, ...fields,
+      });
       await refresh();
       setNotice(result.count == null ? message : `${message} · ${result.count} 条`);
       if (result.manifest) {
@@ -627,6 +678,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
     catch (err) { setError(err instanceof Error ? err.message : "登录失败"); }
     finally { setBusy(false); }
   }
+  const currentDataset = state?.datasets.find(item => item.id === dataset);
   const chosen = state?.tasks.find(task => task.id === selected);
   const manager = state?.actor.role === "manager";
   const managerOnly = page === "dispatch" || page === "accounts" || page === "training" || page === "exports" || page === "history" || page === "frames";
@@ -634,8 +686,11 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
     {error && <p className="qc-alert" role="alert">{error}</p>}
     {notice && <p className="qc-ops-note" role="status">{notice}</p>}
     {status === "loading" && <p role="status">正在连接 Studio 质检服务…</p>}
-    {status === "error" && <Panel title="质检服务暂不可用">
-      <div className="qc-ops-body"><button type="button" className="qc-button" onClick={() => void refresh()}>重新连接</button></div>
+    {status === "error" && <Panel title="无法加载质检数据">
+      <p className="qc-alert" role="alert">{loadError}</p>
+      <div className="qc-ops-body"><button type="button" className="qc-button" onClick={() => { setError(""); void refresh(); }}>重新连接</button>
+        {integrated() && <a href={reviewHref("batches")}>返回采集批次</a>}
+        {standalone && <a href={reviewHref("catalog")}>返回数据总库</a>}</div>
     </Panel>}
     {status === "login" && <Panel title="登录 Studio 质检">
       <form className="qc-ops-body qc-ops-form qc-shared-access" onSubmit={submitForm(data => void session("login", { key: data.get("key") }))}>
@@ -647,10 +702,18 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
     {status === "ready" && state && <>
       <div className="qc-panel qc-ops-toolbar qc-ops-fields qc-shared-toolbar">
         {page !== "catalog" && <label>数据集 <select aria-label="数据集" value={dataset} onChange={event => {
+          if (integrated()) {
+            const next = state.datasets.find(row => row.id === event.target.value);
+            window.location.replace(reviewHref(page, { dataset: event.target.value, ...(next?.revision ? {revision:next.revision} : {}) }));
+            return;
+          }
           setDataset(event.target.value); sessionStorage.setItem("studio-shared-dataset", event.target.value);
           if (standalone) {
             const url = new URL(window.location.href);
             url.searchParams.set("dataset", event.target.value);
+            const next = state.datasets.find(row => row.id === event.target.value);
+            if (next?.revision) url.searchParams.set("revision", next.revision);
+            else url.searchParams.delete("revision");
             window.history.replaceState(null, "", url);
             window.dispatchEvent(new Event("studio-dataset-change"));
           }
@@ -660,16 +723,20 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
           {state.datasets.filter(row => row.kind !== "images").map(row => <option key={row.id} value={row.id}>{row.name} · {row.scenario || "归属待确认"}{row.assigned ? ` · ${row.assigned} 条待处理` : ""}</option>)}
         </select></label>}
         <span>{state.actor.name} · {manager ? "质检主管" : "审核员"}</span>
-        {state.actor.name !== "Studio 本机管理员" && <button type="button" className="qc-button" disabled={busy}
+        {!integrated() && state.actor.name !== "Studio 本机管理员" && <button type="button" className="qc-button" disabled={busy}
           onClick={() => void session("logout", {})}>退出质检账号</button>}
         {standalone && state.actor.name === "Studio 本机管理员" && <small>本机管理会话</small>}
       </div>
       {!state.datasets.length && <p>目录暂无可审数据。完成入库后可重新连接。</p>}
-      {managerOnly && !manager ? <Panel title="此页面需要质检主管权限">
+      {state.registration?.issues.length && !["accounts", "catalog", "history"].includes(page) ?
+        <p className="qc-alert" role="alert">索引检查未通过，已暂停派发与审核。{state.registration.issues.join("、")}</p> :
+      managerOnly && !manager ? <Panel title="此页面需要质检主管权限">
         <p className="qc-ops-note">审核员可以在个人看板处理派发任务，并在复审审批查看自己的申请。</p>
       </Panel> : chosen ? <ReviewDetail key={chosen.id} task={chosen} dataset={dataset} state={state} mutate={mutate}
         busy={busy} close={() => setSelected(undefined)} /> : <>
-        {page === "catalog" && <WorkspaceCatalog datasets={state.datasets} />}
+        {manager && ["pool", "dispatch", "approvals", "frames", "training", "exports"].includes(page) &&
+          <ReviewProgress state={state} dataset={dataset} page={page} />}
+        {page === "catalog" && <WorkspaceCatalog datasets={state.datasets} gallery={query.get("gallery")} />}
         {page === "frames" && <Frames key={dataset} dataset={dataset} state={state} />}
         {page === "dispatch" && <Dispatch key={dataset} state={state} mutate={mutate} busy={busy} open={setSelected} />}
         {(page === "mine" || page === "pool") && <Panel title={page === "mine" ? "我的审核任务" : "人工质检任务池"}>
@@ -680,6 +747,9 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
             <span>{state.tasks.filter(task => task.current && task.status === "assigned" &&
               (page !== "mine" || task.reviewer === state.actor.name)).length} 条处理中</span>
           </div>
+          {manager && standalone && dataset && !state.progress && !state.tasks.length && <p className="qc-ops-note">
+            此数据集尚未生成质检任务。<a href={reviewHref("dispatch", { dataset })}>前往批次派发</a>
+          </p>}
           <Table columns={["回合", "批次", "审核员", "状态", "人工结论", "操作"]} empty="当前数据集下没有匹配的任务"
             rows={state.tasks.filter(task => (page !== "mine" || task.reviewer === state.actor.name) &&
               (filter === "all" || (filter === "done" ? task.status === "done" : task.status !== "done" && task.current))).map(task => ({
@@ -708,10 +778,21 @@ export function SharedReview({ page, preferredDataset = "", standalone = false }
           <div className="qc-ops-body qc-ops-form">
             <LearningReceipt receipt={state.learning} />
             <p><strong>{state.candidates} 条候选</strong> · {state.learning.qualified ? "正式导出可用" : "正式训练导出已拦截"}</p>
-            <a className="qc-button" href={`./shared.html?${new URLSearchParams({view:"exports",dataset})}`}>进入导出清单</a>
+            <a className="qc-button" href={reviewHref("exports", { dataset, ...(state.registration ? {revision:state.registration.revision} : {}) })}>进入导出清单</a>
           </div>
         </Panel>}
         {(page === "exports" || page === "training" && !standalone) && <>
+          {currentDataset && dataset.startsWith("studio-archive:") && <Panel title="归档场景分类">
+            <form className="qc-ops-body qc-ops-form" key={dataset + currentDataset.scenario}
+              onSubmit={submitForm(data => void mutate("archive-scenario", {
+                scenario: data.get("scenario"), previous: currentDataset.scenario,
+              }, "归档场景已保存"))}>
+              <label>场景名称<input name="scenario" maxLength={80} defaultValue={currentDataset.scenario}
+                placeholder="填写实际采集场景" required /></label>
+              <Submit disabled={busy || !state.registration?.revision}>保存场景</Submit>
+              <p>场景归类会写入审计记录。结构检查、人工结论和训练准入仍单独核验。</p>
+            </form>
+          </Panel>}
           <Panel title="清单生成">
             <form className="qc-ops-body qc-ops-form" onSubmit={submitForm(data => {
               const scope = data.get("scope");

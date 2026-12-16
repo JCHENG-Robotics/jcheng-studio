@@ -1,3 +1,4 @@
+import "./StudioLogin.css";
 import {
   createContext,
   useContext,
@@ -6,9 +7,12 @@ import {
   type ReactNode,
 } from "react";
 import { api, ApiError } from "../api/client";
+import type { StudioActor } from "../api/types";
+import { integrated } from "../workbenchNavigation";
 import { Button, Card } from "./ui";
 
 interface AuthValue {
+  actor?: StudioActor;
   required: boolean;
   authenticated: boolean;
   logout: () => Promise<void>;
@@ -36,6 +40,8 @@ function errorText(error: unknown): string {
  * loopback deployment has no token and passes straight through.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
+  const [actor, setActor] = useState<StudioActor>();
+  const [unified, setUnified] = useState(false);
   const [checking, setChecking] = useState(true);
   const [required, setRequired] = useState(false);
   const [authenticated, setAuthenticated] = useState(true);
@@ -49,11 +55,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
       .authStatus()
       .then((status) => {
         if (cancelled) return;
+        setUnified(status.unified === true);
+        setActor(status.actor ?? undefined);
         setRequired(status.required);
         setAuthenticated(!status.required || status.authenticated);
       })
       .catch((caught) => {
         if (!cancelled) {
+          if (integrated()) {
+            setRequired(true);
+            setAuthenticated(false);
+            setUnified(true);
+          }
           setError(errorText(caught));
         }
       })
@@ -68,12 +81,43 @@ export function AuthGate({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!unified || !authenticated || !actor) return;
+    let active = true;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      void api.authStatus().then(value => {
+        if (!active) return;
+        if (!value.authenticated) setAuthenticated(false);
+        else if (value.actor?.name !== actor.name || value.actor?.role !== actor.role) window.location.reload();
+      }).catch(() => { /* Keep the current view during a temporary network failure. */ });
+    };
+    const timer = window.setInterval(check, 15000);
+    document.addEventListener("visibilitychange", check);
+    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("studio-account") : null;
+    if (channel) channel.onmessage = check;
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      channel?.close();
+    };
+  }, [actor, unified, authenticated]);
+
+  const notifyTabs = () => {
+    if (!unified || typeof BroadcastChannel !== "function") return;
+    const channel = new BroadcastChannel("studio-account");
+    channel.postMessage("refresh");
+    channel.close();
+  };
+
   const login = async () => {
     setSubmitting(true);
     setError(null);
     try {
       await api.login(token);
       setToken("");
+      notifyTabs();
       // Reload so every hook and image request starts from the authenticated
       // session; no token is kept in component state afterwards.
       window.location.reload();
@@ -86,6 +130,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const logout = async () => {
     try {
       await api.logout();
+      notifyTabs();
+      if (unified) {
+        sessionStorage.removeItem("studio-shared-dataset");
+        sessionStorage.removeItem("studio.capture-target");
+      }
     } finally {
       window.location.reload();
     }
@@ -98,7 +147,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (required && !authenticated) {
     return (
       <div className="auth-shell">
-        <Card title="JCHENG Studio 登录" subtitle="远程部署需要共享令牌；令牌不会进入浏览器存储或 URL。">
+        <Card title="JCHENG Studio 登录" subtitle={unified ? "登录后，可用的工作区由你的账号权限决定。" : "请使用远程部署访问令牌。"}>
           <form
             className="auth-form"
             onSubmit={(event) => {
@@ -107,7 +156,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             }}
           >
             <label className="field">
-              <span>访问令牌</span>
+              <span>{unified ? "访问密钥" : "访问令牌"}</span>
               <input
                 type="password"
                 autoComplete="current-password"
@@ -122,8 +171,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
             </Button>
           </form>
           <p className="hint">
-            登录成功后只保存一个 HttpOnly、SameSite=Strict 的会话 Cookie。
-            Studio 不是硬件急停；无法登录时按现场规程处置设备。
+            {unified ? "会话有效期为 8 小时。请在离开共享电脑前退出账号。" : "浏览器只保存会话 Cookie。"}
+            如需紧急停止设备，请按现场规程使用硬件急停。
           </p>
         </Card>
       </div>
@@ -131,7 +180,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ required, authenticated, logout }}>
+    <AuthContext.Provider value={{ actor, required, authenticated, logout }}>
       {children}
     </AuthContext.Provider>
   );

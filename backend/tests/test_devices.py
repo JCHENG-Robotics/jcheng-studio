@@ -33,6 +33,7 @@ def test_catalog_covers_the_pivot_devices() -> None:
         "agilex.piper-x",
         "agilex.piper-x-dexhand021s",
         "rokae.ar5",
+        "agilex.piper-x-thor",
     )
     piper = catalog.get_device("agilex.piper-x")
     assert piper is not None
@@ -58,6 +59,7 @@ def test_catalog_covers_the_pivot_devices() -> None:
     assert [function.id for function in piper.functions] == [
         "overview",
         "joints",
+        "vla",
         "teach",
         "replay",
         "diagnostics",
@@ -81,6 +83,7 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
         "agilex.piper-x",
         "agilex.piper-x-dexhand021s",
         "rokae.ar5",
+        "agilex.piper-x-thor",
     }
 
     combo = devices["agilex.piper-x-dexhand021s"]

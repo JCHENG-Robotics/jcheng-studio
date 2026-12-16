@@ -1,0 +1,9 @@
+.qc-delivery { display: grid; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
+.qc-delivery > section { min-width: 0; }
+.qc-delivery dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 16px; margin: 0; padding-top: 14px; border-top: 1px solid var(--workbench-border); }
+.qc-delivery dt { font-weight: 650; }
+.qc-delivery dd { margin: 6px 0 0; display: grid; gap: 4px; color: var(--workbench-muted); }
+.qc-delivery summary { margin-block: 6px; cursor: pointer; color: var(--workbench-primary); }
+.qc-delivery .qc-ops-table td { min-width: 205px; max-width: 420px; vertical-align: top; white-space: normal; }
+.qc-delivery .qc-transfer-error { color: var(--workbench-fail); }
+.qc-delivery select { border: 1px solid var(--workbench-border); padding: 7px 10px; border-radius: 6px; color: inherit; background: white; }
