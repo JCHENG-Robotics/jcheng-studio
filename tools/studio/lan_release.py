@@ -8,15 +8,19 @@ import os
 from pathlib import Path
 import re
 import tarfile
+import subprocess
+import shutil
 import tempfile
 
 
-FILES = ("backend/app", "backend/tools", "configs", "packages/jcheng_core", "review",
+FILES = ("backend/app", "backend/tools", "configs", "packages/jcheng_core",
          "frontend/dist", "frontend/src", "frontend/package.json", "frontend/package-lock.json",
          "backend/pyproject.toml", "backend/constraints.txt", "backend/tests/fixtures",
          "frontend/e2e/consoles.mock.yaml", "tools/studio", "docs/LAN_WORKBENCH.md", "VERSION")
 REQUIRED = ("backend/app/lan/accounts.py", "backend/tools/archive_capture.py",
-            "frontend/dist/index.html", "frontend/dist/qc-preview/shared.html", "review/workflow.py")
+            "frontend/dist/index.html", "frontend/dist/qc-preview/shared.html", "backend/app/review_intake/server.py",
+            "backend/app/review_intake/scan.py", "backend/app/review_intake/images.py",
+            "backend/app/review_intake/reader.py", "backend/app/lan/intake.py")
 RECEIPT = "studio-release.json"
 UNITS = ("jcheng-studio-lan", "jcheng-review-workbench", "jcheng-studio-archive")
 
@@ -44,6 +48,27 @@ def inventory(root):
     if not all(k in files for k in REQUIRED):
         raise ValueError("incomplete field release")
     return files
+
+
+def build(source, output):
+    """Build only the checked-in HEAD, even in a checkout with local deployment files."""
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=source, text=True).strip()
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        raw = subprocess.check_output(["git", "archive", "--format=tar", commit], cwd=source)
+        with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+            archive.extractall(root, filter="data")
+        frontend = root / "frontend"
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("VITE_", "STUDIO_"))}
+        env.update(TZ="UTC", LC_ALL="C.UTF-8")
+        for command in (["npm", "ci", "--no-audit", "--no-fund"], ["npm", "run", "build"],
+                        ["node_modules/.bin/vite", "build", "--config", "vite.qc-preview.config.ts"]):
+            subprocess.run(command, cwd=frontend, check=True, env=env)
+        dist = frontend / "dist/qc-preview"
+        shutil.copyfile(dist / "qc-preview.html", dist / "shared.html")
+        if not (frontend / "dist/assets").is_dir() or not (dist / "assets").is_dir():
+            raise ValueError("missing compiled entry assets")
+        seal(root, commit, output)
 
 
 def seal(root, commit, output):
@@ -85,10 +110,19 @@ def targets(units, admin):
     return [units / (unit + ".service.d") / "99-z-studio-release.conf" for unit in UNITS] + [admin / "shared.html"]
 
 
+def scanner_targets(units):
+    return [units / f"jcheng-studio-review-scan.{ext}" for ext in ("service", "timer")]
+
+
 def restore(units, admin, backup):
     entries = json.loads((backup / "restore.json").read_text())
     changes = []
-    for i, path in enumerate(targets(units, admin)):
+    paths = targets(units, admin)
+    if len(entries) == len(paths) + 2:
+        paths.extend(scanner_targets(units))
+    if len(entries) != len(paths):
+        raise ValueError("invalid backup length")
+    for i, path in enumerate(paths):
         row = entries[i]
         current = digest(path.read_bytes()) if path.exists() else None
         if row["path"] != str(path) or path.is_symlink() or current not in (row["before"], row["after"]):
@@ -105,24 +139,37 @@ def restore(units, admin, backup):
 
 
 def activate(root, units, admin, backup, database, state, recorder_key,
-             review_host=None, review_root=None, frame_evidence=None):
+             review_host=None, review_root=None, frame_evidence=None, source_state=None, ffmpeg=None):
     """Only call while the affected user services are stopped."""
     verify(root)
-    for path in (root, database, state, recorder_key, frame_evidence):
+    for path in (root, database, state, recorder_key, frame_evidence, source_state, ffmpeg):
         if path and (not path.is_absolute() or not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(path))):
             raise ValueError("absolute service paths without substitutions required")
-    if not database.is_file() or not (state / "baseline.json").is_file():
+    if not database.is_file() or (not source_state and (not state or not (state / "baseline.json").is_file())):
         raise ValueError("missing review database or capture baseline")
     if recorder_key and (not recorder_key.is_file() or recorder_key.stat().st_mode & 0o077
                          or not (state / "direct-orin-ti5robot.json").is_file()):
         raise ValueError("missing private Orin key or direct baseline")
     common = f"[Service]\nEnvironment=STUDIO_ARCHIVE_STATE={state}\n"
+    if source_state:
+        if not ffmpeg or not ffmpeg.is_file() or not ffmpeg.with_name("ffprobe").is_file():
+            raise ValueError("missing video tools")
+        config = json.loads((source_state / "source.json").read_text())
+        if (not review_host or not review_root or (config["host"], config["root"]) != (review_host, review_root)
+                or not Path(config["askpass"]).is_file()):
+            raise ValueError("inconsistent scanner configuration")
+        common = ("[Service]\n"
+                  f"Environment=STUDIO_REVIEW_STATE={source_state}\n"
+                  f"Environment=STUDIO_INTAKE_CATALOG={source_state}/catalog.json\n"
+                  f"Environment=STUDIO_LAN_FFMPEG={ffmpeg}\n"
+                  "UnsetEnvironment=STUDIO_5090_SSH_HOST STUDIO_5090_SOURCE STUDIO_ARCHIVE_STATE STUDIO_ARCHIVE_REMOTE\n")
     if review_host or review_root or frame_evidence:
         if not (review_host and re.fullmatch(r"[a-zA-Z0-9.-]+", review_host)
                 and review_root and re.fullmatch(r"/[\w./-]+", review_root)
                 and ".." not in Path(review_root).parts and not recorder_key):
             raise ValueError("pin a shared host and absolute root without archive credentials")
-        catalog = json.loads((admin / "catalog-intake-5090.json").read_text())
+        catalog_file = source_state / "catalog.json" if source_state else admin / "catalog-intake-5090.json"
+        catalog = json.loads(catalog_file.read_text())
         if (catalog.get("catalogMode") != "shared-source-v1" or catalog.get("error")
                 or catalog.get("sourceHost") != review_host or catalog.get("sourceRoot") != review_root):
             raise ValueError("deployed source does not match scanner")
@@ -134,9 +181,17 @@ def activate(root, units, admin, backup, database, state, recorder_key,
                 raise ValueError("diagnostic evidence is for a different dataset")
             common += f"Environment=STUDIO_FRAME_EVIDENCE={frame_evidence}\n"
     backend = f"WorkingDirectory={root}/backend\n"
+    review_command = "/usr/bin/python3 -m app.review_intake.server"
+    if not source_state:
+        review_command = (f"/usr/bin/python3 -m tools.serve_shared_review --database {database} "
+                          f"--assets {root}/frontend/dist/qc-preview "
+                          f'--catalog "{admin}/catalog-intake-5090.json"')
+        if frame_evidence:
+            review_command += f" --frame-evidence {frame_evidence}"
     values = [
         (common + backend + f"Environment=STUDIO_LAN_ACCOUNTS={database}\n").encode(),
-        (common + f"ExecStart=\nExecStart=/usr/bin/python3 {root}/review/workflow.py\n"
+        (common + backend + f"Environment=STUDIO_LAN_ACCOUNTS={database}\n"
+         f"ExecStart=\nExecStart={review_command}\n"
          "UnsetEnvironment=STUDIO_QC_LAN_ACCESS_ALIAS_FILE\n").encode(),
         (common + backend + (f"Environment=STUDIO_ARCHIVE_ORIN_RECORDER_KEY={recorder_key}\n" if recorder_key else "")).encode(),
         (root / "frontend/dist/qc-preview/shared.html").read_bytes(),
@@ -144,7 +199,17 @@ def activate(root, units, admin, backup, database, state, recorder_key,
     backup.mkdir(mode=0o700)
     entries = []
     paths = targets(units, admin)
-    for i, (path, data) in enumerate(zip(paths, values)):
+    if source_state:
+        values[2] += b"EnvironmentFile=\nExecCondition=/usr/bin/false\n"
+        paths.extend(scanner_targets(units))
+        values.extend([
+            ("[Unit]\nDescription=Read Studio shared review catalog\n" + common + backend +
+             "Type=oneshot\nExecStart=/usr/bin/python3 -m app.review_intake.scan\n"
+             "TimeoutStartSec=300\nUMask=0077\n").encode(),
+            b"[Unit]\nDescription=Refresh Studio shared review catalog\n[Timer]\nOnCalendar=minutely\n"
+            b"Persistent=true\nAccuracySec=5s\n[Install]\nWantedBy=timers.target\n",
+        ])
+    for i, (path, data) in enumerate(zip(paths, values, strict=True)):
         if path.is_symlink():
             raise ValueError(f"unexpected link {path}")
         before = path.read_bytes() if path.exists() else None
@@ -171,6 +236,9 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    clean = commands.add_parser("build")
+    clean.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2])
+    clean.add_argument("--output", type=Path, required=True)
     pack = commands.add_parser("seal")
     pack.add_argument("--commit", required=True)
     pack.add_argument("--output", type=Path, required=True)
@@ -184,14 +252,16 @@ def main():
         command.add_argument("--admin", type=Path, required=True)
         command.add_argument("--backup", type=Path, required=True)
     use.add_argument("--database", type=Path, required=True)
-    use.add_argument("--state", type=Path, required=True)
+    use.add_argument("--state", type=Path)
+    use.add_argument("--source-state", type=Path)
+    use.add_argument("--ffmpeg", type=Path)
     use.add_argument("--recorder-key", type=Path)
     use.add_argument("--review-host")
     use.add_argument("--review-root")
     use.add_argument("--frame-evidence", type=Path)
     args = vars(parser.parse_args())
     command = args.pop("command")
-    result = {"seal": seal, "verify": verify, "activate": activate, "restore": restore}[command](**args)
+    result = {"build": build, "seal": seal, "verify": verify, "activate": activate, "restore": restore}[command](**args)
     if result:
         print("Verified release", result)
 

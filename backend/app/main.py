@@ -138,6 +138,7 @@ def create_app(
         capture_clients = [app.state.capture, *app.state.capture_targets.values()]
         capture_clients = [client for client in capture_clients if client is not None]
         service.capture = CaptureGroup(capture_clients) if app.state.capture_targets else app.state.capture
+        service.capture_target_ids = frozenset(app.state.capture_targets)
         app.state.service = service
         ticker = asyncio.create_task(_ticker(service))
         try:

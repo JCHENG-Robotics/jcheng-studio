@@ -3,6 +3,7 @@ import { FrameReview, type FrameData } from "./FrameReview";
 import { integrated, reviewHref, sharedApi } from "../../workbenchNavigation";
 import { roleLabels, type WorkbenchDestination } from "../../components/WorkbenchSidebar";
 import { episodeLabel } from "./model";
+import { stages } from "./Intake";
 import { shortDate } from "./operations";
 
 export type SharedPage = Exclude<WorkbenchDestination, "services" | "home" | "capture" | "batches" | "devices">;
@@ -19,7 +20,7 @@ export const sharedPages: Array<{ id: SharedPage; label: string }> = [
   { id: "accounts", label: "账号管理" },
 ];
 
-type Dataset = { id: string; name: string; date?: string; kind?: "episodes" | "images"; sampleLabels?: string[]; scenario: string; task: string; assigned: number; episodeCount: number };
+type Dataset = { revision?: string; batchId?: string; stage?: keyof typeof stages; progress?: {done: number}; id: string; name: string; date?: string; kind?: "episodes" | "images"; sampleLabels?: string[]; scenario: string; task: string; assigned: number; episodeCount: number };
 type Task = {
   id: number; episode: number; batch: string; version: number; plan: string;
   status: "queued" | "assigned" | "done"; reviewer: string | null;
@@ -334,7 +335,7 @@ function WorkspaceCatalog({ datasets, gallery }: { datasets: Dataset[]; gallery:
   const term = filter.trim().toLowerCase();
   const matching = datasets.filter(row => `${row.name} ${row.scenario} ${row.task} ${row.id}`.toLowerCase().includes(term));
   function destination(row: Dataset, view: SharedPage) {
-    return reviewHref(view, { dataset: row.id });
+    return reviewHref(view, { dataset: row.id, ...(row.revision ? {revision: row.revision} : {}) });
   }
   const scenes = new Map<string, Map<string, Dataset[]>>();
   for (const row of matching) {
@@ -356,12 +357,16 @@ function WorkspaceCatalog({ datasets, gallery }: { datasets: Dataset[]; gallery:
       <h3 data-catalog-scene>{scene}</h3>
       {[...tasks].map(([task, entries]) => <details className="qc-catalog-task" key={task} open>
         <summary>{task}<span>{entries.length} 个数据集</span></summary>
-        <Table columns={["批次日期", "数据集", "数量", "打开"]} empty="没有匹配的数据集"
+        <Table columns={["批次日期", "数据集", "数量", "审核进度", "打开"]} empty="没有匹配的数据集"
           rows={[...entries].sort((a,b) => (a.date || a.name).localeCompare(b.date || b.name) || a.name.localeCompare(b.name)).map(row => ({ key: row.id, cells: [
             row.date || "待核", <strong>{row.name}</strong>,
             row.kind === "images" ? (row.sampleLabels?.length ?? 0) + " 张图像" : row.episodeCount + " 回合",
+            row.kind === "images" ? "图像浏览" : row.stage ? <span title={row.batchId}>{stages[row.stage]}
+              {row.progress && <small> · {row.progress.done}/{row.episodeCount}</small>}</span> : "—",
             row.kind === "images" ? <a href={reviewHref("catalog", { gallery: row.id })}>查看图像</a> : <div className="qc-inline-actions">
-              <a href={destination(row,"pool")}>质检</a><a href={destination(row,"training")}>训练准入</a>
+              <a href={destination(row,"pool")}>质检</a>
+              {row.revision && <a href={destination(row,"frames")}>帧级诊断</a>}
+              {row.revision && <a href={destination(row,"training")}>训练准入</a>}
             </div>,
           ] }))} />
       </details>)}
@@ -698,13 +703,17 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
       <div className="qc-panel qc-ops-toolbar qc-ops-fields qc-shared-toolbar">
         {page !== "catalog" && <label>数据集 <select aria-label="数据集" value={dataset} onChange={event => {
           if (integrated()) {
-            window.location.replace(reviewHref(page, { dataset: event.target.value }));
+            const next = state.datasets.find(row => row.id === event.target.value);
+            window.location.replace(reviewHref(page, { dataset: event.target.value, ...(next?.revision ? {revision:next.revision} : {}) }));
             return;
           }
           setDataset(event.target.value); sessionStorage.setItem("studio-shared-dataset", event.target.value);
           if (standalone) {
             const url = new URL(window.location.href);
             url.searchParams.set("dataset", event.target.value);
+            const next = state.datasets.find(row => row.id === event.target.value);
+            if (next?.revision) url.searchParams.set("revision", next.revision);
+            else url.searchParams.delete("revision");
             window.history.replaceState(null, "", url);
             window.dispatchEvent(new Event("studio-dataset-change"));
           }
@@ -725,7 +734,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
         <p className="qc-ops-note">审核员可以在个人看板处理派发任务，并在复审审批查看自己的申请。</p>
       </Panel> : chosen ? <ReviewDetail key={chosen.id} task={chosen} dataset={dataset} state={state} mutate={mutate}
         busy={busy} close={() => setSelected(undefined)} /> : <>
-        {manager && ["pool", "dispatch", "approvals"].includes(page) &&
+        {manager && ["pool", "dispatch", "approvals", "frames", "training", "exports"].includes(page) &&
           <ReviewProgress state={state} dataset={dataset} page={page} />}
         {page === "catalog" && <WorkspaceCatalog datasets={state.datasets} gallery={query.get("gallery")} />}
         {page === "frames" && <Frames key={dataset} dataset={dataset} state={state} />}
@@ -769,7 +778,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
           <div className="qc-ops-body qc-ops-form">
             <LearningReceipt receipt={state.learning} />
             <p><strong>{state.candidates} 条候选</strong> · {state.learning.qualified ? "正式导出可用" : "正式训练导出已拦截"}</p>
-            <a className="qc-button" href={reviewHref("exports", { dataset })}>进入导出清单</a>
+            <a className="qc-button" href={reviewHref("exports", { dataset, ...(state.registration ? {revision:state.registration.revision} : {}) })}>进入导出清单</a>
           </div>
         </Panel>}
         {(page === "exports" || page === "training" && !standalone) && <>

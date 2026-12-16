@@ -11,7 +11,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 
 from .registration import inspect_groups, progress
-from . import archive_store
+from . import archive_store, lifecycle
 
 
 LEASE_SECONDS = 90
@@ -177,6 +177,7 @@ class Workflow:
             "SELECT id,actor,dataset,format,entries,at,scope FROM manifest WHERE dataset=? ORDER BY id DESC", (dataset,)
         )] if manager else []
         assigned = dict(db.execute("SELECT dataset, COUNT(*) FROM work WHERE reviewer=? AND status='assigned' GROUP BY dataset", (actor["name"],)))
+        stages = lifecycle.overview(db, catalog) if manager else {}
         learning = self.evidence.summary(info) if self.evidence else {"status":"missing","qualified":False}
         evidence_index = self.evidence.index(dataset) if self.evidence and learning["status"] == "current" else None
         admission = self.evidence.admission(info, learning) if manager and self.evidence and hasattr(self.evidence, "admission") else None
@@ -191,6 +192,7 @@ class Workflow:
             "actor": actor, "datasets": [
                 {**{key: value for key, value in item.items() if key not in {"episodes", "source", "samples", "registration"}},
                  **({"sampleLabels": [row["label"] for row in item["samples"]]} if item["kind"] == "images" else {}),
+                 **stages.get(item["id"], {}),
                  "episodeCount": len(item["episodes"]), "assigned": assigned.get(item["id"], 0)}
                 for item in catalog.values()
             ],

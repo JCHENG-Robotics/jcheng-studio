@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { reviewHref } from "../../workbenchNavigation";
+import { Requests, useIntake } from "./Intake";
 import type { ReviewSource } from "./Registration";
 import "./DeliveryPanel.css";
 
@@ -89,6 +90,7 @@ export function DeliveryPanel() {
   }
 
   const source = report?.source;
+  const intake = useIntake(!!source);
   if (source) return <div className="qc-delivery">
     <section className="qc-panel qc-ops-panel">
       <div className="qc-ops-heading"><h2>共享审核总库</h2>
@@ -109,6 +111,7 @@ export function DeliveryPanel() {
         </div>
       </div>
     </section>
+    <Requests intake={intake} manage />
   </div>;
   const summary = report?.status && !("unavailable" in report.status) ? report.status : undefined;
   const rows = report?.items.filter(item => filter === "all" || (filter === "held" ? item.problem : item.target === filter)) ?? [];

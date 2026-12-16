@@ -42,7 +42,7 @@ async def serve_review(scope, receive, send, *, assets: Path | None = None):
     if assets is not None and path in (PREFIX, PREFIX + "shared.html"):
         # Old LAN bookmarks open Studio. Do not forward arbitrary query parameters.
         query = parse_qs(scope.get("query_string", b"").decode("ascii", "replace"))
-        params = {key: query[key][0] for key in ("view", "tab", "dataset", "gallery", "batch", "episode") if key in query}
+        params = {key: query[key][0] for key in ("view", "tab", "dataset", "revision", "gallery", "batch", "episode") if key in query}
         if not {"view", "tab", "batch"}.intersection(params):
             params["view"] = "home"
         await RedirectResponse("/#/data-review?" + urlencode(params), status_code=307,

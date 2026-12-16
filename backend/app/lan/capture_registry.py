@@ -229,7 +229,7 @@ def register(path, devices, inputs):
     _persist(path, scanned, records)
     archive = None if origin else archive_store.status()
     return {"batches": links, "invalid": invalid, "registry": {
-        "archive": archive, "source": origin,
+        "archive": archive, "source": origin, "intakeEnabled": bool(origin),
         "scanned": scanned, "sources": sources, "available": available, "groups": shared,
         "catalogTime": catalog.get("scannedAt") if available else None}}
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Apply, Requests, useIntake, type Intake } from "./Intake";
 import { capturePath, reviewHref } from "../../workbenchNavigation";
 
 type RecordSummary = { batchId: string; count: number; reviewed: number; revision: string };
@@ -11,13 +12,13 @@ export type ReviewSource = {
   host: string; root: string; available: boolean; at?: string; groups?: number; episodes?: number;
   galleries?: number; images?: number; waiting?: number;
 };
-export type Registry = { source?: ReviewSource; archive?: Archive | null; scanned: string; available: boolean; catalogTime?: string; sources: Source[]; groups: Dataset[] };
+export type Registry = { intakeEnabled?: boolean; source?: ReviewSource; archive?: Archive | null; scanned: string; available: boolean; catalogTime?: string; sources: Source[]; groups: Dataset[] };
 
 function stamp(iso: string) {
   return new Date(iso).toLocaleString("zh-CN", { hour12: false });
 }
 
-function RecordList({ rows }: { rows: Recording[] }) {
+function RecordList({ rows, target, intake }: { rows: Recording[]; target: string; intake?: Intake }) {
   const count = rows.reduce((total, row) => total + row.count, 0);
   const reviewed = rows.reduce((total, row) => total + row.reviewed, 0);
   if (!count) return <>暂无已保存回合</>;
@@ -32,6 +33,7 @@ function RecordList({ rows }: { rows: Recording[] }) {
       <span>初审通过 {row.passed} · 未通过 {row.failed} · 待确认 {row.count - row.reviewed}</span>
       {row.archiveDataset && row.archiveRevision &&
         <a href={reviewHref("pool", { dataset: row.archiveDataset, revision: row.archiveRevision })}>归档审核进度</a>}
+      {intake && !row.provisional && <Apply intake={intake} target={target} batchId={row.batchId} revision={row.revision} />}
       {row.provisional > 0 && <span>{row.provisional} 条仅有临时编号，需核对来源</span>}
     </div>)}
   </details>;
@@ -66,7 +68,8 @@ function archiveSource(archive: Archive | null | undefined, target: string) {
 }
 
 export function Recorders({ registry, retry }: { registry: Registry; retry: () => void }) {
-  return <section className="qc-panel qc-ops-panel">
+  const intake = useIntake(!!registry.intakeEnabled);
+  return <><section className="qc-panel qc-ops-panel">
     <div className="qc-ops-heading">
       <h2>采集端登记</h2>
       <div className="qc-inline-actions"><span>最近读取 {stamp(registry.scanned)}</span>
@@ -81,7 +84,7 @@ export function Recorders({ registry, retry }: { registry: Registry; retry: () =
           <td>{labels[source.status]}{source.invalid ? ` · ${source.invalid} 条标识或帧数异常` : ""}
             {source.excluded ? ` · 已排除 ${source.excluded} 条` : ""}</td>
           <td>{source.status === "ok" || source.status === "partial"
-            ? <RecordList rows={source.batches} /> : "—"}</td>
+            ? <RecordList rows={source.batches} target={source.target} intake={registry.intakeEnabled ? intake : undefined} /> : "—"}</td>
           {registry.archive && <td>{archiveSource(registry.archive, source.target)}</td>}
           <td><a href={"/#" + capturePath(source.target)}>进入采集</a>
             {source.target === "orin-ckw" && <> · <a href="/#/data-review/ckw">本机 ckw 回合与初审</a></>}</td>
@@ -90,7 +93,9 @@ export function Recorders({ registry, retry }: { registry: Registry; retry: () =
     </div>
     {registry.archive && <ArchiveStatus archive={registry.archive} />}
     <p className="qc-ops-note">每 30 秒自动登记已保存回合的元数据。展开数量可查看批次编号。设备端记录和共享目录分别统计，初审结论仅供参考。</p>
-  </section>;
+  </section>
+    {registry.intakeEnabled && <Requests intake={intake} />}
+  </>;
 }
 
 export function SharedGroups({ registry }: { registry: Registry }) {

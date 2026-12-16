@@ -176,7 +176,7 @@ function useIntakeCatalog() {
     const controller = new AbortController();
     const refresh = async () => {
       try {
-        const response = await fetch("./catalog-intake-5090.json", { cache: "no-store", signal: controller.signal });
+        const response = await fetch("./catalog.json", { cache: "no-store", signal: controller.signal });
         if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return;
         const value = await response.json() as IntakeCatalog;
         if (!controller.signal.aborted && Array.isArray(value.groups) && Array.isArray(value.batches) && Array.isArray(value.waiting)) {
@@ -232,7 +232,7 @@ function Database(props: SharedProps) {
   }
   const intakeGroups = intake?.groups ?? [];
   const thorDatasets = useThorCatalog();
-  const movedTray = "/home/ums-5090/studio-intake/piper_20261212_153553";
+  const movedTray = intakeGroups.find(group => group.source.endsWith("/piper_20261212_153553"))?.source;
   const showMovedTray = intakeGroups.some((group) => group.source === movedTray);
   const [scenario, setScenario] = useState("");
   const [taskChoice, setTask] = useState<string>();
@@ -752,7 +752,7 @@ function DataConnectionsPanel({snapshot}: {snapshot: QcSnapshot}) {
   const resultLabel: Record<string,string> = {pass:"通过", fail:"失败", degraded:"有警告", inconclusive:"待核验"};
   return <Panel title="数据接入与指标">
     <div className="qc-ops-body qc-ops-integration">
-      <p><Icon name="database"/> 数据来源 · {snapshot.dataset.sample ? "示例数据" : dataset}</p>
+      {!scanner?.sourceHost && <p><Icon name="database"/> 数据来源 · {snapshot.dataset.sample ? "示例数据" : dataset}</p>}
       {scanner?.sourceHost && <p>审核总库 · {scanner.sourceHost} · {scanner.sourceRoot}</p>}
       <p>共享源自动扫描 · {scanner?.active ? `运行中 · 已登记 ${scanner.batches} 批 · ${scanner.waiting} 批等待` : scanner ? "扫描异常或超时" : "等待服务状态"}</p>
       {scanner?.scannedAt && <p>最近扫描 · {new Date(scanner.scannedAt).toLocaleString("zh-CN")}</p>}

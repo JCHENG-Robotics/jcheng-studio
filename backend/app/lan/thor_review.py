@@ -19,7 +19,6 @@ from .capture_batches import batch_links
 
 ROOT = Path(os.environ.get("STUDIO_LAN_STATE", Path.home() / ".config/jcheng/studio-lan"))
 SOURCE = os.environ.get("STUDIO_THOR_SOURCE", "/home/ums-piper/piper_datasets/studio")
-INTAKE_SOURCE = os.environ.get("STUDIO_5090_SOURCE", "/home/ums-5090/studio-intake")
 MOVED_REVISION = "piper_20261212_153553"
 INTAKE_CATALOG = Path(os.environ["STUDIO_INTAKE_CATALOG"]) if "STUDIO_INTAKE_CATALOG" in os.environ else None
 REGISTRY = ROOT / "thor-review-registry"
@@ -35,9 +34,7 @@ FFMPEG = os.environ.get("STUDIO_LAN_FFMPEG", "ffmpeg")
 
 
 async def encode(path, revision, view):
-    moved = revision == MOVED_REVISION and (ROOT / "thor-tray-5090").is_file()
-    source_root = INTAKE_SOURCE if moved else SOURCE
-    source = f"{source_root}/{revision}/{view['path']}"
+    source = f"{SOURCE}/{revision}/{view['path']}"
     duration = view["end"] - view["start"]
     filename = revision + "_" + view["path"].replace("/", "_")
     chunk = CACHE / filename
@@ -47,7 +44,7 @@ async def encode(path, revision, view):
             download = Path(work) / "chunk.mp4"
             with download.open("wb") as output:
                 await run(
-                    *ssh_command(shlex.join(["cat", source]), intake=moved), stdout=output,
+                    *ssh_command(shlex.join(["cat", source])), stdout=output,
                 )
             download.replace(chunk)
         await run(
@@ -71,11 +68,8 @@ async def run(*args, stdout=None):
             await process.wait()
 
 
-def ssh_command(command, *, intake=False):
-    password, host = (
-        ("intake-5090.sshpass", os.environ["STUDIO_5090_SSH_HOST"])
-        if intake else ("thor-preview.sshpass", os.environ["STUDIO_THOR_SSH_HOST"])
-    )
+def ssh_command(command):
+    password, host = "thor-preview.sshpass", os.environ["STUDIO_THOR_SSH_HOST"]
     return [
         "sshpass", "-f", str(ROOT / password), "ssh",
         "-o", "PubkeyAuthentication=no", "-o", "ConnectTimeout=5",
@@ -217,14 +211,14 @@ def create_review(registry=None):
                 payload = collector_report(payload)
             await JSONResponse(payload, headers={"Cache-Control": "no-store"})(scope, receive, send)
             return True
-        if path == "/catalog-intake-5090.json" and review_source.shared_only():
+        if path in {"/catalog.json", "/catalog-intake-5090.json"} and review_source.shared_only():
             catalog = await asyncio.to_thread(review_source.read)
             response = JSONResponse(catalog if catalog and review_source.fresh(catalog) else None,
                                     status_code=200 if catalog and review_source.fresh(catalog) else 503,
                                     headers={"Cache-Control": "no-store"})
             await response(scope, receive, send)
             return True
-        if path == "/catalog-intake-5090.json" and INTAKE_CATALOG and INTAKE_CATALOG.is_file():
+        if path in {"/catalog.json", "/catalog-intake-5090.json"} and INTAKE_CATALOG and INTAKE_CATALOG.is_file():
             await FileResponse(INTAKE_CATALOG, media_type="application/json",
                                headers={"Cache-Control": "no-store"})(scope, receive, send)
             return True

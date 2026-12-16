@@ -19,16 +19,25 @@ Studio writes only metadata to `STUDIO_LAN_STATE/capture-registry.sqlite3`. The 
 
 - Native episode IDs are scoped by recorder. ckw binds the episode index to the save timestamp and checks the number of stored observations. A reusable v1 position within a named recording is provisional and cannot inherit a verdict. Missing identities, duplicate slots and excluded records do not enter the active batch list.
 - The shared index has separate keys for source batches, source episodes and review groups. A source batch can be split by task. The group revision is computed over the ordered mapping between source identities, review positions and upstream fingerprints. The browser checks the supplied revision when opening a group and sends the current revision on edits.
-- A shared-source scan checks unique identifiers, positive frame counts, fingerprint format, camera paths, file metadata and time spans. Invalid groups are withheld from dispatch. A failed scan suspends new work on the affected shared catalog until a successful scan. A successful index check only describes metadata. The intake service still owns media transfer, discovery and video duration checks.
+- A shared-source scan checks unique identifiers, positive frame counts, fingerprint format, camera paths, file metadata and time spans. Invalid groups are withheld from dispatch. A failed scan suspends new work on the affected shared catalog until a successful scan. A successful index check only describes metadata. The shared scanner owns discovery and video duration checks. External import operators own any media transfer.
 - Initial decisions remain scoped to the source. Studio stores verdicts without notes in the registration history. Older browser annotations remain on that browser. Managers can create manual plans for shared sources. Verified archives enter the unassigned queue automatically when the archive worker is enabled. Managers handle dispatch and reconsideration. Their progress view counts the latest task version for each current fingerprint once, including pending approval and newly opened reviews. Reviewers retain their existing scoped view.
 
 When embedding the shared handler in another service, pass the full catalog through `app.dataset_review.registration.catalog_groups` in its group callback. This propagates scan errors for `shared-source-v1`. Update the review service and the LAN app together. Rollback leaves the separate registration file unused and requires no edits to either review database.
 
 ## Sites using one shared review source
 
-Pass `--review-host HOST --review-root /absolute/path` to the release activator to pin the scanner identity on the LAN server, review sidecar and archive worker. Stop and disable the old archive timer before switching. Keep the independent scan timer running. Older unit names and `catalog-intake-5090.json` are compatibility identifiers. Check `sourceHost`, `sourceRoot`, `catalogMode` and `scannedAt` to identify the actual source.
+Pass `--source-state STATE --ffmpeg FFMPEG --review-host HOST --review-root /absolute/path` to the release activator to pin the scanner identity on the LAN server, review sidecar and archive worker. Stop and disable the old archive timer before switching. Enable only `jcheng-studio-review-scan.timer` for catalog refresh. The current catalog is `catalog.json`. The former name `catalog-intake-5090.json` remains a read alias. Check `sourceHost`, `sourceRoot`, `catalogMode` and `scannedAt` to identify the actual source.
 
 A pinned deployment reads only a recent, successful `shared-source-v1` scan. Unavailable, mismatched or expired indexes block dispatch. Always call `catalog_groups` on the full scan in the site adapter, including on errors. Serve camera previews only from that source. New originals stay on their recorders until an authorized import. Web recovery, periodic raw transfers and automatic task creation for independent archives are disabled. Existing originals, evidence and reviews remain in place.
+
+### Request a handoff
+
+1. Collectors or managers open **采集批次** and expand saved recordings. **申请入库** rechecks the recorder and records the source IDs and revision locally. Provisional IDs cannot be submitted. A collector sees their own requests and may withdraw a waiting request.
+2. After a separate authorized import, a manager opens **数据来源与交付 → 入库核对**. Verify the external receipt against both endpoints and select the actual destination. Matching frame counts only narrow the choices. A multi-episode request requires an exact group with matching source indexes in order. A single recording may select a single episode within a larger group.
+3. Confirmation pins the shared dataset, registration revision and mapped episode fingerprints. The application rechecks both sides. A source and destination can each have only one active association. Unlinking closes the association and retains its audit record and related work.
+4. The manager plans work separately. The request tracks only its mapped episodes. The catalog counts the entire current group. Expired scans or changed versions suspend the corresponding links. Frame diagnostics and training evidence require their own checks.
+
+`GET /_studio-lan/intake` lists authorized requests. POST actions are `request`, `withdraw`, `confirm` and `unlink`. The first mutation initializes two tables in the local review database. Neither a request nor a confirmation writes to the shared drive, issues a recorder command or creates tasks.
 
 For a renamed Thor batch, use `build_review_evidence.py` with the original capture session in `--capture-session` and an independently produced inventory in `--shared-inventory`. The inventory records `host`, absolute `source` and the complete relative-path map `files` with `sha256`, `size` and `mtimeNs`. Build into a new directory. Check the native provenance, original file hashes, all video windows and versioned frame fingerprints before using `--frame-evidence` at activation. Configure both services with the same evidence path. Historical playback refuses a stale or ambiguous match. Diagnostics alone do not qualify training.
 
@@ -131,25 +140,22 @@ review bridge, and the existing loopback review service on port 4178.
   `127.0.0.1` with `STUDIO_LAN_LOOPBACK_PORT` defaulting to `18806`.
 - `STUDIO_LAN_STATE` holds Thor snapshots, registry, preview cache, migration
   marker and SSH credential files. Its default is `~/.config/jcheng/studio-lan`.
-  Keep this directory outside the checkout. The service reads the original
-  password files `thor-preview.sshpass` and `intake-5090.sshpass`, and uses
-  strict SSH host key checking.
-- `STUDIO_THOR_SSH_HOST` and `STUDIO_5090_SSH_HOST` identify the archive
-  hosts as `user@host`. `STUDIO_THOR_SOURCE`, `STUDIO_5090_SOURCE`, and
-  `STUDIO_THOR_REMOTE_REGISTRY` override their remote paths if necessary.
-  `STUDIO_LAN_FFMPEG` overrides the local `ffmpeg` command.
+  Keep this directory outside the checkout. The Thor preview uses
+  `thor-preview.sshpass` with strict SSH host key checking.
+- `STUDIO_THOR_SSH_HOST`, `STUDIO_THOR_SOURCE` and `STUDIO_THOR_REMOTE_REGISTRY`
+  configure the Thor source. `STUDIO_LAN_FFMPEG` selects the local encoder.
 - `STUDIO_INTAKE_CATALOG` points to the JSON catalog generated by the
   installed catalog scanner. Dataset manifests, video and review database
   stay in their existing storage.
 
 For a parallel check, choose unused LAN and loopback ports. The candidate can
 use the same recording and review services for read-only checks. Confirm
-`/api/devices`, the capture status API, `/catalog-intake-5090.json`,
+`/api/devices`, the capture status API, `/catalog.json`,
 `/_studio-lan/thor-datasets`, both camera previews for an existing batch, and
 `/review-workbench/` before pointing the resident service at the candidate.
 Keep the previous service configuration available for rollback.
 
-## Delivery operations
+## Delivery operations for optional independent archives
 
 Managers open **数据来源与交付** to view the last archive pass, source status, destination, individual attempts and current review counts. The recorder inventory shows whether a recorder can answer requests. A healthy import directory does not imply connectivity to a remote device. The archive worker keeps its own `delivery.sqlite3` in `STUDIO_ARCHIVE_STATE`. The view records the last stage reached and actual package size when known. The UI shows up to five recent attempts. Time, stage and a safe reason are retained on failure. The next locked pass records unfinished work as interrupted. A resolved scan entry can mean the source recovered or the item was removed. Only verified, published groups have review links.
 
@@ -167,17 +173,18 @@ The SQLite recorder on Orin can supply files over its existing SSH loopback forw
 
 ## Field release and rollback
 
-The field package captures the already-built LAN app, the site-specific review adapter, local device customizations and configuration templates. It relies on the installed Python environment, local intake modules, base systemd units, pinned SSH hosts, operator configuration, data directories and external credentials on the same host. The remote recorder is a separate deployment. The Git revision identifies the Studio changes and the per-file digest inventory identifies the assembled field build.
+Build on the same Python 3.12, Node and npm toolchain. The builder uses a Git archive of HEAD, installs the locked frontend dependencies, compiles both web entries and seals the package with a per-file SHA-256 inventory. Device views, shared-source scanner, image registration and loopback API live in the repository. Keep all credentials and mutable state outside the build.
 
-1. Build both web entries with the site overlays. Run `python3 tools/studio/lan_release.py seal --root "$BUILD" --commit "$(git rev-parse HEAD)" --output "$BUNDLE"`. Retain the printed bundle digest independently. Repeated packing of identical files is byte reproducible.
-2. Check that digest before extracting the trusted bundle into a new private directory. Run `python3 tools/studio/lan_release.py verify --root "$RELEASE"`. Check the recorder statuses, workstation and leases. Record the active local units. Pause the timers and wait for current jobs to finish. Stop the LAN and affected units and back up both review databases, the capture registry and archive receipts.
-3. Use the command below with absolute paths to the user unit directory, current local review web root, an unused private rollback directory and existing data. Omit the recorder key if the extension is not deployed. Never recreate an existing baseline during an upgrade.
+1. Run `python3 tools/studio/lan_release.py build --output "$BUNDLE"` in the checkout. Repeat into a second new path and use `cmp`. Retain the digest separately. Check it before extracting into a fresh private directory and run `python3 tools/studio/lan_release.py verify --root "$RELEASE"`.
+2. Keep the existing LAN service environment, database and SSH host pins. Install the scanner dependencies from `backend/app/review_intake/scanner-requirements.txt` in the scanner interpreter. The private source directory contains `source.json` with `host`, `root`, `user`, `namespace`, absolute local `askpass` helper path, and remote `python` and `ffmpeg` paths. Retain existing `legacy-review-group-ids.json`, `shared-source-years.json` and `review-source-proofs.json` for continuity. Keep the directory private. Set `STUDIO_REVIEW_HOST`, `STUDIO_REVIEW_ROOT`, `STUDIO_REVIEW_STATE` and `STUDIO_INTAKE_CATALOG="$STUDIO_REVIEW_STATE/catalog.json"` and run `/usr/bin/python3 -m app.review_intake.scan` from the release backend. Compare the fresh scan and previous catalog, excluding the scan time.
+3. Check recorder, workstation and lease status. Record the active units, pause timers, let current jobs finish and stop the LAN and affected units. Back up review databases, registry and receipts. Disable the old scan and archive timers. Use absolute paths below. Omit the frame evidence option at sites without verified evidence.
 
 ```bash
 python3 tools/studio/lan_release.py activate --root "$RELEASE" \
-  --units "$UNITS" --admin "$ADMIN" --backup "$ROLLBACK" \
-  --database "$DATABASE" --state "$STATE" --recorder-key "$RECORDER_KEY"
+  --units "$UNITS" --admin "$SOURCE_STATE/admin" --backup "$ROLLBACK" \
+  --database "$DATABASE" --source-state "$SOURCE_STATE" --ffmpeg "$FFMPEG" \
+  --review-host "$HOST" --review-root "$ROOT" --frame-evidence "$EVIDENCE"
 ```
 
-4. Reload the user manager. Check the effective working directories and review launcher. Start the prior active units with the LAN listener last. Verify login enforcement, the service list, recorder inventory, shared catalog, direct source status and timer results.
-5. For rollback, pause and stop the same units again. Use `python3 tools/studio/lan_release.py restore --units "$UNITS" --admin "$ADMIN" --backup "$ROLLBACK"`. Reload and restore the previous active set. The installer refuses to overwrite independent changes. It restores only the three release overrides and local shared HTML. It leaves data and immutable hashed assets intact.
+4. Reload the user service manager. Check effective working directories and commands. Start `jcheng-studio-review-scan.service`, verify its output and enable the new timer. Resume the remaining prior active units with the LAN listener last. Check login enforcement, roles, recorder inventory, catalog identity, gallery, previews and the next scheduled refresh.
+5. To roll back, stop the affected units, disable the new timer and wait for the scanner. Run `python3 tools/studio/lan_release.py restore --units "$UNITS" --admin "$SOURCE_STATE/admin" --backup "$ROLLBACK"` from this version. Reload the user manager and restore the previous scanner and active set. Keep raw archiving disabled. Restore checks all six targets for independent changes first. It preserves review history, intake requests and hashed assets.

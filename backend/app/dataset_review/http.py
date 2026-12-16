@@ -144,7 +144,7 @@ def serve(handler, database, groups, preview, *, post=False, evidence=None):
             if not re.fullmatch(r"[a-f0-9]{64}", digest):
                 raise WorkflowError("图像校验记录无效", 409)
             suffix = ".instances.png" if variant == "colored-mask" else ".png"
-            path = Path(database).parent / "catalog-images" / (digest + suffix)
+            path = Path(os.getenv("STUDIO_REVIEW_STATE", Path(database).parent)) / "catalog-images" / (digest + suffix)
             if path.is_symlink() or not path.is_file():
                 raise WorkflowError("图像缓存尚未就绪", 503)
             content = path.read_bytes()

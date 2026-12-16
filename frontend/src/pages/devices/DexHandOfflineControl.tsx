@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { createSessionId } from "../../session";
 import { Button, Card, KeyValue, StatusChip } from "../../components/ui";
 
 type Axis = { axis: number; angle_deg: number; max_angle_deg: number; current_limit_raw: number | null };
@@ -23,7 +24,7 @@ async function simulationRequest(session: string, lease: string, action?: Action
 }
 
 export function DexHandOfflineControl() {
-  const [session] = useState(() => crypto.randomUUID());
+  const [session] = useState(createSessionId);
   const [lease, setLease] = useState("");
   const [sample, setSample] = useState<Snapshot>();
   const [axis, setAxis] = useState(1);

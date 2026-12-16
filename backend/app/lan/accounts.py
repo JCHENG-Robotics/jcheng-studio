@@ -17,6 +17,8 @@ from app.dataset_review.http import COOKIE as REVIEW_COOKIE
 from app.dataset_review.lan_bridge import API, PREFIX, static_entry
 from app.dataset_review.workflow import token_hash
 from .supervision import Supervision
+from . import intake
+from app.dataset_review.workflow import WorkflowError
 
 COOKIE = "studio_lan_session"
 TTL = 8 * 3600
@@ -50,7 +52,7 @@ def allowed(role, path, method):
     if role == "reviewer":
         return path.startswith(API)
     if role == "collector":
-        return (path.startswith(("/api/capture/", "/api/ckw-review/"))
+        return (path == "/_studio-lan/intake" or path.startswith(("/api/capture/", "/api/ckw-review/"))
                 or method in ("GET", "HEAD") and (
                     path in ("/api/consoles", "/api/devices", "/_studio-lan/capture-batches") or
                     path.startswith(("/_studio-lan/thor-datasets/", "/episode-media/"))))
@@ -98,6 +100,7 @@ class Accounts:
         self.database = database
         self.sessions = {}
         self.throttle = LoginThrottle()
+        self.clients = {}
         self.supervision = Supervision()
 
     async def current(self, sid):
@@ -170,6 +173,18 @@ class Accounts:
             return await deny(scope, receive, send, 401, "请登录 Studio。")
         if not allowed(session.actor["role"], path, method):
             return await deny(scope, receive, send, 403, "当前账号没有此操作权限。")
+        if path == "/_studio-lan/intake":
+            if method not in ("GET", "POST"):
+                return await deny(scope, receive, send, 405, "请求方式不支持。")
+            body = await read_body(receive) if method == "POST" else None
+            try:
+                result = await asyncio.to_thread(intake.handle, self.database, self.clients, session.actor,
+                                                 session.key, body)
+                return await JSONResponse(result, headers=NO_STORE)(scope, receive, send)
+            except WorkflowError as exc:
+                return await deny(scope, receive, send, exc.status, str(exc))
+            except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError):
+                return await deny(scope, receive, send, 503, "无法核对登记信息，请刷新后重试。")
         if path == "/_studio-lan/delivery":
             if method != "GET":
                 return await deny(scope, receive, send, 405, "请求方式不支持。")

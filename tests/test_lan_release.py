@@ -55,6 +55,22 @@ def test_reproducible_package_and_reversible_activation(tmp_path, monkeypatch):
     assert all("STUDIO_REVIEW_HOST=server" in p.read_text() for p in changes[:-1])
     release.restore(units, admin, backup)
     assert all(not p.exists() for p in changes[:-1])
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "catalog.json").write_bytes((admin / "catalog-intake-5090.json").read_bytes())
+    (source / "source.json").write_text('{"host":"server","root":"/data","askpass":"' + str(db) + '"}')
+    for name in ("ffmpeg", "ffprobe"):
+        (source / name).touch()
+    backup = tmp_path / "backup-scanner"
+    release.activate(root, units, admin, backup, db, None, None, "server", "/data",
+                     source_state=source, ffmpeg=source / "ffmpeg")
+    assert "app.review_intake.server" in changes[1].read_text()
+    assert "ExecCondition=/usr/bin/false" in changes[2].read_text()
+    service, timer = release.scanner_targets(units)
+    assert "app.review_intake.scan" in service.read_text() and "minutely" in timer.read_text()
+    assert "catalog-intake-5090" not in changes[0].read_text()
+    release.restore(units, admin, backup)
+    assert not service.exists() and not timer.exists()
     (root / asset).write_text("tampered")
     with pytest.raises(ValueError, match="integrity mismatch"):
         release.verify(root)

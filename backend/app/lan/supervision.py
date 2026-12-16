@@ -13,8 +13,8 @@ LOG = logging.getLogger(__name__)
 UNITS = {
     "studio": ("Studio 网页", "jcheng-studio-lan.service"),
     "review": ("共享审核", "jcheng-review-workbench.service"),
-    "intakeTimer": ("共享目录定时器", "jcheng-studio-intake-5090.timer"),
-    "intake": ("共享目录扫描", "jcheng-studio-intake-5090.service"),
+    "intakeTimer": ("共享目录定时器", "jcheng-studio-review-scan.timer"),
+    "intake": ("共享目录扫描", "jcheng-studio-review-scan.service"),
     "archiveTimer": ("归档定时器", "jcheng-studio-archive.timer"),
     "archive": ("归档与待审任务", "jcheng-studio-archive.service"),
     "ckw": ("本机采集服务", "jcheng-studio-ckw-capture.service"),

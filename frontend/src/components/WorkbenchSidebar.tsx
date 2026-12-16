@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../features/dataset-qc/Icons";
 import { capturePath, integrated, reviewHref } from "../workbenchNavigation";
 import { useAuth } from "./AuthGate";
@@ -53,7 +53,9 @@ export function workbenchHref(destination: WorkbenchDestination, query = new URL
   if (destination === "capture") return studio + "/#" + capturePath(target);
   if (integrated()) {
     const dataset = query.get("dataset");
-    return reviewHref(destination, dataset && destination !== "batches" && destination !== "home" ? { dataset } : {});
+    const revision = query.get("revision");
+    const scoped = ["pool", "mine", "approvals", "dispatch", "frames", "training", "exports"].includes(destination);
+    return reviewHref(destination, dataset && scoped ? { dataset, ...(revision ? {revision} : {}) } : {});
   }
   const params = new URLSearchParams(query);
   params.set("view", destination);
@@ -66,6 +68,15 @@ export function WorkbenchSidebar({ page, href, deviceItems }: {
   deviceItems?: ReactNode;
 }) {
   const { actor, logout } = useAuth();
+  // Keep device functions outside the horizontal workspace scroller on narrow screens.
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 820px)");
+    const update = () => setCompact(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   return <aside className="qc-lan-sidebar" aria-label="Studio 工作区">
     <a className="qc-lan-brand" href={href("home")}><Icon name="logo" size={21} /><span>JCHENG Studio</span></a>
     <nav className="qc-lan-navigation" aria-label="Studio 导航">
@@ -74,9 +85,10 @@ export function WorkbenchSidebar({ page, href, deviceItems }: {
         <h2>{group.label}</h2>
         {group.pages.map(item => <a key={item.id} href={href(item.id)}
           aria-current={page === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span></a>)}
-        {group.pages[0]?.id === "devices" && deviceItems}
+        {!compact && group.pages[0]?.id === "devices" && deviceItems}
       </div>)}
     </nav>
+    {compact && deviceItems}
     {actor && <div className="qc-account">
       <div><strong>{actor.name}</strong><small>{roleLabels[actor.role]}</small></div>
       <button type="button" onClick={() => void logout()}>退出账号</button>

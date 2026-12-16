@@ -237,3 +237,53 @@ test("shared review reports the pinned source and never offers raw transfers", a
   await expect(page.getByText(/共享源未通过核对/)).toBeVisible();
   await expect(page.getByRole("link", { name: "打开数据总库" })).toHaveCount(0);
 });
+
+test("request and receipt keep the source and shared revisions pinned", async ({ page }) => {
+  await lab(page);
+  const target = "orin-ti5robot";
+  const batchId = "b".repeat(64), revision = "a".repeat(64), version = "f".repeat(64);
+  const record = { batchId, revision, count: 1, reviewed: 0, passed: 0, failed: 0, provisional: 0 };
+  const choice = { dataset, title: "共享回合组", version, first: 7, episodes: [7] };
+  await page.route("**/api/auth/status", route => route.fulfill({ json: {
+    required: true, authenticated: true, unified: true, actor: { name: "QA", role: "manager" },
+  } }));
+  await page.route("**/_studio-lan/capture-batches", route => route.fulfill({ json: {
+    batches: [], invalid: [], registry: {
+      scanned: "2026-12-01T08:00:00Z", available: true, intakeEnabled: true,
+      sources: [{ label: "Orin", target, status: "ok", batches: [record] }], groups: [],
+    },
+  } }));
+  await page.route("**/_studio-lan/delivery", route => route.fulfill({ json: {
+    configured: false, items: [], source: { host: "shared.test", root: "/data/实验室", available: true,
+      groups: 1, episodes: 10, galleries: 0, images: 0, waiting: 0, at: new Date().toISOString() },
+  } }));
+  const writes: unknown[] = [];
+  await page.route("**/_studio-lan/intake", route => {
+    if (route.request().method() === "POST") {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ json: { id: 5 } });
+    }
+    const row = { id: 5, target, batchId, revision, count: 1, frames: 120, requester: "QA",
+      created: "2026-12-01T08:00:00Z", stage: "waiting", choices: [choice] };
+    return route.fulfill({ json: { available: true, requests: writes.length === 0 ? [] :
+      [writes.length === 1 ? row : { ...row, ...choice, stage: "registered" }] } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/data-review?view=batches");
+  await page.getByText("1 个回合，0 个已有初审结论").click();
+  await page.getByRole("button", { name: "申请入库" }).click();
+  await page.getByRole("link", { name: "前往入库核对" }).click();
+  await page.getByText("核对入库记录").click();
+  await page.getByLabel("共享数据集与回合").selectOption({ label: "共享回合组 · 回合 7" });
+  await page.getByPlaceholder("外部入库清单或工单编号").fill("TEST-7");
+  await page.getByRole("button", { name: "确认已入库" }).click();
+  expect(writes).toEqual([{ action: "request", target, batchId, revision }]);
+  await page.getByRole("checkbox", { name: /已按凭据/ }).check();
+  await page.getByRole("button", { name: "确认已入库" }).click();
+  await expect(page.getByText("已入库", { exact: true })).toBeVisible();
+  expect(writes[1]).toEqual({ action: "confirm", target, id: 5, batchId, revision,
+    dataset, version, first: 7, reference: "TEST-7" });
+  await expect(page.locator(".qc-intake").getByRole("link", { name: "帧级诊断" }))
+    .toHaveAttribute("href", new RegExp("revision=" + version));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
