@@ -512,7 +512,26 @@ Offline only; no robot, CAN, DDS or SSH.
 Offline-only increments: scanner dependency pins bumped (`Pillow 13.0.0`,
 `pyarrow 23.0.1`), targeted accessibility/resilience fixes (keyboard event
 rows, modal Escape/focus handling, route-level error boundary retry),
-findings-ledger sync (ST-23 `PENDING_HARDWARE_ACCEPTANCE`, ST-16 partial
-extraction note) and the supervised replay acceptance runbook
-(`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`). No hardware, real gateway or
-motion claim is added; the acceptance reviewer sign-off remains pending.
+findings-ledger sync (ST-23 `BLOCKED_EXTERNAL` after the failed hardware
+preflight below, ST-16 partial extraction note) and the supervised replay
+acceptance runbook (`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`). The
+acceptance reviewer sign-off remains pending.
+
+### Supervised replay acceptance attempt — 2026-12-16 (failed at preflight)
+
+Result: **Unverified** — the bounded hardware preflight failed before any
+motion. With separate operator authorization (cell clear, power cutoff
+reachable), the competing Orin NRP `piper_bridge` stopped, the gateway armed
+to `ARMED_IDLE`, and the Studio 0.13 candidate bound to the deployed v0.8.0
+gateway under a recorded contract override (`sha256:bbaf1edc…`; the v0.8.0
+and v0.9.0 `messages.v1.schema.json` files are byte-identical), the Studio
+smoke preflight returned HTTP 409 `INTENT_REJECTED` / `NOT_LEASE_HOLDER`.
+No operation was recorded, no execute was sent, `can_follower1` tx_packets
+were unchanged and the joint positions moved 0.0°. Root cause: the HTTP
+gateway requires `holder` (`require_holder=True`) while only the DDS runtime
+node binds it from `lease_id`; the published v0.9 `MotionCommand` schema
+forbids `holder`. Replay remains refused for production and 0.13 remains an
+untagged candidate with no stable release. Evidence:
+[`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md).
+Follow-up: jcheng-system PR #168; gateway rebuild/deploy and a new supervised
+session are required before the acceptance can pass.

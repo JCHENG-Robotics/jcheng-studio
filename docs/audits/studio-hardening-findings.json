@@ -469,23 +469,24 @@
       "id": "ST-23",
       "severity": "P2",
       "evidence_status": "source_visible",
-      "status": "PENDING_HARDWARE_ACCEPTANCE",
+      "status": "BLOCKED_EXTERNAL",
       "affected_paths": [
         "backend/app/adapters/piper_replay.py",
         "backend/app/application/piper_trajectory.py",
         "backend/tests/test_contract_schema.py",
         "docs/operations/ST-23-CONTRACT-DECISION.md",
-        "docs/operations/REPLAY-ACCEPTANCE-v0.13.md"
+        "docs/operations/REPLAY-ACCEPTANCE-v0.13.md",
+        "evidence/20261216_piper_replay_v013_acceptance/README.md"
       ],
       "preconditions": "The system gateway strictly validates MotionCommand against the published schema.",
       "reproduction": "The Studio sends trajectory points with positions and time_from_start only; JointTrajectoryPoint requires velocities and accelerations.",
       "root_cause": "The command builder targets the deployed gateway's looser accepted shape, not the published schema.",
-      "fix_summary": "Studio-side contract alignment implemented 2026-12-16: trajectory_command emits real per-point finite-difference velocities/accelerations and omits the non-contract holder field (the gateway binds the holder from lease_id); the real builder validates against the pinned jcheng-interfaces v0.9.0 schema and the mock-gateway validate/execute chain passes. Deployed gateway contract and supervised hardware acceptance remain pending.",
-      "tests": "backend/tests/test_contract_schema.py; backend/tests/test_piper_replay.py (real builder validate/execute); docs/operations/ST-23-CONTRACT-DECISION.md; docs/operations/REPLAY-ACCEPTANCE-v0.13.md",
-      "test_run": "2026-12-16: tests/test_contract_schema.py + tests/test_piper_replay.py 45 passed; full backend suite 497 passed / 2 skipped; Playwright mock E2E 28 + pose/task 4 passed.",
+      "fix_summary": "Studio-side contract alignment implemented 2026-12-16: trajectory_command emits real per-point finite-difference velocities/accelerations and omits the non-contract holder field; the real builder validates against the pinned jcheng-interfaces v0.9.0 schema and the mock-gateway validate/execute chain passes. The 2026-12-16 supervised hardware preflight failed with NOT_LEASE_HOLDER before any motion because the HTTP gateway requires holder while only the DDS runtime node binds it from lease_id and the v0.9 MotionCommand schema forbids holder. Replay remains refused for production.",
+      "tests": "backend/tests/test_contract_schema.py; backend/tests/test_piper_replay.py (real builder validate/execute); docs/operations/ST-23-CONTRACT-DECISION.md; docs/operations/REPLAY-ACCEPTANCE-v0.13.md; evidence/20261216_piper_replay_v013_acceptance/README.md",
+      "test_run": "2026-12-16 offline: tests/test_contract_schema.py + tests/test_piper_replay.py 45 passed; full backend suite 497 passed / 2 skipped; Playwright mock E2E 28 + pose/task 4 passed. Hardware preflight: failed NOT_LEASE_HOLDER with no operation, tx 338752 unchanged, 0.0 deg delta.",
       "commit": "2a68d75 + a5a12e7",
-      "external_dependency": "Deployed System/gateway contract v0.9.0 and a separately authorized supervised hardware replay/stop acceptance session.",
-      "remaining_risk": "Offline/mock verified only: the deployed gateway must report the pinned v0.9.0 contract (or a reviewed override) and one supervised hardware replay with stop/UNKNOWN recovery is still required. No hardware claim."
+      "external_dependency": "jcheng-system PR #168 (bind missing HTTP holder from lease_id; explicit mismatch still rejected, require_holder stays on); merge + gateway rebuild/deploy; then a new separately authorized supervised hardware replay/stop session.",
+      "remaining_risk": "Hardware acceptance failed at preflight on 2026-12-16 (NOT_LEASE_HOLDER, no motion). Replay stays refused for production until jcheng-system #168 is merged/deployed and a new supervised session passes. No hardware claim."
     },
     {
       "id": "ST-24",

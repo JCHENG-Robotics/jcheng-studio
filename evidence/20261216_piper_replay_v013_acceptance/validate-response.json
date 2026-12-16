@@ -1,0 +1,41 @@
+{
+  "error": {
+    "code": "INTENT_REJECTED",
+    "message": "NOT_LEASE_HOLDER",
+    "details": {
+      "validation": {
+        "approved": false,
+        "reason_code": "NOT_LEASE_HOLDER",
+        "violations": [
+          "control lease is not valid"
+        ],
+        "report": {
+          "schema_version": 1,
+          "approved": false,
+          "reason_code": "NOT_LEASE_HOLDER",
+          "check_ids": [
+            "contract",
+            "lease",
+            "armed",
+            "state_fresh",
+            "limits",
+            "rates"
+          ],
+          "violations": [
+            "control lease is not valid"
+          ],
+          "duration_s": 0.0,
+          "point_count": 0,
+          "workspace_checked": false,
+          "table_checked": false,
+          "max_velocity_rad_s": 0.0,
+          "max_acceleration_rad_s2": 0.0,
+          "checked_at": "2026-12-16T07:39:08.048143+00:00"
+        },
+        "validation_id": "val-368fd2ca70a0",
+        "expires_at": "2026-12-16T07:39:38.048143+00:00"
+      }
+    }
+  },
+  "trace_id": "c31a36a1f5df4a858604484e7ae89a83"
+}

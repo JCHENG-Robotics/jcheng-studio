@@ -365,10 +365,17 @@ tools/studio/start_studio.sh --demo
 > [`docs/operations/ST-23-CONTRACT-DECISION.md`](docs/operations/ST-23-CONTRACT-DECISION.md)。
 > 2026-12-16 审查修复：回放命令构造器现在满足已发布 `jcheng-interfaces` v0.9.0
 > MotionCommand 形状——逐点使用真实有限差分 `velocities`/`accelerations`（不补零），
-> 并去掉契约外的 `holder` 字段（网关从 `lease_id` 绑定租约持有者）。Studio 自己的
+> 并去掉契约外的 `holder` 字段（DDS 运行时节点从 `lease_id` 绑定租约持有者；HTTP 网关
+> 的缺失 holder 绑定修复见 jcheng-system PR #168）。Studio 自己的
 > 轨迹不再触发 `REPLAY_CONTRACT_INVALID`；仍不满足固定 schema 的命令照旧被拒绝。
 > 该对齐仅离线/mock 验证，部署网关契约与实机验收另行进行。同时修复了回放
 > validate/TIMEOUT 租约处理、预览 token 消费、网关离线时控制台切换、遥操作停止
 > 上下文栅栏、非 ASCII token、LAN 账号强制、工作站短帧/停止、设备页懒加载和过时文档。
+>
+> 2026-12-16 实机预检：在单独操作员授权下，v0.13 候选的回放预检在未发生任何运动前
+> 以 `NOT_LEASE_HOLDER` 失败——已部署的 HTTP 网关要求 `holder`，而只有 DDS 运行时节点会
+> 从 `lease_id` 绑定它，且 v0.9 schema 禁止 `holder` 字段。回放仍保持生产拒绝，未创建
+> 稳定版发布。证据：[`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md)；
+> 后续修复：jcheng-system PR #168。
 >
 > English canonical; the Chinese README is a translation.

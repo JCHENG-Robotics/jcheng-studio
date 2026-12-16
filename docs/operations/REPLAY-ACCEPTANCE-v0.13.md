@@ -1,8 +1,18 @@
 # Supervised replay acceptance — v0.13
 
-Status: **runbook only; not executed.** This procedure closes the remaining
-ST-23 hardware acceptance. It does not authorize motion by itself: a real-robot
-session needs separate, explicit, per-session operator authorization.
+Status: **executed 2026-12-16; failed at preflight (no motion).** The
+procedure below remains the checklist for a retry after the gateway holder
+fix is deployed. This procedure does not authorize motion by itself: a
+real-robot session needs separate, explicit, per-session operator
+authorization.
+
+Result record:
+[`evidence/20261216_piper_replay_v013_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_acceptance/README.md)
+— HTTP 409 `INTENT_REJECTED` / `NOT_LEASE_HOLDER`, no execute, no operation,
+unchanged bus tx and 0.0° joint delta. The precondition relied on a recorded
+v0.8.0 contract override (messages schema byte-identical to v0.9.0); the
+failure exposed that the HTTP gateway does not bind the missing holder from
+`lease_id` (ST-23 decision §10, jcheng-system PR #168).
 
 ## Preconditions
 

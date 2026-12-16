@@ -84,8 +84,9 @@
 > 2026-12-16 review remediation: the replay command builder now emits the
 > published `jcheng-interfaces` v0.9.0 MotionCommand shape — real
 > finite-difference `velocities`/`accelerations` per point (no zeros) and no
-> non-contract `holder` field (the gateway binds the lease holder from
-> `lease_id`). `REPLAY_CONTRACT_INVALID` therefore no longer fires for the
+> non-contract `holder` field (the DDS runtime node binds the lease holder
+> from `lease_id`; the HTTP gateway's missing-holder binding is fixed in
+> jcheng-system PR #168). `REPLAY_CONTRACT_INVALID` therefore no longer fires for the
 > Studio's own trajectory; a command that still fails the pinned schema is
 > refused as before. This is offline/mock verified only: the deployed gateway
 > contract and hardware acceptance remain separate. Also fixed: replay
@@ -93,6 +94,15 @@
 > console switching when the gateway is unreachable, teleop stop context
 > fencing, non-ASCII token handling, LAN account requirement, workstation
 > short-frame/stop handling, lazy-loaded device surfaces and stale docs.
+>
+> 2026-12-16 hardware preflight: with separate operator authorization the
+> v0.13 candidate's replay preflight failed at `NOT_LEASE_HOLDER` before any
+> motion because the deployed HTTP gateway required `holder` while only the
+> DDS runtime node binds it from `lease_id` and the v0.9 schema forbids
+> `holder`. Replay remains refused for production; no stable release was
+> created. Evidence:
+> [`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md);
+> follow-up: jcheng-system PR #168.
 >
 > English canonical; the Chinese README is a translation.
 

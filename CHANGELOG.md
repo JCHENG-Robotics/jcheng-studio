@@ -15,10 +15,18 @@ All notable changes to this project are documented here. Format based on
 - Accessibility and resilience: keyboard-operable event timeline rows, modal
   Escape/focus-trapping with focus restoration, and a route-level error
   boundary whose retry remounts the failed subtree.
-- ST-23 Studio-side alignment recorded in the findings ledger as
-  `PENDING_HARDWARE_ACCEPTANCE`; added the supervised replay acceptance
-  runbook (`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`). Hardware acceptance
-  has not been run.
+- ST-23 Studio-side alignment recorded; added the supervised replay
+  acceptance runbook (`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`).
+  **2026-12-16 hardware preflight failed (no motion):** with separate operator
+  authorization and an armed, lone-writer gateway, the smoke preflight was
+  rejected HTTP 409 `INTENT_REJECTED` / `NOT_LEASE_HOLDER` because the HTTP
+  gateway requires `holder` while only the DDS runtime node binds it from
+  `lease_id` and the published v0.9 `MotionCommand` schema forbids `holder`.
+  Evidence:
+  [`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md).
+  ST-23 is `BLOCKED_EXTERNAL`; replay remains refused for production and
+  0.13 remains an untagged candidate pending jcheng-system PR #168, gateway
+  rebuild/deploy and a new supervised session.
 - Version 0.13.0 candidate; `jcheng-interfaces` v0.9.0 pin unchanged.
 
 ## [0.12.0] — 2026-12-16
