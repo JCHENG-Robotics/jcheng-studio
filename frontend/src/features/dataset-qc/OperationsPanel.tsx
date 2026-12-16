@@ -5,6 +5,8 @@ import { IntakeEpisodeReview } from "./IntakeEpisodeReview";
 import ecosystemCatalog from "./ecosystem-catalog.json";
 import { downloadJson, downloadText, localId, now, roles, shortDate, taskStatus, type Operations } from "./operations";
 import { episodeLabel, effectiveVerdict, verdictLabels, type LocalReview, type QcSnapshot } from "./model";
+import { HttpError, httpRequest } from "../../api/http";
+import { Panel, Submit } from "./ui";
 
 export type OpsPage = "dispatch" | "database" | "types" | "pool" | "history" | "training" | "accounts" | "mine" | "approvals" | "issues" | "settings";
 type Save = (next: Operations, event: string, detail?: string) => boolean;
@@ -20,12 +22,6 @@ type SharedProps = {
   navigate: (page: OpsPage | "episodes") => void;
 };
 
-function Panel({ title, action, children }: {title: string; action?: ReactNode; children: ReactNode}) {
-  return <section className="qc-panel qc-ops-panel">
-    <div className="qc-ops-heading"><h2>{title}</h2>{action}</div>{children}
-  </section>;
-}
-
 function Table({ columns, rows, empty = "暂无记录" }: { columns: string[]; rows: ReactNode[][]; empty?: string }) {
   return <div className="qc-ops-table-wrap" tabIndex={0} role="region" aria-label={`${columns[0]}记录表`}>
     <table className="qc-ops-table">
@@ -39,10 +35,6 @@ function Table({ columns, rows, empty = "暂无记录" }: { columns: string[]; r
 
 function Action({ label, onClick }: {label: string; onClick: () => void}) {
   return <button type="button" className="qc-ops-link" onClick={onClick}>{label}</button>;
-}
-
-function Submit({ children, disabled }: {children: string; disabled?: boolean}) {
-  return <button type="submit" className="qc-button qc-primary" disabled={disabled}>{children}</button>;
 }
 
 function form(event: FormEvent<HTMLFormElement>) {
@@ -176,10 +168,8 @@ function useIntakeCatalog() {
     const controller = new AbortController();
     const refresh = async () => {
       try {
-        const response = await fetch("./catalog.json", { cache: "no-store", signal: controller.signal });
-        if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return;
-        const value = await response.json() as IntakeCatalog;
-        if (!controller.signal.aborted && Array.isArray(value.groups) && Array.isArray(value.batches) && Array.isArray(value.waiting)) {
+        const value = await httpRequest<IntakeCatalog>("./catalog.json", { signal: controller.signal });
+        if (!controller.signal.aborted && value && Array.isArray(value.groups) && Array.isArray(value.batches) && Array.isArray(value.waiting)) {
           setState(value);
         }
       } catch {
@@ -201,13 +191,8 @@ function useThorCatalog() {
     const controller = new AbortController();
     const refresh = async () => {
       try {
-        const response = await fetch("/_studio-lan/thor-datasets", {
-          cache: "no-store", signal: controller.signal,
-        });
-        if (response.ok && response.headers.get("content-type")?.includes("application/json")) {
-          const value: unknown = await response.json();
-          if (Array.isArray(value) && !controller.signal.aborted) setDatasets(value);
-        }
+        const value = await httpRequest<unknown>("/_studio-lan/thor-datasets", { signal: controller.signal });
+        if (Array.isArray(value) && !controller.signal.aborted) setDatasets(value);
       } catch {
         // Retain the last successful catalog while the service is unreachable.
       }
@@ -226,9 +211,11 @@ function Database(props: SharedProps) {
   const [reviewing, setReviewing] = useState<{ dataset: string; episode: number }>();
   async function rescan(source?: string) {
     try {
-      const response = await fetch(source ? "./api/retry" : "./api/rescan", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source})});
-      setIntakeNotice(response.ok ? "扫描已请求，结果会自动刷新" : "请求失败，稍后重试");
-    } catch { setIntakeNotice("扫描服务暂不可用"); }
+      await httpRequest(source ? "./api/retry" : "./api/rescan", { method: "POST", body: { source } });
+      setIntakeNotice("扫描已请求，结果会自动刷新");
+    } catch (error) {
+      setIntakeNotice(error instanceof HttpError ? "请求失败，稍后重试" : "扫描服务暂不可用");
+    }
   }
   const intakeGroups = intake?.groups ?? [];
   const thorDatasets = useThorCatalog();
@@ -719,9 +706,7 @@ function DataConnectionsPanel({snapshot}: {snapshot: QcSnapshot}) {
     const controller = new AbortController();
     async function refresh() {
       try {
-        const response = await fetch(url, {cache:"no-store", signal:controller.signal});
-        if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw new Error();
-        const result: DataConnections = await response.json();
+        const result = await httpRequest<DataConnections>(url, { signal: controller.signal });
         if (!controller.signal.aborted) {
           setData(result);
           setFailed(false);
@@ -737,11 +722,11 @@ function DataConnectionsPanel({snapshot}: {snapshot: QcSnapshot}) {
 
   async function recheck() {
     try {
-      const response = await fetch("./api/learning-check", {
-        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({dataset}),
-      });
-      setNotice(response.ok ? "核验已排队，完成后会更新报告时间。" : "无法启动核验，可能已有一项正在运行。");
-    } catch { setNotice("无法连接核验服务。"); }
+      await httpRequest("./api/learning-check", { method: "POST", body: { dataset } });
+      setNotice("核验已排队，完成后会更新报告时间。");
+    } catch (error) {
+      setNotice(error instanceof HttpError ? "无法启动核验，可能已有一项正在运行。" : "无法连接核验服务。");
+    }
   }
 
   const scanner = data?.scanner;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HttpError, httpRequest } from "./http";
 
 const weight = z.object({
   id: z.string().regex(/^[a-f0-9]{24}$/), name: z.string(),
@@ -28,14 +29,21 @@ export function vlaClient(device: string) {
   if (!host) throw new Error("此设备没有 VLA 推理主机。");
   async function call(body?: object) {
     const url = (import.meta.env.VITE_API_BASE ?? "").replace(/\/$/, "") + "/_studio-lan/vla/" + host;
-    const response = await fetch(url, {
-      method: body ? "POST" : "GET", cache: "no-store", credentials: "same-origin",
-      headers: body ? { "Content-Type": "application/json", "X-Studio-VLA": device } : {},
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok || !data) throw new Error(data?.detail || "未接入推理主机，请在局域网 Studio 中检查配置。");
-    return data;
+    try {
+      const data = await httpRequest<Record<string, unknown> | null>(url, {
+        method: body ? "POST" : "GET",
+        headers: body ? { "X-Studio-VLA": device } : {},
+        body,
+      });
+      if (!data) throw new HttpError("未接入推理主机，请在局域网 Studio 中检查配置。", 502);
+      return data;
+    } catch (error) {
+      if (error instanceof HttpError && error.data && typeof error.data === "object" &&
+          typeof (error.data as { detail?: unknown }).detail === "string") {
+        throw new Error((error.data as { detail: string }).detail);
+      }
+      throw new Error("未接入推理主机，请在局域网 Studio 中检查配置。");
+    }
   }
   return {
     label: host === "thor" ? "Thor · ums-piper" : "Orin · ti5robot",

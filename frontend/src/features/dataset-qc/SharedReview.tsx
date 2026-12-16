@@ -5,6 +5,8 @@ import { roleLabels, type WorkbenchDestination } from "../../components/Workbenc
 import { episodeLabel } from "./model";
 import { stages } from "./Intake";
 import { shortDate } from "./operations";
+import { HttpError, httpRequest } from "../../api/http";
+import { Panel, Submit } from "./ui";
 
 export type SharedPage = Exclude<WorkbenchDestination, "services" | "home" | "capture" | "batches" | "devices">;
 export const sharedPages: Array<{ id: SharedPage; label: string }> = [
@@ -80,27 +82,24 @@ const cameraNames: Record<string, string> = {
 const taskStatus = (task: Task) => !task.current ? "版本已变化" : task.status === "queued" ? "待派发" :
   task.status === "done" ? "已完成" : task.expires ? "审核中" : "待认领";
 
-class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
-}
-
 async function request<T>(path: string, payload?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   tabId ??= Array.from(crypto.getRandomValues(new Uint8Array(18)), byte => byte.toString(16).padStart(2, "0")).join("");
-  const response = await fetch(api + path, {
-    cache: "no-store", signal,
-    headers: { "X-Studio-QC-Tab": tabId, ...(payload ? { "Content-Type": "application/json" } : {}) },
-    ...(payload ? { method: "POST", body: JSON.stringify(payload) } : {}),
-  });
-  if (response.status === 204) return undefined as T;
-  const value = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(value.error ?? "质检服务暂不可用，请刷新重试。", response.status);
-  return value as T;
-}
-
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="qc-panel qc-ops-panel">
-    <div className="qc-ops-heading"><h2>{title}</h2></div>{children}
-  </section>;
+  try {
+    const value = await httpRequest<T>(api + path, {
+      signal,
+      headers: { "X-Studio-QC-Tab": tabId },
+      body: payload ? payload : undefined,
+      notifyAuth: false,
+    });
+    return (value ?? undefined) as T;
+  } catch (error) {
+    if (error instanceof HttpError) {
+      const raw = (error.data as { error?: unknown } | null)?.error;
+      const message = typeof raw === "string" && raw ? raw : "质检服务暂不可用，请刷新重试。";
+      throw new HttpError(message, error.status, error.data);
+    }
+    throw error;
+  }
 }
 
 function Table({ columns, rows, empty }: { columns: string[]; rows: Array<{ key: string | number; cells: ReactNode[] }>; empty: string }) {
@@ -112,10 +111,6 @@ function Table({ columns, rows, empty }: { columns: string[]; rows: Array<{ key:
       </tr>) : <tr><td colSpan={columns.length} className="qc-ops-empty">{empty}</td></tr>}</tbody>
     </table>
   </div>;
-}
-
-function Submit({ children, disabled }: { children: string; disabled?: boolean }) {
-  return <button type="submit" className="qc-button qc-primary" disabled={disabled}>{children}</button>;
 }
 
 function submitForm(fn: (fields: FormData) => void) {
@@ -654,7 +649,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
       loadedRef.current = true;
     } catch (err) {
       if (signal?.aborted || seq !== seqRef.current) return;
-      if (err instanceof ApiError && err.status === 401) {
+      if (err instanceof HttpError && err.status === 401) {
         setState(undefined);
         setStatus("login");
         if (integrated()) window.dispatchEvent(new CustomEvent("studio:auth-required"));
@@ -726,13 +721,14 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
         {integrated() && <a href={reviewHref("batches")}>返回采集批次</a>}
         {standalone && <a href={reviewHref("catalog")}>返回数据总库</a>}</div>
     </Panel>}
-    {status === "login" && <Panel title="登录 Studio 质检">
+    {status === "login" && !integrated() && <Panel title="登录 Studio 质检">
       <form className="qc-ops-body qc-ops-form qc-shared-access" onSubmit={submitForm(data => void session("login", { key: data.get("key") }))}>
         <label>访问密钥<input name="key" type="password" autoComplete="off" required /></label>
         <p>访问密钥由本机 Studio 的质检主管签发。</p>
         <Submit disabled={busy}>登录</Submit>
       </form>
     </Panel>}
+    {status === "login" && integrated() && <p role="status">需要重新登录 Studio…</p>}
     {status === "ready" && state && <>
       <div className="qc-panel qc-ops-toolbar qc-ops-fields qc-shared-toolbar">
         {page !== "catalog" && <label>数据集 <select aria-label="数据集" value={dataset} onChange={event => {

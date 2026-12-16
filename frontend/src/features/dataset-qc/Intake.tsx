@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { reviewHref } from "../../workbenchNavigation";
 import "./Intake.css";
+import { errorDetail, HttpError, httpRequest } from "../../api/http";
 
 export const stages = {
   waiting: "等待入库", registered: "已入库", queued: "待派发", review: "审核中", approval: "复审待批",
@@ -29,10 +30,7 @@ export function useIntake(enabled: boolean) {
     const read = async () => {
       try {
         if (document.hidden) return;
-        const response = await fetch(api, { cache: "no-store", signal: controller.signal });
-        if (response.status === 401) window.dispatchEvent(new Event("studio:auth-required"));
-        if (!response.ok) throw new Error();
-        const result: Data = await response.json();
+        const result = await httpRequest<Data>(api, { signal: controller.signal });
         if (!controller.signal.aborted) { setData(result); setError(""); }
       } catch {
         if (!controller.signal.aborted) { setData(undefined); setError("无法读取入库申请，请刷新重试。"); }
@@ -45,13 +43,12 @@ export function useIntake(enabled: boolean) {
     if (busy) return;
     setBusy(true); setNotice("");
     try {
-      const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body) });
-      if (response.status === 401) window.dispatchEvent(new Event("studio:auth-required"));
-      const result = await response.json();
-      setNotice(response.ok ? message : result.detail || "登记失败，请刷新重试。");
-    } catch { setNotice("提交结果尚未确认，请刷新核对申请记录。"); }
-    finally { setBusy(false); setReload(n => n + 1); }
+      await httpRequest(api, { method: "POST", body });
+      setNotice(message);
+    } catch (error) {
+      if (error instanceof HttpError) setNotice(errorDetail(error.data) ?? "登记失败，请刷新重试。");
+      else setNotice("提交结果尚未确认，请刷新核对申请记录。");
+    } finally { setBusy(false); setReload(n => n + 1); }
   }
   return { data, error, notice, busy, submit, refresh: () => setReload(n => n + 1) };
 }

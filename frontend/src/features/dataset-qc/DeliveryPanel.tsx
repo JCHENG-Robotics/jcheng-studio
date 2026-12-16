@@ -3,6 +3,7 @@ import { reviewHref } from "../../workbenchNavigation";
 import { Requests, useIntake } from "./Intake";
 import type { ReviewSource } from "./Registration";
 import "./DeliveryPanel.css";
+import { errorDetail, HttpError, httpRequest } from "../../api/http";
 
 const names: Record<string, string> = {
   "orin-ckw": "本机 ckw", thor: "Thor", "orin-ti5robot": "Orin · ti5robot", "titan-agx": "钛虎 AGX",
@@ -59,10 +60,7 @@ export function DeliveryPanel() {
     async function refresh() {
       try {
         if (document.hidden) return;
-        const response = await fetch("/_studio-lan/delivery", { cache: "no-store", signal: controller.signal });
-        if (response.status === 401) window.dispatchEvent(new Event("studio:auth-required"));
-        if (!response.ok) throw new Error();
-        const data: Delivery = await response.json();
+        const data = await httpRequest<Delivery>("/_studio-lan/delivery", { signal: controller.signal });
         if (!controller.signal.aborted) { setReport(data); setError(""); }
       } catch {
         if (!controller.signal.aborted) {
@@ -81,14 +79,13 @@ export function DeliveryPanel() {
     if (!window.confirm("重新扫描全部来源？将重试可读取的待处理文件，同时归档新回合并建立待派发任务。")) return;
     setSending(true);
     try {
-      const response = await fetch("/_studio-lan/services", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unit: "archive" }),
-      });
-      if (response.status === 401) window.dispatchEvent(new Event("studio:auth-required"));
-      const result = await response.json();
-      setNotice(response.ok ? "已提交归档请求，请查看下方进度和最近检查时间。" : result.detail || "启动请求失败。");
+      await httpRequest("/_studio-lan/services", { method: "POST", body: { unit: "archive" } });
+      setNotice("已提交归档请求，请查看下方进度和最近检查时间。");
       setReload(v => v + 1);
-    } catch { setNotice("未能确认请求结果，请刷新检查。"); }
+    } catch (error) {
+      if (error instanceof HttpError) setNotice(errorDetail(error.data) ?? "启动请求失败。");
+      else setNotice("未能确认请求结果，请刷新检查。");
+    }
     finally { setSending(false); }
   }
 

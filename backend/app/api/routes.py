@@ -37,10 +37,13 @@ from ..legacy_error import legacy_motion_error
 from ..service import RobotService
 from ..system_intent import require_system_intent
 
+from .capture_routes import capture_router
 from .ckw_review import router as ckw_review_router
+from .deps import _service
+from .replay_routes import replay_router as piper_replay_router
+from .session_routes import session_router
 
 router = APIRouter(prefix="/api")
-capture_router = APIRouter(prefix="/capture")
 router.include_router(ckw_review_router)
 
 
@@ -115,39 +118,6 @@ class SystemStopIn(BaseModel):
     reason: str = Field(default="operator stop from the teleop panel", max_length=500)
 
 
-class SessionOpenIn(BaseModel):
-    operator: str = Field(min_length=1, max_length=128)
-    purpose: str = Field(min_length=1, max_length=500)
-    robot_id: str | None = Field(default=None, max_length=128)
-
-
-class SessionIdIn(BaseModel):
-    session_id: str = Field(min_length=1, max_length=128)
-
-
-class SessionReasonIn(SessionIdIn):
-    reason: str = Field(default="operator request", max_length=500)
-
-
-class JointIntentIn(SessionIdIn):
-    # Optional: with both fields empty the Studio requests a short-lived lease
-    # from the system gateway for this intent and releases it afterwards.
-    lease_id: str = Field(default="", max_length=128)
-    holder: str = Field(default="", max_length=128)
-    joint: str = Field(min_length=1, max_length=64)
-    target_rad: float
-    duration_s: float = Field(default=1.0, gt=0, le=30)
-    max_velocity_rad_s: float = Field(default=0.35, gt=0, le=4.0)
-
-
-class GripperIntentIn(SessionIdIn):
-    lease_id: str = Field(default="", max_length=128)
-    holder: str = Field(default="", max_length=128)
-    position_rad: float
-    duration_s: float = Field(default=1.0, gt=0, le=30)
-    max_velocity_rad_s: float = Field(default=0.5, gt=0, le=4.0)
-
-
 class FaultIn(BaseModel):
     kind: str = Field(min_length=1, max_length=64)
     joint: str | None = Field(default=None, max_length=64)
@@ -155,10 +125,6 @@ class FaultIn(BaseModel):
 
 class CameraReferenceIn(BaseModel):
     note: str = Field(default="", max_length=500)
-
-
-def _service(request: Request) -> RobotService:
-    return request.app.state.service
 
 
 def _require_legacy_motion(service: RobotService, operation: str) -> None:
@@ -342,85 +308,7 @@ def teleop_stop(request: Request, body: SystemStopIn) -> dict[str, Any]:
     )
 
 
-@router.post("/session/open")
-def session_open(request: Request, body: SessionOpenIn) -> dict[str, Any]:
-    return _service(request).session_open(
-        body.operator, body.purpose, body.robot_id
-    )
-
-
-@router.post("/session/authorize")
-def session_authorize(request: Request, body: SessionIdIn) -> dict[str, Any]:
-    return _service(request).session_authorize(body.session_id)
-
-
-@router.post("/session/degrade")
-def session_degrade(request: Request, body: SessionReasonIn) -> dict[str, Any]:
-    return _service(request).session_degrade(body.session_id, body.reason)
-
-
-@router.post("/session/close")
-def session_close(request: Request, body: SessionReasonIn) -> dict[str, Any]:
-    return _service(request).session_close(body.session_id, body.reason)
-
-
-@router.post("/session/intent/joint")
-def session_intent_joint(request: Request, body: JointIntentIn) -> dict[str, Any]:
-    service = _service(request)
-    require_system_intent(service.settings, "POST /api/session/intent/joint")
-    return service.session_intent_joint(
-        body.session_id,
-        body.lease_id,
-        body.joint,
-        body.target_rad,
-        body.duration_s,
-        body.max_velocity_rad_s,
-        holder=body.holder,
-    )
-
-
-@router.post("/session/intent/gripper")
-def session_intent_gripper(request: Request, body: GripperIntentIn) -> dict[str, Any]:
-    service = _service(request)
-    require_system_intent(service.settings, "POST /api/session/intent/gripper")
-    return service.session_intent_gripper(
-        body.session_id,
-        body.lease_id,
-        body.position_rad,
-        body.duration_s,
-        body.max_velocity_rad_s,
-        holder=body.holder,
-    )
-
-
-@router.get("/session/current")
-def session_current(request: Request) -> dict[str, Any]:
-    return _service(request).session_current()
-
-
-@router.get("/session/list")
-def session_list(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
-    return _service(request).session_list(limit)
-
-
-@router.get("/session/{session_id}/export")
-def session_export(request: Request, session_id: str) -> dict[str, Any]:
-    return _service(request).session_export(session_id)
-
-
-@router.get("/session/{session_id}/analysis")
-def session_analysis(request: Request, session_id: str) -> dict[str, Any]:
-    return _service(request).session_analysis(session_id)
-
-
-@router.get("/session/{session_id}/analysis/export")
-def session_analysis_export(request: Request, session_id: str) -> dict[str, Any]:
-    return _service(request).session_analysis_export(session_id)
-
-
-@router.get("/session/{session_id}")
-def session_get(request: Request, session_id: str) -> dict[str, Any]:
-    return _service(request).session_get(session_id)
+router.include_router(session_router)
 
 
 @router.post("/diagnostics/probe")
@@ -859,65 +747,6 @@ async def ws_events(websocket: WebSocket) -> None:
 # PiPER capture service (operator-side HTTP service; the Studio only relays)
 # ---------------------------------------------------------------------------
 
-class CaptureEpisodePatchIn(BaseModel):
-    """Edit one recorded episode. Only the listed fields change."""
-
-    task: str | None = Field(default=None, min_length=1, max_length=200)
-    note: str | None = Field(default=None, max_length=500)
-    excluded: bool | None = None
-
-
-class CaptureEpisodeStartIn(BaseModel):
-    task: str = Field(min_length=1, max_length=200)
-    dataset_kind: Literal["observation", "dual"] | None = None
-
-
-class CaptureEpisodeStopIn(BaseModel):
-    save: bool = True
-
-
-class CapturePreviewIn(BaseModel):
-    enabled: StrictBool
-
-
-def _capture_client(request: Request) -> CaptureWebClient:
-    target = request.query_params.get("target")
-    if target is not None and target not in TARGETS:
-        raise ServiceError("CAPTURE_TARGET_UNKNOWN", "采集主机不存在。", status_code=404)
-    client = (request.app.state.capture_targets.get(target)
-              if target is not None else getattr(request.app.state, "capture", None))
-    if target is not None and client is None:
-        raise ServiceError("CAPTURE_TARGET_UNCONFIGURED", "这台主机还没有接入采集服务。", status_code=503)
-    if client is None:
-        raise ServiceError(
-            "CAPTURE_NOT_CONFIGURED",
-            "capture service is not configured (set JCHENG_CAPTURE_URL)",
-            status_code=503,
-        )
-    return client
-
-
-def _capture_call(call: Any) -> dict[str, Any]:
-    """Translate an upstream failure into a Studio error without leaking it."""
-    try:
-        return call()
-    except CaptureWebError as exc:
-        status = exc.status or 502
-        if 400 <= status < 500:
-            # Preserve conflict/validation statuses that operators must
-            # distinguish; upstream 401/403 (capture token, not Studio auth)
-            # and legacy 404s stay a plain 400 with upstream_status in details.
-            mapped = status if status in {409, 422} else 400
-        else:
-            mapped = 502
-        raise ServiceError(
-            "CAPTURE_WEB_ERROR",
-            str(exc),
-            status_code=mapped,
-            details={"upstream_status": exc.status},
-        ) from exc
-
-
 @router.get("/piper/observer-status")
 def piper_observer_status(request: Request) -> dict[str, Any]:
     client = request.app.state.piper_observer
@@ -951,258 +780,9 @@ def agx_nrp_status(request: Request) -> dict[str, Any]:
         raise ServiceError("AGX_NRP_UNAVAILABLE", "无法读取钛虎 AGX 的 NRP 镜像。", status_code=502) from exc
 
 
-@capture_router.get("/targets")
-def capture_targets(request: Request) -> dict[str, Any]:
-    return {"targets": [
-        {"id": target, "label": label, "configured": target in request.app.state.capture_targets}
-        for target, label in TARGETS.items()
-    ]}
-
-
-@capture_router.get("/status")
-def capture_status(request: Request) -> dict[str, Any]:
-    """Connection, dataset summary and conversion progress from the service."""
-    return _capture_call(_capture_client(request).status)
-
-
-@capture_router.get("/tasks")
-def capture_tasks(request: Request) -> dict[str, Any]:
-    return _capture_call(_capture_client(request).tasks)
-
-
-@capture_router.get("/episodes")
-def capture_episodes(request: Request, allow_legacy_status: bool = False) -> dict[str, Any]:
-    return _capture_call(
-        lambda: _capture_client(request).episodes(allow_legacy_status=allow_legacy_status)
-    )
-
-
-@capture_router.patch("/episodes/{index}")
-def capture_episode_patch(
-    index: int, body: CaptureEpisodePatchIn, request: Request
-) -> dict[str, Any]:
-    """Edit the task label, note or exclusion flag of one episode."""
-    client = _capture_client(request)
-    return _capture_call(
-        lambda: client.patch_episode(
-            index,
-            task=body.task,
-            note=body.note,
-            excluded=body.excluded,
-            revision=request.headers.get("if-match"),
-        )
-    )
-
-
-@capture_router.delete("/episodes/{index}")
-def capture_episode_delete(index: int, request: Request) -> dict[str, Any]:
-    """Mark one episode deleted (excluded from the next training export)."""
-    client = _capture_client(request)
-    return _capture_call(
-        lambda: client.delete_episode(index, revision=request.headers.get("if-match"))
-    )
-
-
-@capture_router.post("/episode/start")
-def capture_episode_start(body: CaptureEpisodeStartIn, request: Request) -> dict[str, Any]:
-    client = _capture_client(request)
-    if body.dataset_kind is not None and request.query_params.get("target") != "titan-agx":
-        raise ServiceError(
-            "CAPTURE_DATASET_KIND",
-            "Dataset kind is only configurable for Titan AGX",
-            status_code=422,
-        )
-    options = {"dataset_kind": body.dataset_kind} if body.dataset_kind is not None else {}
-    return _capture_call(lambda: client.episode_start(body.task, **options))
-
-
-@capture_router.post("/connect")
-def capture_connect(request: Request) -> dict[str, Any]:
-    """Ask the operator service to connect the leader/follower and cameras."""
-    return _capture_call(lambda: _capture_client(request).connect())
-
-
-@capture_router.post("/disconnect")
-def capture_disconnect(request: Request) -> dict[str, Any]:
-    return _capture_call(lambda: _capture_client(request).disconnect())
-
-
-@capture_router.post("/episode/stop")
-def capture_episode_stop(body: CaptureEpisodeStopIn, request: Request) -> dict[str, Any]:
-    return _capture_call(lambda: _capture_client(request).episode_stop(save=body.save))
-
-
-@capture_router.post("/teleop/start")
-def capture_teleop_start(request: Request) -> dict[str, Any]:
-    return _capture_call(lambda: _capture_client(request).teleop_start())
-
-
-@capture_router.post("/teleop/stop")
-def capture_teleop_stop(request: Request) -> dict[str, Any]:
-    return _capture_call(lambda: _capture_client(request).teleop_stop())
-
-
-@capture_router.post("/preview")
-def capture_preview(body: CapturePreviewIn, request: Request) -> dict[str, Any]:
-    return _capture_call(lambda: _capture_client(request).set_preview(enabled=body.enabled))
-
-
-@capture_router.post("/pause")
-def capture_pause(request: Request) -> dict[str, Any]:
-    return _capture_call(_capture_client(request).pause)
-
-
-@capture_router.post("/quit")
-def capture_quit(request: Request) -> dict[str, Any]:
-    return _capture_call(_capture_client(request).quit)
-
-
-@capture_router.post("/convert")
-def capture_convert(request: Request) -> dict[str, Any]:
-    """Build the training dataset from the current episode edits."""
-    return _capture_call(lambda: _capture_client(request).convert())
-
-
-@capture_router.get("/stream/{camera}")
-def capture_stream(camera: str, request: Request) -> StreamingResponse:
-    """Relay one upstream MJPEG preview to the browser."""
-    client = _capture_client(request)
-    try:
-        stream = client.stream(camera)
-    except CaptureWebError as exc:
-        raise ServiceError(
-            "CAPTURE_WEB_ERROR",
-            str(exc),
-            status_code=502,
-            details={"upstream_status": exc.status},
-        ) from exc
-
-    def relay():
-        try:
-            while True:
-                chunk = stream.read(65536)
-                if not chunk:
-                    break
-                yield chunk
-        finally:
-            stream.close()
-
-    return StreamingResponse(relay(), media_type=stream.content_type)
-
-
 # ---------------------------------------------------------------------------
 # PiPER X replay (system /v1 gateway; the Studio forwards intent only)
 # ---------------------------------------------------------------------------
 
-class PiperReplayValidateIn(BaseModel):
-    trajectory_id: str = Field(min_length=1, max_length=64)
-    # Optional: when both are omitted the Studio requests a short-lived lease
-    # from the system gateway for this call. Supplying one requires both.
-    lease_id: str = Field(default="", max_length=128)
-    holder: str = Field(default="", max_length=128)
-
-
-class PiperReplayExecuteIn(PiperReplayValidateIn):
-    preview_token: str = Field(min_length=16, max_length=128)
-    confirm: str = Field(min_length=1, max_length=200)
-
-
-class PiperOperationRecoverIn(BaseModel):
-    operator: str = Field(min_length=1, max_length=128)
-    note: str = Field(min_length=1, max_length=1000)
-    evidence: str = Field(min_length=1, max_length=500)
-    resolution: str = Field(min_length=1, max_length=64)
-
-
-@router.get("/piper/replay/status")
-def piper_replay_status(request: Request) -> dict[str, Any]:
-    """Gateway health, live state and safety for the replay surface."""
-    return _service(request).piper_replay_status()
-
-
-@router.get("/piper/replay/trajectories")
-def piper_replay_trajectories(request: Request) -> dict[str, Any]:
-    """Registered replay trajectories from the system gateway."""
-    return _service(request).piper_replay_trajectories()
-
-
-@router.get("/piper/replay/trajectories/{trajectory_id}")
-def piper_replay_trajectory(trajectory_id: str, request: Request) -> dict[str, Any]:
-    return _service(request).piper_replay_trajectory(trajectory_id)
-
-
-@router.post("/piper/replay/trajectories")
-def piper_replay_import(body: dict[str, Any], request: Request) -> dict[str, Any]:
-    """Import one Studio-local replay JSON (an exported episode or plan)."""
-    return _service(request).piper_replay_import(body)
-
-
-@router.post("/piper/replay/smoke")
-def piper_replay_smoke(request: Request) -> dict[str, Any]:
-    """Create a measured-relative 4-waypoint smoke plan in the local store."""
-    return _service(request).piper_replay_smoke()
-
-
-@router.post("/piper/replay/poses/{pose_id}/plan")
-def piper_replay_pose_plan(pose_id: str, request: Request) -> dict[str, Any]:
-    """Create a measured-to-registered-pose trajectory in the local store."""
-    return _service(request).piper_replay_pose_plan(pose_id)
-
-
-@router.post("/piper/replay/validate")
-def piper_replay_validate(
-    body: PiperReplayValidateIn, request: Request
-) -> dict[str, Any]:
-    """Preview a replay: the system validates it against its runtime profile."""
-    return _service(request).piper_replay_validate(
-        trajectory_id=body.trajectory_id,
-        lease_id=body.lease_id,
-        holder=body.holder,
-    )
-
-
-@router.post("/piper/replay/execute")
-def piper_replay_execute(
-    body: PiperReplayExecuteIn, request: Request
-) -> dict[str, Any]:
-    """Forward one supervised replay with the operator's lease."""
-    return _service(request).piper_replay_execute(
-        trajectory_id=body.trajectory_id,
-        lease_id=body.lease_id,
-        holder=body.holder,
-        preview_token=body.preview_token,
-        confirm=body.confirm,
-    )
-
-
-@router.get("/piper/replay/operations")
-def piper_replay_operations(
-    request: Request, limit: int = Query(default=50, ge=1, le=200)
-) -> dict[str, Any]:
-    """Recent replay operations, including unresolved UNKNOWN outcomes."""
-    return _service(request).piper_replay_operations(limit)
-
-
-@router.post("/piper/replay/operations/{operation_id}/recover")
-def piper_replay_recover(
-    operation_id: str, body: PiperOperationRecoverIn, request: Request
-) -> dict[str, Any]:
-    """Record an operator-verified recovery; never changes System safety."""
-    return _service(request).piper_replay_recover(
-        operation_id,
-        operator=body.operator,
-        note=body.note,
-        evidence=body.evidence,
-        resolution=body.resolution,
-    )
-
-
-@router.post("/piper/replay/operations/{operation_id}/release-lease")
-def piper_replay_release_lease(
-    operation_id: str, request: Request
-) -> dict[str, Any]:
-    """Explicitly release the held lease of a resolved operation."""
-    return _service(request).piper_replay_release_lease(operation_id)
-
-
+router.include_router(piper_replay_router)
 router.include_router(capture_router)

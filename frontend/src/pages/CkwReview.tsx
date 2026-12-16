@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { integrated } from "../workbenchNavigation";
 import { WorkbenchSidebar, workbenchHref } from "../components/WorkbenchSidebar";
 import { contextHeaders } from "../api/context";
+import { errorDetail, HttpError, httpRequest } from "../api/http";
 import { WorkspaceBrand } from "../features/dataset-qc/WorkspaceBrand";
 import "../features/dataset-qc/workspace.css";
 
@@ -28,9 +29,11 @@ const views = [["top", "俯视彩色"], ["hand", "手部彩色"], ["depth", "深
 const labels = ["指 1", "指 2", "指 3", "旋转"];
 
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/ckw-review/episodes${path}`, { signal });
-  if (!response.ok) throw new Error("读取回合失败，请刷新重试。");
-  return response.json() as Promise<T>;
+  try {
+    return await httpRequest<T>(`/api/ckw-review/episodes${path}`, { signal });
+  } catch {
+    throw new Error("读取回合失败，请刷新重试。");
+  }
 }
 
 function axes(sample: Sample | undefined, unit: string) {
@@ -90,16 +93,18 @@ function EpisodePlayer({ index, saved: expectedStamp, onReviewSaved }: { index: 
     setReviewError("");
     setSaved(false);
     try {
-      const response = await fetch(`/api/ckw-review/episodes/${index}/review`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", ...contextHeaders() },
-        body: JSON.stringify({ ...review, saved_at: timeline.episode.saved_at }),
-      });
-      if (!response.ok) {
-        const failure = await response.json().catch(() => ({}));
-        throw new Error(typeof failure.detail === "string" ? failure.detail : "无法保存审核，请刷新后重试。");
+      let saved: Review;
+      try {
+        saved = await httpRequest<Review>(`/api/ckw-review/episodes/${index}/review`, {
+          method: "PUT",
+          headers: contextHeaders(),
+          body: { ...review, saved_at: timeline.episode.saved_at },
+        });
+      } catch (error) {
+        throw new Error(errorDetail(error instanceof HttpError ? error.data : null) ??
+          "无法保存审核，请刷新后重试。");
       }
-      setReview(await response.json() as Review);
+      setReview(saved);
       setSaved(true);
       setLegacyDraft(false);
       onReviewSaved();

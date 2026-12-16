@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createSessionId } from "../../session";
+import { HttpError, httpRequest } from "../../api/http";
 import { Button, Card, KeyValue } from "../../components/ui";
 
 const endpoint = "/api/router/workstation";
@@ -24,18 +25,21 @@ type Reply = { error?: string | { message?: string }; mode?: string; safety?: {s
 };
 
 async function request<T>(path: string, payload?: object, session = "", lease = "", keepalive = false): Promise<T> {
-  const response = await fetch(endpoint + path, payload === undefined ? undefined : {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Workstation-Session": session, "X-Workstation-Lease": lease },
-    keepalive,
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) {
-    const data: Reply = await response.json().catch(() => ({}));
-    throw new Error((typeof data.error === "string" ? data.error : data.error?.message) ||
-      `工作站请求失败（HTTP ${response.status}）`);
+  try {
+    return await httpRequest<T>(endpoint + path, {
+      method: payload === undefined ? "GET" : "POST",
+      headers: { "X-Workstation-Session": session, "X-Workstation-Lease": lease },
+      keepalive,
+      body: payload,
+    });
+  } catch (error) {
+    if (error instanceof HttpError) {
+      const data = error.data as { error?: unknown } | null;
+      if (data && data.error) throw new Error(error.message);
+      throw new Error(`工作站请求失败（HTTP ${error.status}）`);
+    }
+    throw new Error("工作站请求失败");
   }
-  return response.json() as Promise<T>;
 }
 
 function measured(value: number | null | undefined, digits = 2) {

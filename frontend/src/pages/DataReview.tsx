@@ -2,6 +2,7 @@ import { useAuth } from "../components/AuthGate";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { integrated } from "../workbenchNavigation";
+import { httpRequest } from "../api/http";
 import { BatchDestination } from "../features/dataset-qc/CaptureBatches";
 import { QcWorkspace } from "../features/dataset-qc/QcWorkspace";
 import { snapshotSchema, type QcSnapshot } from "../features/dataset-qc/model";
@@ -25,11 +26,7 @@ export function DataReview({ snapshot, onSnapshotChange }: {
     if (!showThor) return;
     const request = new AbortController();
     setThorError("");
-    fetch(`/_studio-lan/thor-datasets/${batch}.json`, { signal: request.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error("batch");
-        return response.json();
-      })
+    httpRequest<unknown>(`/_studio-lan/thor-datasets/${batch}.json`, { signal: request.signal })
       .then((data) => {
         const parsed = snapshotSchema.parse(data);
         if (parsed.dataset.id !== batch) throw new Error("batch");

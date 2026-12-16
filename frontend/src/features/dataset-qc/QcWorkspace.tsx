@@ -12,6 +12,7 @@ import { LocalClip } from "./LocalClip";
 import { WorkbenchSidebar, workbenchHref } from "../../components/WorkbenchSidebar";
 import { WorkspaceBrand } from "./WorkspaceBrand";
 import "./workspace.css";
+import { httpRequest } from "../../api/http";
 
 type Page = "overview" | "batches" | "episodes" | "records" | OpsPage;
 type Filter = "all" | Verdict;
@@ -155,8 +156,7 @@ function ServerEpisodeAudit({ dataset, episode, cameras }: { dataset: string; ep
   useEffect(() => {
     if (!/^https?:$/.test(window.location.protocol)) return;
     const controller = new AbortController();
-    void fetch("./api/review-capabilities", {signal:controller.signal})
-      .then((response) => response.ok ? response.json() : undefined)
+    void httpRequest<{ serverReview?: boolean }>("./api/review-capabilities", { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted && result?.serverReview === true) setAvailable(true); })
       .catch(() => undefined);
     return () => controller.abort();
