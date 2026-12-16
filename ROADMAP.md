@@ -1,6 +1,6 @@
 # jcheng-studio roadmap
 
-> Status: **v0.11.0 release candidate** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-11. The
+> Status: **v0.12.0 candidate** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-16. The v0.11.0 release notes below are historical. The
 > frozen console is ported; the read-only `/v1` REST/WS clients, the M2a session
 > store, the M2b intent path, the M3 offline replay and the M5 teleop panel
 > (status + opt-in system stop) are verified against local/mock endpoints. The
@@ -58,15 +58,22 @@ DexHand S-T workspace unification with AGX adapters, a DexHand mock plant and a
 dataset-quality preview (#61). All are
 offline/mock verified; no hardware, capture session or workstation service was
 exercised. Offline gates re-ran 2026-12-11: repo gate OK, 15 root/contract
-tests, 383 backend tests, 14 frontend unit tests, production build OK (index
+tests, the backend test suite, the frontend unit tests, production build OK (index
 566.97 kB / 169.03 kB gzip; >500 kB chunk warning), consistency/build-secret/
 gate-logic checks OK, and the mock browser E2E suite passed 16/16. Replay
 execution stays refused under ST-23 (`REPLAY_CONTRACT_INVALID`).
 
+## 2026-12-16 review remediation
+
+Offline review-driven fixes: replay command aligned to the published v0.9.0 schema
+(real derivatives, no holder), replay/auth/router/LAN/workstation/UI defects fixed,
+docs/pins/CI gates synced. Replay remains mock-verified only; hardware acceptance
+is separate. Details in CHANGELOG and the ST-23 decision record.
+
 ## Progress through 2026-12-10
 
 No commit after the 2026-12-09 docs sync. Offline gates re-ran 2026-12-10: repo
-gate OK, 15 root/contract tests, 366 backend tests, 14 frontend unit tests,
+gate OK, the root contract/no-hardware tests, the backend test suite, the frontend unit tests,
 production build OK, consistency/build-secret/gate-logic checks OK. The mock
 browser E2E suite is **blocked in this environment** (no Playwright Chromium;
 13/16 specs failed at launch, 3 passed), so it is not counted as a pass this

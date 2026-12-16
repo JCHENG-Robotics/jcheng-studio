@@ -72,6 +72,63 @@ class PiperReplayError(RuntimeError):
         }
 
 
+def _point_derivatives(
+    points: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return points with real finite-difference velocities/accelerations.
+
+    The published v0.9.0 schema requires both arrays on every point. The
+    Studio supplies the same piecewise-linear derivatives the System derives
+    when the arrays are absent (velocity from consecutive positions/time;
+    acceleration from consecutive velocities/time), instead of zeros or empty
+    arrays. The first point has no previous segment, so its acceleration is
+    zero (the System never derives an acceleration for index 0).
+    """
+    if len(points) < 2:
+        raise PiperReplayError(
+            "trajectory must have at least two points", code="INVALID_TRAJECTORY"
+        )
+    positions = [
+        [float(value) for value in point["positions"]] for point in points
+    ]
+    times = [float(point["time_from_start"]) for point in points]
+    dimension = len(positions[0])
+    velocities: list[list[float]] = []
+    for index in range(len(points) - 1):
+        dt = times[index + 1] - times[index]
+        if dt <= 0:
+            raise PiperReplayError(
+                "trajectory points must have increasing time",
+                code="INVALID_TRAJECTORY",
+            )
+        velocities.append(
+            [
+                (new - old) / dt
+                for old, new in zip(positions[index], positions[index + 1])
+            ]
+        )
+    # The final point holds the final segment velocity (no following segment).
+    velocities.append(list(velocities[-1]))
+    accelerations: list[list[float]] = [[0.0] * dimension]
+    for index in range(1, len(points)):
+        dt = times[index] - times[index - 1]
+        accelerations.append(
+            [
+                (new - old) / dt
+                for old, new in zip(velocities[index - 1], velocities[index])
+            ]
+        )
+    return [
+        {
+            "positions": positions[index],
+            "velocities": velocities[index],
+            "accelerations": accelerations[index],
+            "time_from_start": times[index],
+        }
+        for index in range(len(points))
+    ]
+
+
 def trajectory_command(
     *,
     contract: dict[str, Any],
@@ -83,7 +140,13 @@ def trajectory_command(
     idempotency_key: str,
     profile_hash: str | None = None,
 ) -> dict[str, Any]:
-    """Build the JOINT_TRAJECTORY command from the gateway trajectory document."""
+    """Build the JOINT_TRAJECTORY command from the gateway trajectory document.
+
+    ``holder`` is accepted for call compatibility/audit records but is not a
+    published MotionCommand property; the gateway binds the lease holder from
+    ``lease_id`` (``_bind_holder``).
+    """
+    del holder
     points = trajectory.get("points") or []
     if not points:
         raise PiperReplayError("trajectory has no points", code="INVALID_TRAJECTORY")
@@ -93,20 +156,13 @@ def trajectory_command(
         "intent_id": intent_id,
         "idempotency_key": idempotency_key,
         "lease_id": lease_id,
-        "holder": holder,
         "source": source,
         "kind": "JOINT_TRAJECTORY",
         "profile": REPLAY_PROFILE,
         "contract": dict(contract),
         "trajectory": {
             "joint_names": joint_names,
-            "points": [
-                {
-                    "positions": [float(value) for value in point["positions"]],
-                    "time_from_start": float(point["time_from_start"]),
-                }
-                for point in points
-            ],
+            "points": _point_derivatives(points),
         },
         "joint_names": joint_names,
         "target_positions": [float(value) for value in last["positions"]],

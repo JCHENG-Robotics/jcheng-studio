@@ -83,6 +83,10 @@ New verified records receive an independent archive dataset ID. The worker creat
 
 To roll back, stop the archive timer and let any active transfer finish. Restore the previous LAN and review services together. Preserve the archive and review files for forward recovery. Older builds cannot resolve archive dataset IDs.
 
+Site-specific batch names, routing tables, notes and the Thor default revision live in
+`configs/review_intake_site.json` (override with `STUDIO_REVIEW_SITE_CONFIG`); code
+contains only the generic rules.
+
 ## Build
 
 From `frontend`:

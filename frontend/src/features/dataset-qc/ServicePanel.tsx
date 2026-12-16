@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { httpRequest } from "../../api/http";
 
 type Unit = { id: string; title: string; state: string; restart: boolean; restarts: number; action: string | null };
 type ServiceState = { at: string; units: Unit[] };
@@ -7,13 +8,6 @@ const labels: Record<string, string> = {
   activating: "启动或执行中", deactivating: "正在停止", reloading: "重新加载中",
 };
 const endpoint = "/_studio-lan/services";
-
-async function read(response: Response) {
-  if (response.status === 401) window.dispatchEvent(new CustomEvent("studio:auth-required"));
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.detail ?? "无法获取服务状态。");
-  return data;
-}
 
 export function ServicePanel() {
   const [report, setReport] = useState<ServiceState>();
@@ -25,10 +19,10 @@ export function ServicePanel() {
     const controller = new AbortController();
     const refresh = () => {
       if (document.visibilityState === "hidden") return;
-      void fetch(endpoint, { cache: "no-store", signal: controller.signal }).then(read).then(result => {
+      void httpRequest<ServiceState>(endpoint, { signal: controller.signal }).then(result => {
         if (!controller.signal.aborted) { setReport(result); setError(""); }
       }).catch(() => {
-        if (!controller.signal.aborted) { setReport(undefined); setError("无法读取后台服务，请稍后刷新。"); }
+        if (!controller.signal.aborted) { setError("无法读取后台服务，请稍后刷新。"); }
       });
     };
     refresh();
@@ -41,9 +35,7 @@ export function ServicePanel() {
     setBusy(true);
     setNotice("");
     try {
-      await read(await fetch(endpoint, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unit: unit.id }),
-      }));
+      await httpRequest(endpoint, { method: "POST", body: { unit: unit.id } });
       setNotice(`${unit.title}的启动请求已提交。请以刷新后的运行状态为准。`);
       setReload(n => n + 1);
     } catch (e) {

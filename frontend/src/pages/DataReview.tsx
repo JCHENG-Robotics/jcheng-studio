@@ -2,9 +2,9 @@ import { useAuth } from "../components/AuthGate";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { integrated } from "../workbenchNavigation";
+import { httpRequest } from "../api/http";
 import { BatchDestination } from "../features/dataset-qc/CaptureBatches";
 import { QcWorkspace } from "../features/dataset-qc/QcWorkspace";
-import { sampleSnapshot } from "../features/dataset-qc/fixture";
 import { snapshotSchema, type QcSnapshot } from "../features/dataset-qc/model";
 
 export function DataReview({ snapshot, onSnapshotChange }: {
@@ -26,11 +26,7 @@ export function DataReview({ snapshot, onSnapshotChange }: {
     if (!showThor) return;
     const request = new AbortController();
     setThorError("");
-    fetch(`/_studio-lan/thor-datasets/${batch}.json`, { signal: request.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error("batch");
-        return response.json();
-      })
+    httpRequest<unknown>(`/_studio-lan/thor-datasets/${batch}.json`, { signal: request.signal })
       .then((data) => {
         const parsed = snapshotSchema.parse(data);
         if (parsed.dataset.id !== batch) throw new Error("batch");
@@ -79,7 +75,16 @@ export function DataReview({ snapshot, onSnapshotChange }: {
     <Link to={`/data-review?batch=${batch}`}>返回该批次</Link>
   </main>;
   const archive = integrated() && (showThor || localImport);
-  return <QcWorkspace archive={archive} snapshot={source ?? sampleSnapshot} homeTo="/" initialEpisode={initialEpisode}
+  if (!source) return <main className="qc-main">
+    <h1>数据质检</h1>
+    <p role="status">尚未选择质检快照或批次。请从数据总库进入，或导入本地质检快照。</p>
+    {error && <p className="qc-alert" role="alert">{error}</p>}
+    <label className="qc-button qc-import-snapshot">导入快照
+      <input aria-label="导入质检快照" type="file" accept="application/json,.json" onChange={(event) => void importSnapshot(event)} />
+    </label>
+    <Link to={back}>{label}</Link>
+  </main>;
+  return <QcWorkspace archive={archive} snapshot={source} homeTo="/" initialEpisode={initialEpisode}
     initialPage={archive || initialEpisode !== undefined ? "episodes" : (search.get("tab") === "database" || search.get("view") === "catalog") ? "database" : undefined}
     captureLink={<>
       {(showThor || localImport) && <Link className="qc-button" to={back}>{label}</Link>}

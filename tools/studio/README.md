@@ -1,8 +1,11 @@
 # Studio operator tools
 
 These scripts were ported with the console from the frozen
-`jcheng-manipulation` baseline. They call the **local Studio backend** over
-HTTP; they never open a device, join DDS or talk to ROS. The robot-side legacy
+`jcheng-manipulation` baseline. The HTTP runners call the **local Studio
+backend** and never open a device, join DDS or talk to ROS.
+`start_capture.sh` is different: it SSHes to the Orin recorder, stages a tmux
+session and opens a tunnel; `lan_release.py` builds, seals, activates and
+restores field releases. Treat both as operator-side host tooling. The robot-side legacy
 gateway (`armpi-debug-studio/ros2_gateway`) stayed in the baseline and is not
 part of this repository.
 
@@ -49,7 +52,8 @@ not this repository.
 ## Pose takeover (G7)
 
 `--takeover` exports `ARMPI_HARDWARE_MOTION=1`, `ARMPI_MOTION_SCOPE=pose` and
-the acknowledgement, and defaults the gateway to **8766**. The pose gateway
+the acknowledgement. It has no default gateway URL: `ARMPI_GATEWAY_URL` must
+be set explicitly. (G7/G8 sections are the historical baseline.) The pose gateway
 must already be running with a pose-mode motion contract; the baseline
 procedure is
 [`armpi-debug-studio/ros2_gateway/deploy/takeover.md`](https://github.com/JerichoCheng/jcheng-manipulation/blob/main/armpi-debug-studio/ros2_gateway/deploy/takeover.md).

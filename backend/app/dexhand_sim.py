@@ -15,7 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from .errors import ServiceError
 from .safety.lease import LeaseConflict, LeaseManager
 
-ANGLE_LIMITS_DEG = (75, 75, 75, 160)
+# Rotation (axis 4) follows the same 0..108 deg envelope as the real
+# workstation service (tools/workstation/workstation_service.py).
+ANGLE_LIMITS_DEG = (75, 75, 75, 108)
 TTL_S = 12
 Axis = Literal[1, 2, 3, 4]
 Operation = Literal["connect", "heartbeat", "release", "stop", "position", "current-limit"]

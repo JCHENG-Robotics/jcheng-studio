@@ -1,19 +1,20 @@
 # PiPER X replay (P3c)
 
-> Status: **Partially verified**, 2026-11-29 (updated 2026-12-08). The Studio
+> Status: **Partially verified**, 2026-11-29 (updated 2026-12-16). The Studio
 > relay, local trajectory store, preview token and mock-gateway tests are
 > implemented.
 >
-> **2026-12-08 current behavior:** replay is **select → preflight → explicit
-> execute**, not one click. The command must validate against the published
-> `jcheng-interfaces` v0.9.0 schema before any lease/dispatch; the current
-> command does not (it omits per-point velocities/accelerations and carries a
-> non-contract `holder` field), so `validate`/`execute` refuse with
-> `REPLAY_CONTRACT_INVALID` until the contract owners reconcile the shape
-> (ST-23). Do not add zero velocities or change motion semantics in the Studio.
-> Capture absence (`NOT_CONFIGURED`) also blocks by default; only an explicit
-> deployment sole-writer attestation may allow it. The 2026-11-30 one-click
-> description below is **historical**.
+> **2026-12-16 current behavior:** replay is **select → preflight → explicit
+> execute**, not one click. The command validates against the published
+> `jcheng-interfaces` v0.9.0 schema before any lease/dispatch. Since
+> 2026-12-16 the builder emits real per-point finite-difference
+> `velocities`/`accelerations` and omits the non-contract `holder` field (the
+> gateway binds the holder from `lease_id`); any command that still fails the
+> schema is refused with `REPLAY_CONTRACT_INVALID`. Capture absence
+> (`NOT_CONFIGURED`) still blocks by default; only an explicit deployment
+> sole-writer attestation may allow it. Hardware acceptance of the aligned
+> command is separate and not run. The 2026-11-30 one-click description below
+> is **historical**.
 >
 > On 2026-11-30 the owner removed the historical operator-facing confirmation
 > phrase and checklist: one **执行回放** click ran `validate` and then
@@ -53,10 +54,9 @@ The PiPER X workspace exposes the replay panel on the joints surface at
 `/devices/agilex.piper-x/joints` (merged 2026-11-30; the old `/execute` route
 redirects there and keeps `?trajectory=`). It exposes a bounded
 `JOINT_TRAJECTORY` preflight and execution through the system layer's single
-motion entry (`POST /v1/motion/validate` + `POST /v1/motion/execute`). Since
-2026-12-08 the Studio refuses a command that fails the pinned v0.9.0 schema;
-the actual builder currently fails, so execution is unavailable until ST-23 is
-resolved. The Studio is an intent forwarder: it holds no lease authority,
+motion entry (`POST /v1/motion/validate` + `POST /v1/motion/execute`). The Studio refuses any command that fails the pinned v0.9.0 schema. Since
+2026-12-16 the real builder satisfies it (real derivatives, no holder; the
+gateway binds the holder from the lease). The Studio is an intent forwarder: it holds no lease authority,
 never opens CAN or DDS, and never executes motion locally. Since 2026-11-30 it requests a **short-lived
 arm lease per validate/execute call** from the system gateway when the operator
 supplies none, and releases it immediately afterwards, so the surface is
@@ -135,7 +135,7 @@ command envelope** before storing it.
 
 At the time of this evidence the deployed gateway was contract v0.3.0
 (`sha256:8bc92d…`), matching the then-current Studio pin. The Studio pin is
-now v0.8.0 (`sha256:bbaf1edc…`); migrate the gateway to v0.8.0 before using
+now v0.9.0 (`sha256:e2688e93…`); migrate the gateway to v0.9.0 before using
 the default handshake against it, or set `ARMPI_GATEWAY_V1_CONTRACT_HASH`
 explicitly.
 
@@ -175,9 +175,9 @@ explicitly.
    (device, trajectory hash, contract/profile, duration, confirmation phrase),
    then acknowledge and press **执行回放**. The Studio calls the system
    `validate` first and only on approval submits `execute`; a rejected
-   validation moves nothing. Since 2026-12-08 the command contract gate can
-   still refuse with `REPLAY_CONTRACT_INVALID` (the current command does); that
-   is a fail-closed boundary, not a transient error. The physical power cutoff
+   validation moves nothing. A command that fails the pinned schema is still refused with
+   `REPLAY_CONTRACT_INVALID`; that is a fail-closed boundary, not a transient
+   error. The physical power cutoff
    and the stop must already be in place before any click.
 6. **系统停止** calls the existing `POST /v1/motion/stop` proxy (latches the
    system stop; no lease). On `UNKNOWN`, do not retry: inspect the arm, the

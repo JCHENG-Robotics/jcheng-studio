@@ -25,6 +25,7 @@ def test_lan_dispatch_restricts_hosts_device_headers_and_payloads(tmp_path, monk
     for key, value in {
         "STUDIO_LAN_HOST": "192.168.5.250:8021", "STUDIO_LAN_LOOPBACK_PORT": "18806",
         "STUDIO_LAN_SUBNET": "192.168.5.0/24", "JCHENG_STUDIO_BACKEND_TOKEN": "test",
+        "STUDIO_LAN_ACCOUNTS": str(tmp_path / "accounts.db"),
         "STUDIO_THOR_SSH_HOST": "thor-test", "STUDIO_VLA_ORIN_SSH_HOST": "orin-test",
         "STUDIO_VLA_ORIN_SSH_KEY": "test-key",
     }.items():

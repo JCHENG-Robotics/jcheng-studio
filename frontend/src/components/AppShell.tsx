@@ -104,7 +104,7 @@ export function AppShell() {
     setStopError(null);
     try {
       const result = await api.systemStop({
-        operatorId: "jcheng-studio",
+        operatorId: auth.actor?.name || "jcheng-studio",
         reason: "operator stop from the console",
         deviceId: catalog?.active_device_id,
       });

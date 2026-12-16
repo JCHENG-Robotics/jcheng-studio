@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hmac
 import secrets
+import threading
 import time
 from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
@@ -39,35 +40,44 @@ PUBLIC_API_PATHS = {
     "/api/health",
     "/api/auth/status",
     "/api/auth/session",
+    "/api/auth/logout",
 }
+
+
+def _public(path: str) -> bool:
+    return path.rstrip("/") in PUBLIC_API_PATHS
 
 
 @dataclass
 class SessionStore:
     ttl_s: float = SESSION_TTL_S
     _sessions: dict[str, float] = field(default_factory=dict)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def create(self) -> str:
         now = time.time()
-        self._prune(now)
-        token = secrets.token_urlsafe(32)
-        self._sessions[token] = now + self.ttl_s
-        if len(self._sessions) > MAX_SESSIONS:
-            oldest = min(self._sessions, key=lambda key: self._sessions[key])
-            self._sessions.pop(oldest, None)
-        return token
+        with self._lock:
+            self._prune(now)
+            token = secrets.token_urlsafe(32)
+            self._sessions[token] = now + self.ttl_s
+            if len(self._sessions) > MAX_SESSIONS:
+                oldest = min(self._sessions, key=lambda key: self._sessions[key])
+                self._sessions.pop(oldest, None)
+            return token
 
     def validate(self, token: str | None) -> bool:
         if not token:
             return False
         now = time.time()
-        self._prune(now)
-        expiry = self._sessions.get(token)
-        return expiry is not None and expiry > now
+        with self._lock:
+            self._prune(now)
+            expiry = self._sessions.get(token)
+            return expiry is not None and expiry > now
 
     def revoke(self, token: str | None) -> None:
         if token:
-            self._sessions.pop(token, None)
+            with self._lock:
+                self._sessions.pop(token, None)
 
     def _prune(self, now: float) -> None:
         for key, expiry in list(self._sessions.items()):
@@ -80,18 +90,27 @@ class LoginThrottle:
     window_s: float = LOGIN_WINDOW_S
     max_failures: int = LOGIN_MAX_FAILURES
     _failures: dict[str, list[float]] = field(default_factory=dict)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def allowed(self, client: str) -> bool:
         now = time.time()
-        recent = [item for item in self._failures.get(client, []) if now - item < self.window_s]
-        self._failures[client] = recent
-        return len(recent) < self.max_failures
+        with self._lock:
+            recent = [
+                item for item in self._failures.get(client, []) if now - item < self.window_s
+            ]
+            if recent:
+                self._failures[client] = recent
+            else:
+                self._failures.pop(client, None)
+            return len(recent) < self.max_failures
 
     def record_failure(self, client: str) -> None:
-        self._failures.setdefault(client, []).append(time.time())
+        with self._lock:
+            self._failures.setdefault(client, []).append(time.time())
 
     def clear(self, client: str) -> None:
-        self._failures.pop(client, None)
+        with self._lock:
+            self._failures.pop(client, None)
 
 
 def _headers(scope: Scope) -> dict[str, str]:
@@ -114,6 +133,16 @@ def _cookie_token(headers: dict[str, str]) -> str | None:
     return morsel.value if morsel is not None else None
 
 
+def _token_matches(supplied: str, expected: str) -> bool:
+    """Constant-time comparison over UTF-8 bytes.
+
+    ``hmac.compare_digest`` raises TypeError for non-ASCII ``str`` values; a
+    malformed header or login body must remain an ordinary authentication
+    failure instead of a 500.
+    """
+    return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
+
+
 def auth_method(
     scope: Scope, *, token: str | None, sessions: SessionStore
 ) -> str | None:
@@ -128,7 +157,7 @@ def auth_method(
         return "none"
     headers = _headers(scope)
     supplied = headers.get(TOKEN_HEADER, "")
-    if supplied and hmac.compare_digest(supplied, token):
+    if supplied and _token_matches(supplied, token):
         return "header"
     if sessions.validate(_cookie_token(headers)):
         return "cookie"
@@ -145,22 +174,21 @@ def _origin_allowed(
     """Require a syntactically valid same-origin (or explicitly trusted)
     Origin for cookie-authenticated unsafe requests and WebSockets.
 
-    Policy: ``Sec-Fetch-Site: cross-site`` is an unconditional veto, even when
-    the Origin is explicitly allowlisted; a browser that declares a cross-site
-    request should never authenticate with a cookie. Otherwise the Origin is
-    compared as a full (scheme, host, effective port) tuple; an allowlist entry
-    is an explicit reverse-proxy trust decision. Missing, malformed, path/
+    An allowlisted origin is an explicit reverse-proxy trust decision and
+    overrides the browser cross-site hint; otherwise ``Sec-Fetch-Site:
+    cross-site`` is vetoed and the Origin is compared as a full (scheme, host,
+    effective port) tuple against the request. Missing, malformed, path/
     query/fragment/userinfo-bearing and scheme-mismatched Origins are rejected.
     No Origin is not accepted for a cookie credential. Header-authenticated
     requests are exempt because a cross-site page cannot set that header.
     """
-    if headers.get("sec-fetch-site", "").lower() == "cross-site":
-        return False
     origin = normalize_origin(headers.get("origin"), allow_ws=True)
     if origin is None:
         return False
     if origin in allowed_origins:
         return True
+    if headers.get("sec-fetch-site", "").lower() == "cross-site":
+        return False
     return origin_matches(
         headers.get("origin"),
         scheme=str(scope.get("scheme", "http")),
@@ -198,7 +226,7 @@ class AuthMiddleware:
             await self.app(scope, receive, send)
             return
         path = scope.get("path", "")
-        if not path.startswith("/api") or path in PUBLIC_API_PATHS:
+        if not (path == "/api" or path.startswith("/api/")) or _public(path):
             await self.app(scope, receive, send)
             return
         headers = _headers(scope)
@@ -255,13 +283,18 @@ class AuthMiddleware:
         await response(scope, receive, send)
 
 
-def _client_ip(scope: Scope) -> str:
+def _client_ip(scope: Scope, *, trust_proxy: bool = False) -> str:
+    if trust_proxy:
+        forwarded = _headers(scope).get("x-forwarded-for", "")
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first
     client = scope.get("client")
     return str(client[0]) if client else "unknown"
 
 
 class LoginIn(BaseModel):
-    token: str = Field(min_length=1, max_length=512)
+    token: str = Field(min_length=1, max_length=4096)
 
 
 router = APIRouter()
@@ -290,7 +323,9 @@ def auth_session(body: LoginIn, request: Request) -> Any:
     throttle: LoginThrottle = request.app.state.login_throttle
     if not token:
         return {"authenticated": True, "required": False}
-    client = _client_ip(request.scope)
+    settings = request.app.state.settings
+    trust_proxy = bool(getattr(settings, "trust_proxy", False))
+    client = _client_ip(request.scope, trust_proxy=trust_proxy)
     if not throttle.allowed(client):
         return FastJSONResponse(
             status_code=429,
@@ -301,7 +336,7 @@ def auth_session(body: LoginIn, request: Request) -> Any:
                 }
             },
         )
-    if not hmac.compare_digest(body.token, token):
+    if not _token_matches(body.token, token):
         throttle.record_failure(client)
         return FastJSONResponse(
             status_code=401,
@@ -314,7 +349,9 @@ def auth_session(body: LoginIn, request: Request) -> Any:
         )
     throttle.clear(client)
     value = sessions.create()
-    forwarded = (request.headers.get("x-forwarded-proto") or "").lower()
+    forwarded = (
+        (request.headers.get("x-forwarded-proto") or "").lower() if trust_proxy else ""
+    )
     secure = request.url.scheme == "https" or forwarded == "https"
     response = FastJSONResponse(
         {"authenticated": True, "required": True, "expires_in_s": int(sessions.ttl_s)}

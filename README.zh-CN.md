@@ -173,7 +173,7 @@
 | PiPER X 回放中继（`validate` + `execute`，一键） | `backend/app/adapters/piper_replay.py`；`backend/app/application/piper_replay_ops.py`；`/joints` 页回放面板 | mock 网关已验证；首次实机会话为部分验证（系统证据） |
 | PiPER X 注册位姿与受监督到达 | `configs/devices/catalog.yaml`；`POST /api/piper/replay/poses/{id}/plan` | 部分验证（视野垂直位，2026-11-30）；点击只规划，执行仍由系统层校验租约 |
 | 真实示教 episode 导出与回放 | `tools/piper/export_episode.py` | 部分验证（一条 EP50 片段，2026-11-29） |
-| PiPER X 采集（示教）面 | `backend/app/adapters/capture_web.py`；`/teach` 页；`docs/CAPTURE.md` | mock/离线已验证；2026-11-30 首次真实会话（1 条 episode + 排除 + 转换） |
+| PiPER X 采集（示教）面 | `backend/app/adapters/capture_web.py`；`/#/capture-workbench` 采集工作台；`docs/CAPTURE.md` | mock/离线已验证；2026-11-30 首次真实会话（1 条 episode + 排除 + 转换） |
 | 一键采集栈 | `tools/studio/start_capture.sh` | 仅操作员运行；在 tmux 启动 Orin 服务、回环隧道与采集版 Studio |
 | React/TypeScript 控制台（十一个页面、设备选择页与设备工作区） | `frontend/` | 已迁移；生产构建通过 |
 | 能力总览（所有功能始终可见的状态清单） | `backend/app/application/capability_ops.py`；`/capabilities` 页面 | 完成；实机只读与演示模式探针已记录 |
@@ -363,4 +363,12 @@ tools/studio/start_studio.sh --demo
 > 保持可用。回放测试使用显式的合法命令替身验证状态机；真实构造器单独测试且仍被
 > 拒绝。ST-23 决策材料见
 > [`docs/operations/ST-23-CONTRACT-DECISION.md`](docs/operations/ST-23-CONTRACT-DECISION.md)。
+> 2026-12-16 审查修复：回放命令构造器现在满足已发布 `jcheng-interfaces` v0.9.0
+> MotionCommand 形状——逐点使用真实有限差分 `velocities`/`accelerations`（不补零），
+> 并去掉契约外的 `holder` 字段（网关从 `lease_id` 绑定租约持有者）。Studio 自己的
+> 轨迹不再触发 `REPLAY_CONTRACT_INVALID`；仍不满足固定 schema 的命令照旧被拒绝。
+> 该对齐仅离线/mock 验证，部署网关契约与实机验收另行进行。同时修复了回放
+> validate/TIMEOUT 租约处理、预览 token 消费、网关离线时控制台切换、遥操作停止
+> 上下文栅栏、非 ASCII token、LAN 账号强制、工作站短帧/停止、设备页懒加载和过时文档。
+>
 > English canonical; the Chinese README is a translation.

@@ -31,12 +31,15 @@ def listeners():
 
 def create_app():
     settings = Settings.from_env()
-    accounts = Accounts(Path(os.environ["STUDIO_LAN_ACCOUNTS"])) if "STUDIO_LAN_ACCOUNTS" in os.environ else None
-    studio = create_router_app(settings)
-    if accounts:
-        accounts.clients = studio.state.capture_targets
-    lab = ipaddress.ip_network(os.environ["STUDIO_LAN_SUBNET"])
     addresses = listeners()
+    if "STUDIO_LAN_ACCOUNTS" not in os.environ:
+        # The listener injects the Studio backend token for admitted requests;
+        # without an account database every LAN client would receive it.
+        raise ValueError("STUDIO_LAN_ACCOUNTS is required for the LAN listener")
+    accounts = Accounts(Path(os.environ["STUDIO_LAN_ACCOUNTS"]))
+    studio = create_router_app(settings)
+    accounts.clients = studio.state.capture_targets
+    lab = ipaddress.ip_network(os.environ["STUDIO_LAN_SUBNET"])
     loopback_address = addresses[0]
     primary = endpoint(os.environ["STUDIO_PUBLIC_ENDPOINT"]) if "STUDIO_PUBLIC_ENDPOINT" in os.environ else addresses[1]
     if primary not in addresses[1:]:

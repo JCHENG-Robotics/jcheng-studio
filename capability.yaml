@@ -2,7 +2,7 @@
 # jcheng-studio is an L4 operator application: the ArmPi Debug Studio console
 # and its backend (JCHENG-Robotics/.github docs/repo-taxonomy.md, layer L4).
 #
-# Unreleased: the PiPER replay surface and the M2b joint/gripper intent path
+# v0.12.0 (candidate): the PiPER replay surface and the M2b joint/gripper intent path
 # request a short-lived system lease (POST /v1/leases, released with
 # DELETE /v1/leases/{id}) for their own calls when the operator supplies none;
 # an explicit lease still wins. The Studio holds no lease authority and the

@@ -241,3 +241,36 @@ the task record handed to normal review.
 - No `holder` field was removed from production to silence the schema.
 - Replay execution remains **refused** (`REPLAY_CONTRACT_INVALID`); this
   document is input to the cross-repository decision, not an acceptance.
+
+
+## 9. Studio implementation decision (2026-12-16)
+
+The owner authorized the Studio-side contract alignment. Option A/B are not
+required to unblock the Studio: the published v0.9.0 schema already requires
+the derivative arrays and forbids `holder`, and the gateway binds an absent
+`holder` from `lease_id` (`_bind_holder`; `require_holder` still compares the
+bound holder with the lease holder).
+
+Decision implemented in Studio:
+
+- `trajectory_command()` computes **real** piecewise-linear derivatives from
+  the stored positions/time: each segment velocity is `(p[i+1]-p[i])/dt`;
+  the last point keeps the final segment velocity; `accelerations[i]` is
+  `(v[i]-v[i-1])/dt` for `i >= 1` and `0` at the first point (the System never
+  derives acceleration for index 0). No zero filling is used for motion
+  segments.
+- The command omits `holder`. The gateway's `_bind_holder` fills it from the
+  lease id, which is the only link the command carries.
+- The local schema gate remains in force: any command that still does not
+  validate against the pinned v0.9.0 schema is refused before any lease or
+  motion call.
+- With non-empty `velocities`/`accelerations`, the System `_check_rates`
+  consumes the supplied values directly, so both rate checks are exercised
+  (previously empty/omitted arrays left acceleration unchecked).
+- Tests: `tests/test_contract_schema.py` pins schema validity and the
+  derivative values; `tests/test_piper_replay.py` runs the real builder through
+  the full mock-gateway validate/execute chain.
+
+Residual / separate: the deployed gateway must report the pinned v0.9.0
+contract hash (or the reviewed override); one supervised hardware replay is
+still required and is not claimed by this offline change.

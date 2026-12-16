@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HttpError, httpRequest } from "./http";
 
 const weight = z.object({
   id: z.string().regex(/^[a-f0-9]{24}$/), name: z.string(),
@@ -12,7 +13,8 @@ const inventory = z.object({
   loaded: z.object({ id: z.string(), elapsed_ms: z.number(), gpu_warning: z.boolean() }).nullable(),
 });
 const result = z.object({
-  ok: z.literal(true), confirmation: z.string().optional(), request_id: z.string().optional(),
+  ok: z.boolean(), detail: z.string().optional(),
+  confirmation: z.string().optional(), request_id: z.string().optional(),
   output: z.object({
     shape: z.array(z.number()), elapsed_ms: z.number(), min: z.number(), max: z.number(),
     first: z.array(z.number()).length(7),
@@ -27,14 +29,21 @@ export function vlaClient(device: string) {
   if (!host) throw new Error("此设备没有 VLA 推理主机。");
   async function call(body?: object) {
     const url = (import.meta.env.VITE_API_BASE ?? "").replace(/\/$/, "") + "/_studio-lan/vla/" + host;
-    const response = await fetch(url, {
-      method: body ? "POST" : "GET", cache: "no-store", credentials: "same-origin",
-      headers: body ? { "Content-Type": "application/json", "X-Studio-VLA": device } : {},
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok || !data) throw new Error(data?.detail || "未接入推理主机，请在局域网 Studio 中检查配置。");
-    return data;
+    try {
+      const data = await httpRequest<Record<string, unknown> | null>(url, {
+        method: body ? "POST" : "GET",
+        headers: body ? { "X-Studio-VLA": device } : {},
+        body,
+      });
+      if (!data) throw new HttpError("未接入推理主机，请在局域网 Studio 中检查配置。", 502);
+      return data;
+    } catch (error) {
+      if (error instanceof HttpError && error.data && typeof error.data === "object" &&
+          typeof (error.data as { detail?: unknown }).detail === "string") {
+        throw new Error((error.data as { detail: string }).detail);
+      }
+      throw new Error("未接入推理主机，请在局域网 Studio 中检查配置。");
+    }
   }
   return {
     label: host === "thor" ? "Thor · ums-piper" : "Orin · ti5robot",
@@ -44,7 +53,9 @@ export function vlaClient(device: string) {
       return data;
     },
     async send(action: VlaAction, model_id: string, task?: string, confirmation?: string, manual_idle?: boolean) {
-      return result.parse(await call({ action, model_id, task, confirmation, manual_idle }));
+      const parsed = result.parse(await call({ action, model_id, task, confirmation, manual_idle }));
+      if (!parsed.ok) throw new Error(parsed.detail || "推理主机拒绝了本次请求。");
+      return parsed;
     },
   };
 }

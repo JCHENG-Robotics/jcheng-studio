@@ -192,7 +192,7 @@ export function PiperJoints({ device }: { device: DeviceEntry }) {
             <div className="key-value">
               <span className="key-value-label">命令缓存</span>
               <span className="key-value-value">
-                /joint_states 一类的命令回显不作为测量，不参与完成判定
+                厂商 joint_states 一类的命令回显不作为测量，不参与完成判定
               </span>
             </div>
             <div className="key-value">

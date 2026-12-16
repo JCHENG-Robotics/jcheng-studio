@@ -19,16 +19,22 @@ async function readStatus() {
   return status;
 }
 
-// Keep the two sources independent. A failed poll discards its previous sample.
+// Keep the two sources independent. A transient poll failure keeps the last
+// good sample; only an initial failure shows "status unknown".
 function useSnapshot<T>(read: () => Promise<T>, interval: number) {
   const [value, setValue] = useState<T | null>();
   useEffect(() => {
     let active = true;
     let timeout: number;
     async function update() {
-      const sample = await read().catch(() => null);
-      if (!active) return;
-      setValue(sample);
+      try {
+        const sample = await read();
+        if (!active) return;
+        setValue(sample);
+      } catch {
+        if (!active) return;
+        setValue(prev => (prev === undefined ? null : prev));
+      }
       timeout = window.setTimeout(update, interval);
     }
     void update();

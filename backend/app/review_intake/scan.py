@@ -3,6 +3,7 @@ import collections
 import fcntl
 import hashlib
 import json
+import os
 import re
 import tarfile
 import tempfile
@@ -14,38 +15,48 @@ from .config import CATALOG, HOST, ROOT, STATE, atomic_json, site
 from .remote import PROBE, metadata, remote
 from app.dataset_review import review_source
 
-MERGED='20261209-20261212_实验室_放置托盘_两批合并'
-TRAY=('实验室','放置托盘')
-BOTTLE=('零售','货架取饮料瓶')
-CARTON=('零售','货架取盒装饮料')
-HANDOFF=('零售','桌面商品双臂交接')
-NOTES={
- '0813-120':'可乐', '0814-16':'可乐','0815':'可乐','0817':'可乐','0818':'可乐和雪碧','0819':'可乐和雪碧',
- '0826':'多品种','0826-200':'透明水瓶','0827':'三种饮料','0831':'透明水瓶','1003':'四种饮料',
- '1012':'四种饮料','1014':'四种饮料','1015':'四种饮料','1119':'饼干盒','1123-50':'双臂工位',
- '1124-100':'双臂工位','1127':'主批次','1127-20':'补充批次','1127/1127-20':'嵌套批次',
- '1209':'清洗批次','1212':'Thor采集',MERGED:'两批合并'}
-def route(name,tags,verified):
+# Site-specific batch names, routing tables and notes live in a versioned
+# config file (deployment override via STUDIO_REVIEW_SITE_CONFIG), not code.
+_SITE_CONFIG_PATH = Path(
+    os.environ.get("STUDIO_REVIEW_SITE_CONFIG")
+    or Path(__file__).resolve().parents[3] / "configs" / "review_intake_site.json"
+)
+SITE = json.loads(_SITE_CONFIG_PATH.read_text(encoding="utf-8"))["shared_source"]
+MERGED = SITE["merged_batch"]
+TRAY = tuple(SITE["tasks"]["tray"])
+BOTTLE = tuple(SITE["tasks"]["bottle"])
+CARTON = tuple(SITE["tasks"]["carton"])
+HANDOFF = tuple(SITE["tasks"]["handoff"])
+NOTES = dict(SITE["notes"])
+_VERIFIED_ROUTES = dict(SITE["verified_routes"])
+_TASK_BY_KIND = {"tray": TRAY, "bottle": BOTTLE, "carton": CARTON, "handoff": HANDOFF}
+
+
+def route(name, tags, verified):
     if verified:
-        if name in {'0813-120','0815'}:return BOTTLE
-        if name=='1119':return HANDOFF
-        if name in {'1123-50','1124-100','1127','1127-20','1127/1127-20','1209','1212',MERGED}:return TRAY
-    tasks=' '.join(tags).lower()
-    if 'carton' in tasks:return CARTON
-    if 'bottle' in tasks:return BOTTLE
-    if tags==['放置托盘']:return TRAY
+        kind = _VERIFIED_ROUTES.get(name)
+        if kind is not None:
+            return _TASK_BY_KIND[kind]
+    tasks = ' '.join(tags).lower()
+    if SITE["carton_keyword"] in tasks:
+        return CARTON
+    if SITE["bottle_keyword"] in tasks:
+        return BOTTLE
+    if tags == [SITE["tray_single_tag"]]:
+        return TRAY
     # Source names supply context when episode tags are generic.
     fields = re.split(r'[-_/ ]+', name)
-    if any(t in fields for t in ('双手交接饼干','双臂交接饼干','桌面商品双臂交接','桌面饼干盒双臂交接')):
+    if any(t in fields for t in SITE["handoff_name_tokens"]):
         return HANDOFF
-    if '实验室' in fields and any(t in fields for t in ('单臂生物合成','双臂生物合成','放置托盘')):
+    hints = SITE["tray_name_hints"]
+    if hints["scene"] in fields and any(t in fields for t in hints["tokens"]):
         return TRAY
     for i, field in enumerate(fields[:-1]):
-        if field in ('商超','零售','实验室','矿区'):
+        if field in SITE["name_scenes"]:
             task = fields[i+1]
-            if task and not task.isdigit() and '待复核' not in task:
-                return ('零售' if field=='商超' else field,task)
-    return ('待分类','任务待复核')
+            if task and not task.isdigit() and SITE["unverified_marker"] not in task:
+                return (SITE["scene_alias"].get(field, field), task)
+    return tuple(SITE["unclassified"])
 def sha(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 def load(path,default):
@@ -93,7 +104,7 @@ def run():
                 with tarfile.open(root/'data.tar') as archive:archive.extractall(root,filter='data')
                 for n in changed:
                     r=rows[n]
-                    if time.time()-r['mtime']<120 and proof.get(n)!=sha([r['revision'],r['videos']]):
+                    if time.time()-r['mtime']<SITE["new_batch_stability_s"] and proof.get(n)!=sha([r['revision'],r['videos']]):
                         raise ValueError('等待新批次稳定')
                     stored[n]=dict(revision=r['revision'],episodes=parse(root,n,r['total']))
         media={n+'/'+p:info for n,r in rows.items() for p,info in r['videos'].items()}
@@ -106,11 +117,15 @@ def run():
             if inventory!=json.loads(metadata("inventory")):raise ValueError('扫描时源数据发生变化')
         verified={n for n,r in rows.items() if proof.get(n)==sha([r['revision'],r['videos']])}
         folded={}
-        if {'1127-20','1127/1127-20'}<=verified:folded['1127/1127-20']='1127-20'
-        if {'1209','1212',MERGED}<=verified:
-            originals=[e['fingerprint'] for n in ('1209','1212') for e in stored[n]['episodes']]
+        for first, second in SITE["fold_same_verified"]:
+            if {first, second} <= verified:
+                folded[second] = first
+        merged_rule = SITE["fold_merged"]
+        merged_sources = list(merged_rule["sources"])
+        if {*merged_sources, MERGED} <= verified:
+            originals=[e['fingerprint'] for n in merged_sources for e in stored[n]['episodes']]
             if originals!=[e['fingerprint'] for e in stored[MERGED]['episodes']]: raise ValueError('合并数据指纹不一致')
-            folded.update({'1209':MERGED,'1212':MERGED})
+            folded.update({n: MERGED for n in merged_sources})
         yearfile = STATE/'shared-source-years.json'
         years = load(yearfile, {})
         current_year = datetime.now().year
@@ -132,14 +147,26 @@ def run():
                     views[cam]={**v,'fileStat':sig}
                 if not views:raise ValueError(f'{n} 没有录像')
                 ep_id=raw['id']; source=n;source_id=ep_id
-                if n==MERGED:source,source_id=('1209',ep_id) if ep_id<179 else ('1212',ep_id-179)
+                if n==MERGED:
+                    sources = merged_rule["sources"]
+                    threshold = int(merged_rule["threshold"])
+                    source, source_id = (
+                        (sources[0], ep_id)
+                        if ep_id < threshold
+                        else (sources[1], ep_id - threshold)
+                    )
                 scene,task=route(n,raw['tasks'],n in verified)
                 fingerprint=sha([raw['fingerprint'],views])
                 by_task[scene,task].append(dict(id=ep_id,sourceBatch=source,sourceEpisode=source_id,
                     batchId=source,batchName=source,frames=raw['frames'],fingerprint=fingerprint,tasks=raw['tasks'],views=views))
             for (scene,task),episodes in by_task.items():
-                date = batch_date(n, years.setdefault(n, 2026 if n in NOTES else current_year))
-                note='柠檬茶' if (n,task)==('0826',CARTON[1]) else NOTES.get(n,n.replace('/','-').replace('_','-'))
+                date = batch_date(n, years.setdefault(n, SITE["notes_year"] if n in NOTES else current_year))
+                lemon = SITE["lemon_tea"]
+                note = (
+                    lemon["label"]
+                    if (n, task) == (lemon["batch"], lemon["task"])
+                    else NOTES.get(n, n.replace('/', '-').replace('_', '-'))
+                )
                 if n not in verified and n in NOTES:note='版本待复核-'+n.replace('/','-').replace('_','-')
                 label=f'{date}_{scene}_{task}_{note}'
                 # Keep review links for previously unclassified, unsplit sources.

@@ -13,6 +13,19 @@ All notable changes to this project are documented here. Format based on
 - Added a read-only audit for historical coverage, telemetry overlaps and training eligibility. Training eligibility is computed from the current index and full-capture receipt. Diagnostic metadata cannot override it.
 - Added clean builds, deterministic packaging and reversible service activation. See the [LAN workbench guide](docs/LAN_WORKBENCH.md) for site prerequisites and operating procedures.
 
+- **2026-12-16 review remediation.** Fixed replay operation/lease handling (validate failures
+  abort instead of stranding `SUBMITTING`; `TIMEOUT`/`UNKNOWN` outcomes keep the Studio-requested
+  lease; preview tokens are consumed only after the operation is recorded), aligned the replay
+  command with the published v0.9.0 `MotionCommand` schema (real finite-difference
+  velocities/accelerations, no non-contract `holder`; ST-23 Studio decision), made
+  gateway-unreachable console switching safe, exempted teleop/stop routes from device-context
+  fencing, hardened auth (non-ASCII tokens, logout, locked session/throttle stores, allowlisted
+  origins override the cross-site hint, optional trusted proxy handling), required
+  `STUDIO_LAN_ACCOUNTS`, fixed workstation short-frame/stop handling, removed the retired `teach`
+  catalog entry, externalised site tables to `configs/review_intake_site.json`, unified the
+  frontend HTTP helper/types/CSS modules, split backend route modules, and synced CI gates/docs.
+  Offline/mock verified only; hardware acceptance remains separate.
+
 - **2026-12-14.** [Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified.
 
 - **2026-12-13.** [Studio #65](https://github.com/JCHENG-Robotics/jcheng-studio/pull/65) and [#66](https://github.com/JCHENG-Robotics/jcheng-studio/pull/66) brought the [browser-based LAN workbench](https://github.com/JCHENG-Robotics/jcheng-studio/blob/f463704578485779e91a0fb7b041d8070e1ab3ac/docs/LAN_WORKBENCH.md) into main, with shared device, capture and review navigation and a Thor review bridge. The Studio gateway retains device authority. [#64](https://github.com/JCHENG-Robotics/jcheng-studio/pull/64) retired desktop package entry points on the historical packaging branch.
@@ -20,8 +33,8 @@ All notable changes to this project are documented here. Format based on
 - **2026-12-12.** [Studio #63](https://github.com/JCHENG-Robotics/jcheng-studio/pull/63) merged to `codex/studio-unified-current` on 2026-12-12. The pinned December 12 commit contained an [Ubuntu 24.04 desktop launcher, loopback user service, and `jcheng` .deb builder](https://github.com/JCHENG-Robotics/jcheng-studio/tree/cb38bf2626f8f794fcf68151e183f8e410b9ab80/desktop). The package was unpublished. [Studio #64](https://github.com/JCHENG-Robotics/jcheng-studio/pull/64) removed the packaging entry points on 2026-12-13.
 
 - **2026-12-10.** Documentation and verification sync. No code change after the
-  2026-12-09 docs sync. Re-ran offline gates: repo gate, 15 root/contract tests,
-  366 backend tests, 14 frontend unit tests, production build and the
+  2026-12-09 docs sync. Re-ran offline gates: repo gate, the root contract/no-hardware tests,
+  the backend test suite, the frontend unit tests, production build and the
   consistency/build-secret/gate-logic checks pass. Mock browser E2E is
   inconclusive here (no Playwright Chromium; 13/16 specs aborted at launch).
   Replay remains refused (`REPLAY_CONTRACT_INVALID`, ST-23).
@@ -67,8 +80,8 @@ All notable changes to this project are documented here. Format based on
 
 #### Tests
 
-- 2026-12-11 offline gates: repository gate OK; 15 root/contract tests; 383
-  backend tests; 14 frontend unit tests; production build OK; consistency,
+- 2026-12-11 offline gates: repository gate OK; the root contract/no-hardware tests; 383
+  backend tests; the frontend unit tests; production build OK; consistency,
   build-secret and gate-logic checks OK; mock browser E2E 16/16 passed. No
   hardware, capture session, real gateway or workstation service was opened.
   Replay remains refused (`REPLAY_CONTRACT_INVALID`, ST-23).

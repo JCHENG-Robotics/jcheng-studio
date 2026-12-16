@@ -21,7 +21,7 @@ from .gateway_v1 import EXPECTED_CONTRACT_HASH, GatewayV1Error
 
 CONTRACT_VERSION = {
     "major": 0,
-    "minor": 8,
+    "minor": 9,
     "patch": 0,
     "contract_hash": EXPECTED_CONTRACT_HASH,
 }
@@ -135,6 +135,12 @@ class GatewayV1IntentClient:
         idempotency_key: str,
     ) -> dict[str, Any]:
         duration = float(command.get("duration_s") or 0.0)
+        if not duration:
+            gripper = command.get("gripper")
+            if isinstance(gripper, dict):
+                # GRIPPER commands keep their duration inside the nested
+                # object; without this the execute timeout ignored it.
+                duration = float(gripper.get("duration_s") or 0.0)
         payload = self._request(
             "POST",
             "/v1/motion/execute",

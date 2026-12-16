@@ -60,10 +60,10 @@
 > explicitly allowlisted proxy) Origin while header-authenticated scripts keep
 > working; preview TTL uses monotonic time. The actual replay command is
 > validated against the exact `jcheng-interfaces` v0.9.0 schema and is
-> **currently refused** (`REPLAY_CONTRACT_INVALID`) because it omits per-point
-> velocities/accelerations and carries a non-contract `holder` field. Replay
-> execution stays unavailable until the contract owners reconcile it (ST-23);
-> no zero filling or motion-semantic change was made. The 20 frontend
+> **refused at that time** (`REPLAY_CONTRACT_INVALID`) because it omitted
+> per-point velocities/accelerations and carried a non-contract `holder` field
+> (resolved on 2026-12-16 by supplying real finite differences and omitting
+> holder; see the ST-23 decision record). The 20 frontend
 > Dependabot alerts were resolved by PR #51 (merged as `2e6c8bb`); a post-merge
 > re-read shows 0 open Dependabot alerts and 0 npm audit vulnerabilities.
 >
@@ -79,10 +79,21 @@
 > `POST/DELETE /v1/leases` and no motion call. Origin comparison is a full
 > `(scheme, host, effective port)` check with default-port and WS/WSS
 > normalization; path/query/fragment/userinfo and cross-site metadata are
-> rejected, while header-token scripts remain supported. Replay tests use an
-> explicit contract-valid fixture for the state machine; the real builder is
-> tested separately and still refused. ST-23 decision material is in
+> rejected, while header-token scripts remain supported. Replay tests use the real schema-valid builder (the fixture only asserts validation). ST-23 decision material is in
 > [`docs/operations/ST-23-CONTRACT-DECISION.md`](docs/operations/ST-23-CONTRACT-DECISION.md).
+> 2026-12-16 review remediation: the replay command builder now emits the
+> published `jcheng-interfaces` v0.9.0 MotionCommand shape — real
+> finite-difference `velocities`/`accelerations` per point (no zeros) and no
+> non-contract `holder` field (the gateway binds the lease holder from
+> `lease_id`). `REPLAY_CONTRACT_INVALID` therefore no longer fires for the
+> Studio's own trajectory; a command that still fails the pinned schema is
+> refused as before. This is offline/mock verified only: the deployed gateway
+> contract and hardware acceptance remain separate. Also fixed: replay
+> validate/TIMEOUT lease handling, preview token consumption, provider
+> console switching when the gateway is unreachable, teleop stop context
+> fencing, non-ASCII token handling, LAN account requirement, workstation
+> short-frame/stop handling, lazy-loaded device surfaces and stale docs.
+>
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the
@@ -148,8 +159,8 @@ Four commits landed after the 2026-12-10 docs sync:
   verified; no AGX unit, DexHand or real gateway was exercised.
 
 Offline gates re-ran on 2026-12-11 against this tree: repository gate OK
-(document set, manifest, no secrets, links resolve), 15 root/contract tests,
-383 backend tests, 14 frontend unit tests, production build OK (index
+(document set, manifest, no secrets, links resolve), the root contract/no-hardware tests,
+the backend test suite, the frontend unit tests, production build OK (index
 566.97 kB / 169.03 kB gzip; the >500 kB chunk warning remains), consistency,
 build-secret and gate-logic checks OK. The mock browser E2E suite now runs in
 this environment: **16/16 passed**. Replay execution remains refused under
@@ -160,8 +171,8 @@ session was opened.
 
 No commit landed after the 2026-12-09 documentation sync (`ac14599`). The
 offline gates were re-run on 2026-12-10: repository gate OK (document set,
-manifest, no secrets, links resolve), 15 root/contract tests, 366 backend tests,
-14 frontend unit tests and a successful production build (562.72 kB JS,
+manifest, no secrets, links resolve), the root contract/no-hardware tests, the backend test suite,
+the frontend unit tests and a successful production build (562.72 kB JS,
 166.36 kB gzip). The consistency, build-secret and gate-logic checks pass. The
 mock browser E2E suite could not run in this environment: Playwright's Chromium
 binary is not installed and its download failed, so 13 of 16 specs failed at
@@ -417,7 +428,7 @@ domain.
 | PiPER overview camera feeds and consolidated profile | Verified (L1/L2, mock, 2026-12-03): the overview carries the two camera feeds; the full profile moved after diagnostics | `frontend/src/pages/devices/PiperOverview.tsx`, `PiperProfile.tsx`; `configs/devices/catalog.yaml` |
 | Independent camera preview relay | Removed (2026-12-03): the relay added the same day was retired; the Studio does not open or preview the PiPER cameras directly | `CHANGELOG.md`; `frontend/src/pages/devices/PiperOverview.tsx` |
 | Unified workbench styling; data-collection inventory removed; PiPER teaching page retired | Verified (L0/L1, 2026-12-11): production build passes; old links redirect and older backends' `teach` function is filtered | `frontend/src/workbench-theme.css`, `AppShell.tsx`, `devices/DeviceCatalog.tsx`; `frontend/src/App.tsx`; `backend/tests/test_devices.py` |
-| Data capture and review workbenches; capture targets; local ckw episode reviews | Verified (L1/L2, mock/offline, 2026-12-11): 383 backend tests include the new capture/route coverage; the review store is a separate SQLite DB | `backend/app/api/ckw_review.py`, `adapters/capture_targets.py`; `frontend/src/features/dataset-qc/`; `docs/DATASET-QC-PREVIEW.md` |
+| Data capture and review workbenches; capture targets; local ckw episode reviews | Verified (L1/L2, mock/offline, 2026-12-11): the backend test suite include the new capture/route coverage; the review store is a separate SQLite DB | `backend/app/api/ckw_review.py`, `adapters/capture_targets.py`; `frontend/src/features/dataset-qc/`; `docs/DATASET-QC-PREVIEW.md` |
 | PiPER X + DexHand021 S local workstation bridge | Verified (L1, mock/offline, 2026-12-11): fixed endpoint allowlist, same-origin command check, 4 KiB body bound, non-loopback read-only; no workstation service or arm was exercised | `backend/app/workstation.py`; `frontend/src/pages/devices/PiperDexHandWorkstation.tsx`; `configs/devices/catalog.yaml`; `backend/tests/test_devices.py` |
 | Playwright browser E2E (mock suite) | Verified (L2, mock, 2026-12-11): 16/16 specs passed locally; no hardware or real gateway | `frontend/e2e/`; local `npx playwright test` |
 | Legacy gateway integration (read-only or motion) | Unverified | The legacy adapter is not exercised here |

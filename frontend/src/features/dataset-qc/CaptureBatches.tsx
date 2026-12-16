@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { reviewHref } from "../../workbenchNavigation";
 import { Recorders, SharedGroups, type Registry } from "./Registration";
 import { localReviewsSchema } from "./model";
+import { httpRequest } from "../../api/http";
 
 type Batch = {
   batch: string; revision: string; title: string; count: number;
@@ -21,13 +22,11 @@ function useBatches() {
     const controller = new AbortController();
     setError(false);
 
-    void fetch("/_studio-lan/capture-batches", { signal: controller.signal, cache: "no-store" })
-      .then(async response => {
-        if (!response.ok) throw new Error();
-        const body = await response.json();
+    void httpRequest<Report>("/_studio-lan/capture-batches", { signal: controller.signal })
+      .then(body => {
         if (!Array.isArray(body.batches) || !Array.isArray(body.invalid)) throw new Error();
         if (!controller.signal.aborted) setReport(body);
-      }).catch(() => { if (!controller.signal.aborted) { setError(true); setReport(undefined); } });
+      }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [attempt]);
   useEffect(() => {
@@ -71,10 +70,8 @@ function LocalEpisodes() {
   const [summary, setSummary] = useState("正在读取本机回合…");
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/ckw-review/episodes", { signal: controller.signal, cache: "no-store" })
-      .then(async response => {
-        if (!response.ok) throw new Error();
-        const episodes: { review?: { verdict: string } | null }[] = await response.json();
+    void httpRequest<{ review?: { verdict: string } | null }[]>("/api/ckw-review/episodes", { signal: controller.signal })
+      .then(episodes => {
         const done = episodes.filter(row => row.review?.verdict === "pass" || row.review?.verdict === "fail").length;
         if (!controller.signal.aborted) setSummary(`${episodes.length} 个回合，${done} 个已有初审结论`);
       }).catch(() => { if (!controller.signal.aborted) setSummary("初审统计暂不可用"); });

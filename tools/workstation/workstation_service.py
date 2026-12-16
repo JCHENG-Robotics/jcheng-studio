@@ -21,13 +21,15 @@ Safety notes for this bench, from the audit records:
 * the arm has **no brakes**: disabling the motors drops it. This service
   therefore never disables the motors on its own; a stop freezes the last
   command (the arm holds), and the owner's 24 V mushroom cut is the hard stop;
-* J6 silently stops at about -106.3 deg on this unit, so the target is clamped
-  to the running soft envelope and the following-error check aborts a move that
-  does not track;
-* only a per-move envelope of +/-45 deg around the measured pose is accepted,
-  and a move that would need more than 20 deg/s is rejected rather than
-  attempted;
-* no gripper/hand motion path exists here. The DexHand is read only.
+* the per-move displacement cap was removed on the owner's request
+  (2026-12-14). The rate cap (<=20 deg/s), the 12 deg following-error abort,
+  the stall check and the arm fault checks still apply, and the command ramp
+  never leads the measured pose by more than 6 deg;
+* the DexHand is commanded through the documented 0x101 position mode with
+  per-axis limits (fingers 0..75 deg, rotation 0..108 deg) and a 2 s settle
+  check that reports HAND_NOT_TRACKING;
+* a malformed/short CAN frame is ignored (feedback reads return None) and can
+  never abort the stop/hold path.
 
 Run: python3 workstation_service.py --port 8792 --arm can0 --hand kcan4
 """
@@ -125,9 +127,9 @@ def parse_frame(buf: bytes) -> tuple[int, bytes]:
     return can_id, buf[8:8 + min(length, 8)]
 
 
-def decode_status(payload: bytes) -> dict[str, int]:
+def decode_status(payload: bytes) -> dict[str, int] | None:
     if len(payload) < 8:
-        raise ValueError("0x2A1 needs 8 bytes")
+        return None
     return {
         "ctrl_mode": payload[0],
         "arm_status": payload[1],
@@ -139,15 +141,17 @@ def decode_status(payload: bytes) -> dict[str, int]:
     }
 
 
-def decode_joint_pair(payload: bytes) -> tuple[float, float]:
+def decode_joint_pair(payload: bytes) -> tuple[float, float] | None:
+    if len(payload) < 8:
+        return None
     first = int.from_bytes(payload[0:4], "big", signed=True)
     second = int.from_bytes(payload[4:8], "big", signed=True)
     return decode_joint_deg(first), decode_joint_deg(second)
 
 
-def decode_hand_motors(payload: bytes) -> dict[str, Any]:
+def decode_hand_motors(payload: bytes) -> dict[str, Any] | None:
     if len(payload) < 52:
-        raise ValueError("0x281 needs at least 52 bytes")
+        return None
     board = struct.unpack_from("<i", payload, 0)[0]
     motors = []
     for index in range(4):
@@ -158,9 +162,9 @@ def decode_hand_motors(payload: bytes) -> dict[str, Any]:
     return {"board": board, "motors": motors}
 
 
-def decode_hand_touch(payload: bytes) -> list[list[float]]:
+def decode_hand_touch(payload: bytes) -> list[list[float]] | None:
     if len(payload) < 48:
-        raise ValueError("0x381 needs at least 48 bytes")
+        return None
     points = []
     for index in range(3):
         normal, tangential, direction, _reserve, proximity = struct.unpack_from(
@@ -293,6 +297,9 @@ class Workstation:
         self.hand_tx: socket.socket | None = None
         self.hand_tx_lock = threading.Lock()
         self.tx_lock = threading.Lock()
+        # Serializes the motion loop's arm sends with stop()/hold_now() so a
+        # stop that arrives between the check and the send cannot be overwritten.
+        self.send_lock = threading.RLock()
         self.state_lock = threading.Lock()
         self.connected = False
         self.moving = False
@@ -374,14 +381,20 @@ class Workstation:
             payload = self.arm.latest(can_id)
             if payload is None:
                 return None
-            pairs.extend(decode_joint_pair(payload))
+            decoded = decode_joint_pair(payload)
+            if decoded is None:
+                return None
+            pairs.extend(decoded)
         return pairs
 
     def measured_hand_deg(self) -> list[float] | None:
         payload = self.hand.latest(HAND_MOTOR_ID)
         if payload is None:
             return None
-        motors = decode_hand_motors(payload)["motors"]
+        decoded = decode_hand_motors(payload)
+        if decoded is None:
+            return None
+        motors = decoded["motors"]
         # sensor_angle_raw is 0.01 deg per count (raw/100 = deg); position mode
         # 0x04 is 0.1 deg per unit, i.e. command = raw / 10.
         return [round(motor[4] / 100.0, 2) for motor in motors]
@@ -464,19 +477,24 @@ class Workstation:
         return True
 
     def hold_now(self) -> None:
-        """Freeze arm and hand at the measured pose; never disable the motors."""
-        measured = self.measured()
-        if measured is not None:
-            try:
-                self.send_joints(measured)
-            except MotionError:
-                pass
-        hold = self.measured_hand_deg()
-        if hold is not None:
-            try:
-                self.send_hand(hold)
-            except MotionError:
-                pass
+        """Freeze arm and hand at the measured pose; never disable the motors.
+
+        Best-effort and serialized with the motion loop's sends; a short or
+        missing feedback frame skips that half of the hold instead of raising.
+        """
+        with self.send_lock:
+            measured = self.measured()
+            if measured is not None:
+                try:
+                    self.send_joints(measured)
+                except (MotionError, OSError, ValueError):
+                    pass
+            hold = self.measured_hand_deg()
+            if hold is not None:
+                try:
+                    self.send_hand(hold)
+                except (MotionError, OSError, ValueError):
+                    pass
 
     # -- operations --------------------------------------------------------
     def connect(self) -> dict[str, Any]:
@@ -578,17 +596,19 @@ class Workstation:
             arm["bus_voltage_v"] = voltage
         hand: dict[str, Any] = {"interface": self.hand.interface}
         motors = self.hand.latest(HAND_MOTOR_ID)
-        if motors is None:
+        decoded = None if motors is None else decode_hand_motors(motors)
+        if decoded is None:
             hand["error"] = "未收到 0x281 手部反馈"
         else:
-            decoded = decode_hand_motors(motors)
             hand["motors"] = decoded["motors"]
             hand["board"] = decoded["board"]
             # Decoded finger/rotation angles in degrees (raw / 100).
             hand["angles_deg"] = [round(motor[4] / 100.0, 2) for motor in decoded["motors"]]
         touch = self.hand.latest(HAND_TOUCH_ID)
         if touch is not None:
-            hand["touch"] = decode_hand_touch(touch)
+            decoded_touch = decode_hand_touch(touch)
+            if decoded_touch is not None:
+                hand["touch"] = decoded_touch
         return {"arm": arm, "hand": hand}
 
     # -- saved poses -------------------------------------------------------
@@ -750,7 +770,11 @@ class Workstation:
                 ideal = [s + fraction * (t - s) for s, t in zip(start, angles)]
                 command = [m + max(-LEAD_DEG, min(LEAD_DEG, i - m))
                            for m, i in zip(current, ideal)]
-                self.send_joints(command)
+                with self.send_lock:
+                    if self.stop_flag:
+                        reason = "STOPPED"
+                        break
+                    self.send_joints(command)
                 self.last_target = command
                 self.last_motion_at = time.monotonic()
                 if hand_target is not None:
@@ -840,8 +864,14 @@ class Workstation:
             self.last_error = None
         if not self.connected:
             return {"outcome": "idle", "reason_code": "NOT_CONNECTED"}
-        # A stop freezes the arm where it is; disabling the motors would drop it.
-        self.hold_now()
+        # A stop freezes the arm where it is; disabling the motors would drop
+        # it. The hold is best-effort: a malformed frame must not turn a stop
+        # acknowledgement into an HTTP 500.
+        try:
+            self.hold_now()
+        except Exception as exc:  # noqa: BLE001 - report, keep the stop latched
+            sys.stderr.write(f"stop hold failed: {exc}\n")
+            return {"outcome": "stopped", "reason_code": "HOLD_FAILED", "error": str(exc)}
         return {"outcome": "stopped", "reason_code": "HOLD_SENT"}
 
 

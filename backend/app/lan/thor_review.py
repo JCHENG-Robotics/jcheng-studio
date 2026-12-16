@@ -18,13 +18,27 @@ from app.dataset_review.registration import catalog_groups, inspect_groups
 from .capture_batches import batch_links
 
 ROOT = Path(os.environ.get("STUDIO_LAN_STATE", Path.home() / ".config/jcheng/studio-lan"))
-SOURCE = os.environ.get("STUDIO_THOR_SOURCE", "/home/ums-piper/piper_datasets/studio")
-MOVED_REVISION = "piper_20261212_153553"
+
+
+def _thor_site_config() -> dict:
+    path = Path(
+        os.environ.get("STUDIO_REVIEW_SITE_CONFIG")
+        or Path(__file__).resolve().parents[3] / "configs" / "review_intake_site.json"
+    )
+    return json.loads(path.read_text(encoding="utf-8"))["thor"]
+
+
+_THOR = _thor_site_config()
+SOURCE = os.environ.get("STUDIO_THOR_SOURCE", _THOR["default_source"])
+MOVED_REVISION = _THOR["moved_revision"]
+DEFAULT_BATCH = _THOR["default_batch"]
 INTAKE_CATALOG = Path(os.environ["STUDIO_INTAKE_CATALOG"]) if "STUDIO_INTAKE_CATALOG" in os.environ else None
 REGISTRY = ROOT / "thor-review-registry"
-REMOTE_REGISTRY = os.environ.get("STUDIO_THOR_REMOTE_REGISTRY", "/home/ums-piper/.local/share/jcheng-studio-capture/review")
+REMOTE_REGISTRY = os.environ.get(
+    "STUDIO_THOR_REMOTE_REGISTRY", _THOR["default_remote_registry"]
+)
 LOG = logging.getLogger(__name__)
-BATCH = r"(?:thor-tray-20261212|thor-piper_[0-9]{8}_[0-9]{6})"
+BATCH = _THOR["batch_pattern"]
 SNAPSHOT = ROOT / "thor-tray.json"
 CACHE = ROOT / "thor-tray-converted-media"
 MEDIA_PATH = re.compile(rf"/episode-media/({BATCH})/([0-9]{{1,9}})-(top|wrist)\.mp4")
@@ -106,7 +120,7 @@ async def sync_catalog():
                 continue
             batch = "thor-" + filename
             target = REGISTRY / batch
-            if target.exists() or filename == "piper_20261212_153553.json":
+            if target.exists() or filename == MOVED_REVISION + ".json":
                 continue
             candidate = scratch / filename
             with candidate.open("wb") as output:
@@ -136,7 +150,7 @@ def read_inputs():
     snapshots = []
     invalid = []
     for path in [SNAPSHOT, *sorted(REGISTRY.glob("*.json"), reverse=True)]:
-        batch = "thor-tray-20261212" if path == SNAPSHOT else path.stem
+        batch = DEFAULT_BATCH if path == SNAPSHOT else path.stem
         if not re.fullmatch(BATCH, batch) or not path.is_file() or path.is_symlink():
             continue
         try:
@@ -189,7 +203,7 @@ def create_review(registry=None):
     REGISTRY.mkdir(mode=0o700, exist_ok=True)
     known = {}
     def get_snapshot(batch):
-        path = SNAPSHOT if batch == "thor-tray-20261212" else REGISTRY / f"{batch}.json"
+        path = SNAPSHOT if batch == DEFAULT_BATCH else REGISTRY / f"{batch}.json"
         if batch not in known and path.is_file():
             payload = checked_snapshot(path)
             known[batch] = (path, payload, {ep["id"]: ep for ep in payload["episodes"]})
@@ -223,7 +237,7 @@ def create_review(registry=None):
                                headers={"Cache-Control": "no-store"})(scope, receive, send)
             return True
         if path == "/_studio-lan/thor-datasets":
-            batches = {"thor-tray-20261212", *(p.stem for p in REGISTRY.glob("*.json") if re.fullmatch(BATCH, p.stem))}
+            batches = {DEFAULT_BATCH, *(p.stem for p in REGISTRY.glob("*.json") if re.fullmatch(BATCH, p.stem))}
             items = []
             for batch in sorted(batches, reverse=True):
                 selected = get_snapshot(batch)
@@ -235,7 +249,7 @@ def create_review(registry=None):
             return True
         snapshot_match = SNAPSHOT_PATH.fullmatch(path)
         if snapshot_match or path == "/_studio-lan/thor-tray.json":
-            batch = snapshot_match[1] if snapshot_match else "thor-tray-20261212"
+            batch = snapshot_match[1] if snapshot_match else DEFAULT_BATCH
             selected = get_snapshot(batch)
             if selected is None:
                 try:

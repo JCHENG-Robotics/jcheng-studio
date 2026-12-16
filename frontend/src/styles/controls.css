@@ -1,0 +1,285 @@
+/* ---------------------------------------------------------------- chips */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.chip-ok {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.1);
+  color: var(--ok);
+}
+
+.chip-warning {
+  border-color: rgba(243, 179, 76, 0.45);
+  background: rgba(243, 179, 76, 0.1);
+  color: var(--warning);
+}
+
+.chip-fault {
+  border-color: rgba(242, 107, 107, 0.45);
+  background: rgba(242, 107, 107, 0.1);
+  color: var(--fault);
+}
+
+.chip-critical {
+  border-color: rgba(255, 77, 79, 0.6);
+  background: rgba(255, 77, 79, 0.14);
+  color: var(--critical);
+}
+
+.chip-info {
+  border-color: rgba(23, 93, 69, 0.4);
+  background: rgba(23, 93, 69, 0.1);
+  color: var(--accent);
+}
+
+.chip-simulation {
+  border-color: rgba(34, 211, 238, 0.45);
+  background:
+    repeating-linear-gradient(135deg, rgba(34, 211, 238, 0.12) 0 5px, transparent 5px 10px),
+    rgba(34, 211, 238, 0.08);
+  color: var(--sim);
+}
+
+.chip-replay {
+  border-color: rgba(179, 157, 251, 0.45);
+  background: rgba(179, 157, 251, 0.1);
+  color: var(--replay);
+}
+
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.source-simulation {
+  border-color: rgba(34, 211, 238, 0.5);
+  background:
+    repeating-linear-gradient(135deg, rgba(34, 211, 238, 0.16) 0 6px, transparent 6px 12px),
+    rgba(34, 211, 238, 0.08);
+  color: var(--sim);
+}
+
+.source-replay {
+  border-color: rgba(179, 157, 251, 0.5);
+  background: rgba(179, 157, 251, 0.12);
+  color: var(--replay);
+}
+
+.source-ok {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.1);
+  color: var(--ok);
+}
+
+/* --------------------------------------------------------------- metrics */
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.metric-label {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.metric-value {
+  font-family: var(--mono);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-unit {
+  margin-left: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.metric-hint {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.metric-ok .metric-value {
+  color: var(--ok);
+}
+
+.metric-warning .metric-value {
+  color: var(--warning);
+}
+
+.metric-fault .metric-value {
+  color: var(--fault);
+}
+
+.metric-simulation .metric-value {
+  color: var(--sim);
+}
+
+/* --------------------------------------------------------------- buttons */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.button:hover {
+  text-decoration: none;
+  filter: brightness(1.08);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+  filter: none;
+}
+
+.button-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.button-secondary {
+  background: var(--surface-2);
+  color: var(--text-dim);
+}
+
+.button-danger {
+  border-color: rgba(242, 107, 107, 0.55);
+  background: #fbecee;
+  color: var(--critical);
+}
+
+.button-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+}
+
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* ---------------------------------------------------------------- table */
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.data-table th,
+.data-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.data-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.data-table tbody tr:hover {
+  background: rgba(23, 93, 69, 0.05);
+}
+
+.row-clickable {
+  cursor: pointer;
+}
+
+.pose-source {
+  margin-top: 4px;
+  max-width: 26rem;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.row-selected {
+  background: rgba(23, 93, 69, 0.12) !important;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.footnote {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.evidence {
+  display: block;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}

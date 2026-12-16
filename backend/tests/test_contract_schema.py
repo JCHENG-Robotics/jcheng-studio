@@ -76,7 +76,7 @@ def test_a_published_contract_shaped_command_passes() -> None:
     assert validate_motion_command(command) == []
 
 
-def test_the_actual_studio_command_is_not_contract_valid() -> None:
+def test_the_actual_studio_command_is_contract_valid_with_real_derivatives() -> None:
     command = trajectory_command(
         contract=CONTRACT,
         trajectory=TRAJECTORY,
@@ -87,11 +87,42 @@ def test_the_actual_studio_command_is_not_contract_valid() -> None:
         idempotency_key="idem-1",
         profile_hash="sha256:profile",
     )
-    errors = " ".join(validate_motion_command(command))
-    # The published schema requires per-point velocities/accelerations and
-    # forbids the extra holder field. The Studio refuses this command rather
-    # than inventing zeros or silently dropping a field.
-    assert "holder" in errors
-    assert "velocities" in errors
-    assert "accelerations" in errors
-    assert json.loads(json.dumps(command))["holder"] == "jcheng-studio"
+    assert validate_motion_command(command) == []
+    # The published schema forbids the non-contract holder field; the gateway
+    # binds the lease holder from lease_id (the gateway contract documents it).
+    assert "holder" not in command
+    points = command["trajectory"]["points"]
+    # Real finite differences, not zeros: 0.1 rad over 1.0 s.
+    assert points[0]["velocities"] == [0.1] * 6
+    assert points[1]["velocities"] == [0.1] * 6
+    assert points[0]["accelerations"] == [0.0] * 6
+    assert points[1]["accelerations"] == [0.0] * 6
+    assert json.loads(json.dumps(command))["lease_id"] == "lease-1"
+
+
+def test_studio_command_derivatives_track_waypoint_transitions() -> None:
+    trajectory = {
+        "id": "schema-slope",
+        "joint_names": JOINTS,
+        "points": [
+            {"positions": [0.0] * 6, "time_from_start": 0.0},
+            {"positions": [0.2] * 6, "time_from_start": 1.0},
+            {"positions": [0.2] * 6, "time_from_start": 2.0},
+        ],
+    }
+    command = trajectory_command(
+        contract=CONTRACT,
+        trajectory=trajectory,
+        lease_id="lease-1",
+        holder="jcheng-studio",
+        source="jcheng-studio:piper-replay",
+        intent_id="intent-1",
+        idempotency_key="idem-1",
+    )
+    points = command["trajectory"]["points"]
+    assert points[0]["velocities"][0] == 0.2
+    assert points[1]["velocities"][0] == 0.0
+    assert points[2]["velocities"][0] == 0.0
+    # Deceleration from 0.2 rad/s to 0 over 1 s is reported at point 1.
+    assert points[1]["accelerations"][0] == -0.2
+    assert validate_motion_command(command) == []

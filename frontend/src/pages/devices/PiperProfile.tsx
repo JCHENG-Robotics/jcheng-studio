@@ -75,7 +75,7 @@ export function PiperProfile({ device }: { device: DeviceEntry }) {
           </li>
           <li>
             <strong>P3c · 受监督执行</strong>
-            <span>仅经 ExecuteMotion；逐帧 CAN 确认；停止中止在飞帧。</span>
+            <span>仅经系统运动执行入口；逐帧 CAN 确认；停止中止在飞帧。</span>
           </li>
         </ol>
         <p className="footnote">

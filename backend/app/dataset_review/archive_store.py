@@ -1,20 +1,61 @@
 """Local review copies for verified captures, separate from the scan-owned catalog."""
 from contextlib import closing
+import copy
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import threading
 
 PREFIX = "studio-archive:"
 KEY = re.compile(r"[0-9a-f]{64}")
 CAMERA = re.compile(r"observation\.images\.[a-z0-9_]{1,40}")
 TARGETS = ("orin-ckw", "thor", "orin-ti5robot", "titan-agx")
 
+# (path, size, mtime_ns) -> digest. Media players issue many Range requests
+# for one clip; re-hashing the whole file on every request is expensive and a
+# published archive file is immutable.
+_DIGEST_CACHE: dict[tuple[str, int, int], str] = {}
+# Parsed group.json cache keyed by path; the stat (mtime_ns, size) validates
+# the entry and the clip-stat checks below still run on every published().
+_GROUP_CACHE: dict[str, tuple[int, int, dict]] = {}
+_DIGEST_LOCK = threading.Lock()
+
+
+def _load_group(path: Path) -> dict:
+    info = path.stat()
+    key = str(path)
+    with _DIGEST_LOCK:
+        cached = _GROUP_CACHE.get(key)
+    if cached is not None and cached[0] == info.st_mtime_ns and cached[1] == info.st_size:
+        return copy.deepcopy(cached[2])
+    group = json.loads(path.read_text(encoding="utf-8"))
+    with _DIGEST_LOCK:
+        if len(_GROUP_CACHE) > 4096:
+            _GROUP_CACHE.clear()
+        _GROUP_CACHE[key] = (info.st_mtime_ns, info.st_size, copy.deepcopy(group))
+    return group
+
 
 def sha256(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _verified_digest(path: Path) -> str:
+    info = path.stat()
+    key = (str(path), info.st_size, info.st_mtime_ns)
+    with _DIGEST_LOCK:
+        cached = _DIGEST_CACHE.get(key)
+    if cached is not None:
+        return cached
+    digest = sha256(path)
+    with _DIGEST_LOCK:
+        if len(_DIGEST_CACHE) > 4096:
+            _DIGEST_CACHE.clear()
+        _DIGEST_CACHE[key] = digest
+    return digest
 
 
 def state_root():
@@ -41,7 +82,7 @@ def media(dataset, index, camera, fingerprint):
     group = json.loads((root / "ready" / key / "group.json").read_text())
     episode = group["episodes"][index]
     if (group["id"] != dataset or episode["id"] != index or episode["fingerprint"] != fingerprint
-            or sha256(path) != episode["views"][camera]["sha256"]):
+            or _verified_digest(path) != episode["views"][camera]["sha256"]):
         raise ValueError("archive clip changed")
     return path
 
@@ -61,7 +102,7 @@ def published(root):
         if not KEY.fullmatch(key) or path.resolve() != path.absolute():
             continue
         try:
-            group = json.loads(path.read_text())
+            group = _load_group(path)
             if group["id"] != PREFIX + key or group["archiveTarget"] not in TARGETS:
                 continue
             for index, episode in enumerate(group["episodes"]):

@@ -1,0 +1,62 @@
+/* PiPER teach/capture surface */
+.capture-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.capture-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.capture-figure figcaption {
+  color: var(--muted, #8b98a8);
+  font-size: 0.85rem;
+}
+
+.capture-camera {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: #05080c;
+  border: 1px solid var(--border, #24303d);
+  border-radius: 8px;
+}
+
+.capture-camera-empty {
+  display: grid;
+  place-items: center;
+  color: var(--muted, #8b98a8);
+  font-size: 0.9rem;
+}
+
+.capture-row-deleted {
+  opacity: 0.55;
+}
+
+@media (max-width: 900px) {
+  .capture-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+.workstation-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; }
+.workstation-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; }
+.workstation-fields label { display: grid; gap: 4px; }
+.workstation-fields input { width: 100%; min-width: 0; }
+.workstation-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; }
+.workstation-controls input[type="number"] { width: 5.5rem; }
+.workstation-camera { display: grid; place-items: center; aspect-ratio: 4 / 3; background: var(--surface-2); overflow: hidden; }
+.workstation-camera img { width: 100%; height: 100%; object-fit: contain; }
+.workstation-telemetry { display: grid; gap: 12px; }
+.workstation-telemetry dd { margin: 0; }
+.workstation-layout input, .workstation-layout select, .workstation-console input:not([type="checkbox"]), .workstation-console select {
+  border: 1px solid var(--border-strong); border-radius: 7px; padding: 5px 8px; background: var(--surface); color: var(--text);
+}
+@media (max-width: 850px) {
+  .workstation-layout { grid-template-columns: minmax(0, 1fr); }
+}

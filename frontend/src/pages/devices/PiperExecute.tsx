@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import { isAbortError } from "../../api/context";
+import { useAuth } from "../../components/AuthGate";
 import type {
   PiperOperation,
   PiperOperationList,
@@ -64,6 +65,7 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
   const [operations, setOperations] = useState<PiperOperationList | null>(null);
   const [stopResult, setStopResult] = useState<SystemStopResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const { actor } = useAuth();
   const [stopping, setStopping] = useState(false);
   const [operator, setOperator] = useState("");
   const [note, setNote] = useState("");
@@ -265,7 +267,7 @@ export function PiperExecute({ embedded = false }: { embedded?: boolean }) {
     try {
       setStopResult(
         await api.systemStop({
-          operatorId: "jcheng-studio",
+          operatorId: actor?.name || "jcheng-studio",
           reason: "operator stop from the PiPER replay surface",
           deviceId: deviceId ?? "agilex.piper-x",
         }),

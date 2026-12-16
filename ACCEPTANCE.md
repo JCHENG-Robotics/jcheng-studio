@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (console port + M1a REST +
+> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (historical; the product version is 0.12.0 candidate as of 2026-12-16, and its 0.12.0 LAN/review additions are offline/mock verified only) (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
@@ -35,7 +35,7 @@
 
 ## Offline PiPER X diagnostics (2026-12-08)
 
-The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) reports a successful production build, 14 frontend unit tests, 366 backend tests and 16 mock browser tests. The viewer displays recorded evidence and adds no hardware or calibration acceptance.
+The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) reports a successful production build, the frontend unit tests, the backend test suite and 16 mock browser tests. The viewer displays recorded evidence and adds no hardware or calibration acceptance.
 
 ## Verification re-run (2026-12-11)
 
@@ -45,13 +45,20 @@ with the data-collection inventory and PiPER teaching pages retired (#57). All
 are offline/mock only; no hardware, capture session, real gateway or
 workstation service was opened.
 
-Locally re-run on 2026-12-11: repository gate OK; 15 root/contract tests; 383
-backend tests; 14 frontend unit tests; production build succeeded (index
+Locally re-run on 2026-12-11: repository gate OK; the root contract/no-hardware tests; 383
+backend tests; the frontend unit tests; production build succeeded (index
 566.97 kB / 169.03 kB gzip; the >500 kB chunk warning remains); consistency,
 build-secret and gate-logic checks OK. The mock browser E2E suite ran in this
 environment: **16/16 passed** (Chromium available this round, unlike the
 2026-12-10 inconclusive run). Replay execution remains refused
 (`REPLAY_CONTRACT_INVALID`, ST-23). No calibration or motion claim changes.
+
+## 2026-12-16 review remediation
+
+Offline review-driven fixes: replay command aligned to the published v0.9.0 schema
+(real derivatives, no holder), replay/auth/router/LAN/workstation/UI defects fixed,
+docs/pins/CI gates synced. Replay remains mock-verified only; hardware acceptance
+is separate. Details in CHANGELOG and the ST-23 decision record.
 
 ## PiPER X and DexHand bench evidence (2026-12-14)
 
@@ -93,7 +100,7 @@ The branch PR records a successful production frontend build, 14 frontend tests,
 ## Verification re-run (2026-12-10)
 
 No commit after the 2026-12-09 docs sync. Locally re-run on 2026-12-10:
-repository gate OK; 15 root/contract tests; 366 backend tests; 14 frontend unit
+repository gate OK; the root contract/no-hardware tests; the backend test suite; 14 frontend unit
 tests; production build succeeded (JS 562.72 kB / 166.36 kB gzip);
 consistency, build-secret and gate-logic checks OK. The 16-spec mock browser
 E2E suite is **Inconclusive** in this environment: Playwright's Chromium is

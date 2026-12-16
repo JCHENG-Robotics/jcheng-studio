@@ -325,6 +325,10 @@ export function PoseTakeover() {
   };
 
   const handleStop = async () => {
+    if (legacyMotionRetired) {
+      setError("legacy 停止已退役（T12-B，HTTP 410）；目标明确的系统停止请在遥操作页使用。");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -597,7 +601,12 @@ export function PoseTakeover() {
             >
               执行姿态（需确认）
             </Button>
-            <Button variant="secondary" onClick={() => void handleStop()} disabled={busy}>
+            <Button
+              variant="secondary"
+              onClick={() => void handleStop()}
+              disabled
+              title="legacy 停止已退役；目标明确的系统停止请在遥操作页使用"
+            >
               停止请求（已退役）
             </Button>
             {!lease && (

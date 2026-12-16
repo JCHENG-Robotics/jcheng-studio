@@ -179,7 +179,9 @@ FEATURE_CATALOG: tuple[dict[str, str], ...] = (
 class CapabilityOperations:
     """Build the capability registry from the live service state."""
 
-    def capabilities(self) -> dict[str, Any]:
+    def capabilities(
+        self, probe_cache: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         state = self._state()
         mode = self.settings.mode
         caps = state.capabilities
@@ -190,7 +192,12 @@ class CapabilityOperations:
         read_only = (
             mode in (Mode.HARDWARE, Mode.LEGACY) and not motion_enabled
         )
-        gv1 = self.gateway_v1_status()
+        if probe_cache is not None and "gateway_v1" in probe_cache:
+            gv1 = probe_cache["gateway_v1"]
+        else:
+            gv1 = self.gateway_v1_status()
+            if probe_cache is not None:
+                probe_cache["gateway_v1"] = gv1
         teleop = self.teleop_status()
         visual = self.visual_snapshot()
         statuses: dict[str, tuple[str, str]] = {}

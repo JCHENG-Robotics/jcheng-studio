@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { SystemStopResult, TeleopStatusProbe } from "../api/types";
+import { useAuth } from "../components/AuthGate";
 import { Button, Card, EmptyState, ErrorBanner, KeyValue, StatusChip } from "../components/ui";
 
 function errorText(error: unknown): string {
@@ -25,9 +26,10 @@ function probeLabel(probe: TeleopStatusProbe | null): string {
 }
 
 export function TeleopPanel() {
+  const { actor } = useAuth();
   const [probe, setProbe] = useState<TeleopStatusProbe | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [operator, setOperator] = useState("studio-operator");
+  const [operator, setOperator] = useState(actor?.name || "studio-operator");
   const [stopResult, setStopResult] = useState<SystemStopResult | null>(null);
   const [stopError, setStopError] = useState<string | null>(null);
   const [stopBusy, setStopBusy] = useState(false);
