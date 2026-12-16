@@ -30,6 +30,12 @@ Pass `--source-state STATE --ffmpeg FFMPEG --review-host HOST --review-root /abs
 
 A pinned deployment reads only a recent, successful `shared-source-v1` scan. Unavailable, mismatched or expired indexes block dispatch. Always call `catalog_groups` on the full scan in the site adapter, including on errors. Serve camera previews only from that source. New originals stay on their recorders until an authorized import. Web recovery, periodic raw transfers and automatic task creation for independent archives are disabled. Existing originals, evidence and reviews remain in place.
 
+### Review coverage audit
+
+Run `/usr/bin/python3 -m app.review_intake.audit` from the release backend with the same pinned review host, root, source state, intake catalog, LAN database and frame evidence settings as the review service. Redirect stdout to a private local file. The command opens the existing SQLite database in read-only mode, counts work against current fingerprints, and emits a JSON snapshot without account keys or individual verdict notes. It makes no remote requests.
+
+The audit rejects stale scans, invalid groups and cache fingerprints that do not match the catalog. For each dataset compare the review progress with `candidates` and `trainingEligible`. A missing or failed Learning report blocks training. `overlaps` reports identical scanner telemetry digests or matching state/action sequences, including the scanner's single-frame edge trims. Check both originals, camera frames and provenance before deciding which to keep. The audit does not remove data or issue training approvals.
+
 ### Request a handoff
 
 1. Collectors or managers open **采集批次** and expand saved recordings. **申请入库** rechecks the recorder and records the source IDs and revision locally. Provisional IDs cannot be submitted. A collector sees their own requests and may withdraw a waiting request.
