@@ -1,17 +1,6 @@
-import type { ComponentType } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useDevice } from "../../devices/DeviceCatalog";
-import { CapabilitiesPage } from "../Capabilities";
-import { Dashboard } from "../Dashboard";
-import { DiagnosticsPage } from "../Diagnostics";
-import { EventTimeline } from "../EventTimeline";
-import { ExperimentLab } from "../ExperimentLab";
-import { JointControl } from "../JointControl";
-import { SettingsPage } from "../Settings";
-import { TaskTakeover } from "../TaskTakeover";
-import { TeleopPanel } from "../Teleop";
-import { TrajectoryInspector } from "../TrajectoryInspector";
-import { VisualWorkbench } from "../VisualWorkbench";
 import { TitanAgxMonitor } from "./TitanAgxMonitor";
 import { TitanAgxControl } from "./TitanAgxControl";
 import { TitanAgxOverview } from "./TitanAgxOverview";
@@ -23,6 +12,24 @@ import { PiperJoints } from "./PiperJoints";
 import { PiperOverview } from "./PiperOverview";
 import { PiperPlanned } from "./PiperPlanned";
 import { PiperProfile } from "./PiperProfile";
+
+const VlaWorkspace = lazy(() => import("./VlaWorkspace"));
+const ThorWorkspace = lazy(() => import("./ThorWorkspace"));
+// Device surfaces are route-split: the picker no longer ships every console
+// page (and the retired motion pages) in its initial bundle.
+const lazyNamed = <T extends string>(loader: () => Promise<Record<T, ComponentType>>, name: T) =>
+  lazy(() => loader().then((module) => ({ default: module[name] })));
+const CapabilitiesPage = lazyNamed(() => import("../Capabilities"), "CapabilitiesPage");
+const Dashboard = lazyNamed(() => import("../Dashboard"), "Dashboard");
+const DiagnosticsPage = lazyNamed(() => import("../Diagnostics"), "DiagnosticsPage");
+const EventTimeline = lazyNamed(() => import("../EventTimeline"), "EventTimeline");
+const ExperimentLab = lazyNamed(() => import("../ExperimentLab"), "ExperimentLab");
+const JointControl = lazyNamed(() => import("../JointControl"), "JointControl");
+const SettingsPage = lazyNamed(() => import("../Settings"), "SettingsPage");
+const TaskTakeover = lazyNamed(() => import("../TaskTakeover"), "TaskTakeover");
+const TeleopPanel = lazyNamed(() => import("../Teleop"), "TeleopPanel");
+const TrajectoryInspector = lazyNamed(() => import("../TrajectoryInspector"), "TrajectoryInspector");
+const VisualWorkbench = lazyNamed(() => import("../VisualWorkbench"), "VisualWorkbench");
 
 const ARMPI_SURFACES: Record<string, ComponentType> = {
   overview: Dashboard,
@@ -85,6 +92,18 @@ export function DeviceSurface() {
     );
   }
 
+  if (item.id === "vla" && ["agilex.piper-x", "agilex.piper-x-thor"].includes(device.id)) {
+    return <Suspense fallback={<p className="page-loading">正在加载 VLA 功能…</p>}>
+      <VlaWorkspace key={device.id} device={device} />
+    </Suspense>;
+  }
+
+  if (device.binding.kind === "thor_monitor") {
+    return <Suspense fallback={<p className="page-loading">正在加载 Thor 工作区…</p>}>
+      <ThorWorkspace device={device} view={item.id} />
+    </Suspense>;
+  }
+
   if (device.id === "agilex.piper-x-dexhand021s"
       && (item.id === "overview" || item.id === "operate" || item.id === "workstation")) {
     // "workstation" is the pre-split function id; keep old links on the overview.
@@ -93,7 +112,11 @@ export function DeviceSurface() {
 
   if (device.id === "hiwonder.armpi-ultra") {
     const Surface = ARMPI_SURFACES[item.id];
-    return Surface ? <Surface /> : <UnavailableSurface device={device.display_name} title={item.title} />;
+    return Surface ? (
+      <Suspense fallback={<p className="page-loading">正在加载 {item.title}…</p>}>
+        <Surface />
+      </Suspense>
+    ) : <UnavailableSurface device={device.display_name} title={item.title} />;
   }
 
   if (device.id === "agilex.piper-x") {

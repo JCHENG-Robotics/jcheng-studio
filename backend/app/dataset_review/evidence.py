@@ -26,6 +26,9 @@ class Evidence:
     def current(self, info, index):
         if not index or info.get("source") != index["catalogSource"] or len(info["episodes"]) != len(index["episodes"]):
             return False
+        if not index["files"] or not index["episodes"] or index["frames"] != sum(
+                row["frames"] for row in info["episodes"].values()):
+            return False
         source = Path(index["source"])
         for name, proof in index["files"].items():
             try:
@@ -36,13 +39,15 @@ class Evidence:
                 return False
         for episode in info["episodes"].values():
             record = index["episodes"].get(str(episode["id"]))
-            if not record or record["fingerprint"] != episode["fingerprint"]:
+            if (not record or record["fingerprint"] != episode["fingerprint"]
+                    or record["frames"] != episode["frames"]):
                 return False
             if set(record["views"]) != set(episode["views"]):
                 return False
             for camera, stream in record["views"].items():
                 view = episode["views"][camera]
-                if (view["path"] != str(Path(index["catalogSource"]) / stream["file"])
+                if (stream["frames"] != episode["frames"]
+                        or view["path"] != str(Path(index["catalogSource"]) / stream["file"])
                         or abs(view["start"]*index["fps"] - stream["first"]) > 1e-6
                         or abs(view["end"]*index["fps"] - stream["first"] - stream["frames"]) > 1e-6):
                     return False
@@ -54,10 +59,20 @@ class Evidence:
             return {"status": "missing", "qualified": False}
         receipt = index["receipt"]
         current = self.current(info, index)
-        return {"status": "current" if current else "stale", "qualified": bool(current and
-                receipt["scope"] == "full-capture" and receipt["result"] == "pass" and receipt["usableForTraining"]),
+        # A diagnostic receipt may carry extra fields. Derive eligibility and
+        # source identity here, even when a saved receipt contains old values.
+        summary = receipt.get("summary") or {}
+        qualified = (current and receipt.get("scope") == "full-capture"
+                     and receipt.get("result") == summary.get("result") == "pass"
+                     and receipt.get("usableForTraining") is True
+                     and summary.get("usable_for_training") is True
+                     and receipt.get("actionDifferenceFrames") == 0
+                     and all(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+                             for value in (receipt.get("qualificationSha256"), receipt.get("reportSha256"),
+                                           index.get("sourceSha256"))))
+        return {**receipt, "status": "current" if current else "stale", "qualified": qualified,
                 "sourceSha256": index["sourceSha256"], "frames": index["frames"],
-                "episodeCount": len(index["episodes"]), "anomalies": index["anomalies"], **receipt}
+                "episodeCount": len(index["episodes"]), "anomalies": index["anomalies"]}
 
     def admission(self, info, summary):
         root = self.root.parent / "thor-admission-evidence"
@@ -105,6 +120,9 @@ class Evidence:
         if not entry or not re.fullmatch(r"[A-Za-z0-9_.-]+", camera):
             return None
         fps, first, frames = index["fps"], entry["first"], entry["frames"]
+        if not index["files"] or not index["episodes"] or index["frames"] != sum(
+                row["frames"] for row in info["episodes"].values()):
+            return False
         source = Path(index["source"]) / entry["file"]
         cache = self.root / "clips" / index["sourceSha256"]
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)

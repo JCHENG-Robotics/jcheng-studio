@@ -1,0 +1,19 @@
+{
+  "armed": true,
+  "safety": {
+    "header": {
+      "stamp": "2026-12-16T08:02:04.014523+00:00",
+      "frame_id": "base_link"
+    },
+    "seq": 3568,
+    "state": "ARMED_IDLE",
+    "stop_latched": false,
+    "safety_generation": 1,
+    "stop_kind": "NONE",
+    "violation_codes": [],
+    "violations": [],
+    "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367",
+    "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0",
+    "last_valid_state_at": "2026-12-16T08:02:04.014523+00:00"
+  }
+}

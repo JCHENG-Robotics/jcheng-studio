@@ -112,11 +112,13 @@ def test_std001_unreachable_is_busy(tmp_path, monkeypatch) -> None:
             "piper_replay_status",
             lambda: {"enabled": True, "reachable": False},
         )
-        assert _busy_reason(console, child) == "STATUS_UNKNOWN"
+        # An unreachable gateway cannot have an in-flight Studio replay; the
+        # operator must still be able to switch away from the console.
+        assert _busy_reason(console, child) is None
         response = _switch(client, "rokae.ar5")
-        assert response.status_code == 409
-        assert response.json()["error"]["details"]["reason"] == "STATUS_UNKNOWN"
-        assert app.state.router["active"] == "agilex.piper-x"
+        assert response.status_code == 200
+        assert response.json()["active_device_id"] == "rokae.ar5"
+        assert app.state.router["active"] == "rokae.ar5"
 
 
 def test_std001_malformed_unknown_status_is_busy(tmp_path, monkeypatch) -> None:

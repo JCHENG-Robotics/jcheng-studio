@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Outlet, useParams } from "react-router-dom";
+import { Link, Outlet, useMatch, useParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { Button, ErrorBanner, StatusChip } from "../../components/ui";
 import { ErrorBoundary } from "../../components/ErrorBoundary";
@@ -11,6 +11,7 @@ import {
 } from "../../devices/ui";
 
 export function DeviceWorkspace() {
+  const vlaRoute = useMatch("/devices/:deviceId/vla");
   const { deviceId } = useParams<{ deviceId: string }>();
   const { catalog, consoles, loading, error, switching, activate } =
     useDeviceCatalog();
@@ -34,6 +35,9 @@ export function DeviceWorkspace() {
     );
   }
 
+  const thor = device.binding.kind === "thor_monitor";
+  const vla = vlaRoute && (thor || device.id === "agilex.piper-x");
+  const orinVla = vla && !thor;
   const localWorkstation = device.binding.kind === "local_workstation";
   const activeDevice = catalog.devices.find(
     (item) => item.id === catalog.active_device_id,
@@ -47,7 +51,9 @@ export function DeviceWorkspace() {
             <Link to="/">设备</Link>
             <span>/</span>
             <span>{device.display_name}</span>
-            {localWorkstation ? (
+            {thor || orinVla ? (
+              <StatusChip tone="info" label={thor ? "Thor · ums-piper" : "Orin · ti5robot"} />
+            ) : localWorkstation ? (
               <StatusChip tone="info" label="本机工作站" />
             ) : device.active ? (
               <StatusChip tone="ok" label="当前控制台" detail="active console" />
@@ -60,22 +66,22 @@ export function DeviceWorkspace() {
             )}
           </div>
           <h1 className="page-title">{device.display_name}</h1>
-          <p className="page-subtitle">{device.summary}</p>
+          <p className="page-subtitle">{vla ? "在当前主机上选择权重并试推理。实机执行需要单独授权。" : device.summary}</p>
         </div>
         <div className="device-header-chips">
           <PlatformStatusChip device={device} />
           <DataStatusChip status={device.data_status} />
-          <DeviceStatusChip
+          {!vla && <DeviceStatusChip
             status={device.binding.status}
             detail={device.binding.detail}
-          />
+          />}
         </div>
       </header>
 
       {actionError && (
         <ErrorBanner message={actionError} onDismiss={() => setActionError(null)} />
       )}
-      {!device.active && !localWorkstation && (
+      {!device.active && !localWorkstation && !thor && !vla && (
         <div className="banner banner-warning">
           <strong>{device.binding.kind === "agx_nrp" ? "当前未切换到钛虎 AGX 控制台。" : "此工作区当前是档案视图。"}</strong>
           <span>
@@ -115,7 +121,7 @@ export function DeviceWorkspace() {
           )}
         </div>
       )}
-      {device.active && device.binding.status === "not_configured" && (
+      {!vla && (device.active || thor) && device.binding.status === "not_configured" && (
         <div className="banner banner-warning">
           <strong>运行面未接入。</strong>
           <span>{device.binding.detail}</span>

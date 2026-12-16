@@ -205,7 +205,19 @@ class Capture:
 
 
 def serve(capture, port):
+    allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+
     class Handler(BaseHTTPRequestHandler):
+        def _allowed(self, *, write=False):
+            host = (self.headers.get("Host") or "").strip().lower()
+            if host not in allowed_hosts:
+                return False
+            if write:
+                origin = (self.headers.get("Origin") or "").strip().lower()
+                if origin and origin not in {f"http://{h}" for h in allowed_hosts}:
+                    return False
+            return True
+
         def send_json(self, status, body):
             data = json.dumps(body, ensure_ascii=False).encode()
             self.send_response(status)
@@ -215,6 +227,9 @@ def serve(capture, port):
             self.wfile.write(data)
 
         def do_GET(self):
+            if not self._allowed():
+                self.send_json(403, {"error": "仅接受本机采集服务访问"})
+                return
             try:
                 if self.path == "/api/status":
                     self.send_json(200, capture.status())
@@ -231,6 +246,9 @@ def serve(capture, port):
                 self.send_json(503, {"error": str(exc)})
 
         def do_POST(self):
+            if not self._allowed(write=True):
+                self.send_json(403, {"error": "仅接受本机同源采集请求"})
+                return
             if not self.path.startswith("/api/"):
                 self.send_json(404, {"error": "未知采集接口"})
                 return

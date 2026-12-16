@@ -234,7 +234,26 @@ export interface AgxWorkbenchStatus {
   joints_rad: Record<string, (number | null)[] | null>;
 }
 
+const ThorLinkSchema = z.object({
+  state: z.enum(["UP", "DOWN", "UNKNOWN"]),
+  rx_packets: z.number().nullable(),
+  tx_packets: z.number().nullable(),
+  rx_errors: z.number().nullable(),
+  tx_errors: z.number().nullable(),
+});
+
+const ThorLinksSchema = z.object({
+  observed_at: z.string().datetime({ offset: true }),
+  links: z.object({
+    can_leader1: ThorLinkSchema.optional(),
+    can_follower1: ThorLinkSchema.optional(),
+  }),
+});
+
 export const api = {
+  async thorArmLinks() {
+    return ThorLinksSchema.parse(await request("/_studio-lan/thor-arm-links", {}, false));
+  },
   async state(): Promise<RobotState> {
     return parseRobotState(await request("/api/state"));
   },

@@ -50,7 +50,7 @@ from .adapters.capture_web import CaptureWebClient
 from .adapters.gateway_v1 import SAFETY_STATES
 from .api.routes import capture_router
 from .errors import ServiceError
-from .main import SPAStaticFiles, create_app
+from .main import SPAStaticFiles, create_app, install_exception_handlers
 from .workstation import register_workstation
 from .dexhand_sim import register_dexhand_sim
 
@@ -59,6 +59,8 @@ ROUTER_PREFIX = "/api/router/"
 DEVICE_HEADER = "X-Studio-Device"
 CONTEXT_HEADER = "X-Studio-Context"
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# A system stop is a safety action, never a device-context-fenced write.
+STOP_PATHS = ("/api/teleop/stop", "/api/motion/stop")
 BUSY_REASONS = {
     "LEASE_ACTIVE",
     "MOTION_ACTIVE",
@@ -128,7 +130,11 @@ def child_settings(base: Settings, console: ConsoleConfig) -> Settings:
         capture_url=capture_url if console.capture else None,
         capture_token=capture_token if console.capture else None,
         piper_replay_enabled=console.piper_replay,
-        system_stop_enabled=console.piper_replay,
+        # A gateway-bound console may expose the system stop even without the
+        # replay surface, provided the deployment enabled the stop explicitly.
+        system_stop_enabled=(
+            console.piper_replay or (console.gateway_v1 and base.system_stop_enabled)
+        ),
         startup_warnings=(),
         port=0,
     )
@@ -169,11 +175,19 @@ def _busy_reason(console: ConsoleConfig, child: FastAPI) -> str | None:
 
 
 def _status_busy_reason(status: Any) -> str | None:
-    """Map a replay status payload to a busy reason, fail-closed on unknowns."""
+    """Map a replay status payload to a busy reason, fail-closed on unknowns.
+
+    A disabled replay surface or an unreachable gateway has no reachable
+    motion source to lose sight of, so it does not block switching away from
+    the console. A reachable gateway with an incomplete or unrecognized
+    safety payload is still unknown and blocks.
+    """
     if not isinstance(status, dict):
         return "STATUS_UNKNOWN"
     if status.get("enabled") is not True:
-        return "STATUS_UNKNOWN"
+        return None
+    if status.get("reachable") is False:
+        return None
     if status.get("reachable") is not True:
         return "STATUS_UNKNOWN"
     safety = status.get("safety")
@@ -236,6 +250,10 @@ class DeviceProxyMiddleware:
             and parts[3] == "stop"
         )
 
+    @staticmethod
+    def _is_child_stop(path: str, method: str) -> bool:
+        return method in UNSAFE_METHODS and path in STOP_PATHS
+
     async def _reject_context(
         self,
         scope: Scope,
@@ -275,6 +293,16 @@ class DeviceProxyMiddleware:
                 and not is_stop
                 and not is_auth
             ):
+                if scope["type"] == "http" and self._is_child_stop(path, scope.get("method", "")):
+                    # A stop is never fenced behind the UI context: a stale tab
+                    # after a console switch must still be able to stop the
+                    # device it is viewing (the active child).
+                    child = self.state["children"].get(self.state["active"])
+                    if child is not None:
+                        child_scope = dict(scope)
+                        child_scope["app"] = child
+                        await child(child_scope, receive, send)
+                        return
                 if scope["type"] == "http" and scope.get("method") in UNSAFE_METHODS:
                     # Serialize an unsafe write with device switching so the
                     # context check, the busy check and the commit share one
@@ -325,6 +353,24 @@ class DeviceProxyMiddleware:
                         if locked:
                             guard.release()
                 else:
+                    if scope["type"] == "http":
+                        supplied_device = self._header(scope, DEVICE_HEADER)
+                        supplied_context = self._header(scope, CONTEXT_HEADER)
+                        if (supplied_device or supplied_context) and (
+                            supplied_device != self.state["active"]
+                            or supplied_context != self.state["context"]
+                        ):
+                            await self._reject_context(
+                                scope,
+                                receive,
+                                send,
+                                code="DEVICE_CONTEXT_CHANGED",
+                                message=(
+                                    "the device console changed; the stale read "
+                                    "was not forwarded to the new device"
+                                ),
+                            )
+                            return
                     child = self.state["children"].get(self.state["active"])
                     if child is not None:
                         child_scope = dict(scope)
@@ -365,12 +411,17 @@ def create_router_app(
         initial_device
         or _alias("JCHENG_STUDIO_CONSOLE_DEVICE", "ARMPI_CONSOLE_DEVICE")
         or _alias("JCHENG_STUDIO_DEVICE", "ARMPI_DEVICE")
-        or console_catalog.default_device
+        or ""
     ).strip()
-    active_device = (
-        requested if console_catalog.get(requested) is not None
-        else console_catalog.default_device
-    )
+    if requested:
+        if console_catalog.get(requested) is None:
+            raise ValueError(
+                f"unknown console device {requested!r}; known devices: "
+                f"{', '.join(console_catalog.device_ids())}"
+            )
+        active_device = requested
+    else:
+        active_device = console_catalog.default_device
     children: dict[str, FastAPI] = {
         console.device_id: create_app(
             child_settings(base, console), clock=clock, serve_frontend=False
@@ -410,6 +461,9 @@ def create_router_app(
         async with AsyncExitStack() as stack:
             for child in children.values():
                 await stack.enter_async_context(child.router.lifespan_context(child))
+                # Each child computes its own device-scoped capture targets;
+                # overwriting them here would widen a child's observation set.
+                child.state.service.vla_devices = getattr(app.state, "vla_devices", frozenset())
             yield
 
     app = FastAPI(
@@ -460,18 +514,7 @@ def create_router_app(
         allowed_origins=base.allowed_origins,
     )
 
-    @app.exception_handler(ServiceError)
-    async def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={
-                "error": {
-                    "code": exc.code,
-                    "message": exc.message,
-                    "details": exc.details,
-                }
-            },
-        )
+    install_exception_handlers(app)
 
     workstation_port = _raw_env("JCHENG_WORKSTATION_PORT")
     register_workstation(app, int(workstation_port) if workstation_port else None)

@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED_DIRS = {
     ".git",
     "tests",
+    "e2e",
     "docs",
     "evidence",
     ".github",
@@ -48,6 +49,10 @@ TEXT_SUFFIXES = {
     ".toml",
     ".json",
     ".txt",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".html",
 }
 FORBIDDEN = (
     "/dev/",

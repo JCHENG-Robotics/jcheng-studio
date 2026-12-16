@@ -81,17 +81,22 @@ def test_rereview_and_reproducible_candidate_exports(review):
     assert json.loads(download("jsonl")[1])["fingerprint"] == "r1"
     call("request", key=key, task=task, note="请补看俯视和夹爪")
     assert state()["candidates"] == 0
+    assert state()["progress"]["approval"] == 1 and state()["progress"]["done"] == 0
+    assert state(key=key)["progress"] is None
     request = state()["requests"][0]["id"]
     with pytest.raises(WorkflowError, match="需要质检主管权限"):
         call("decide", key=key, request=request, decision="approved", note="同意")
     call("decide", request=request, decision="approved", note="复核原片")
+    assert state()["progress"]["requeued"] == 1 and sum(state()["progress"].values()) == 1
     queued = state()["tasks"][0]
     assert (queued["version"], queued["previous"], queued["status"]) == (2, task, "queued")
     assert state()["candidates"] == 0
     assert download("json")[1] == generated
     call("assign", batch="tray", people=["审核甲"])
+    assert state()["progress"]["rereview"] == 1
     call("claim", key=key, task=queued["id"])
     call("submit", key=key, task=queued["id"], verdict="pass", note="复审通过")
+    assert state()["progress"]["done"] == 1 and sum(state()["progress"].values()) == 1
     assert state()["candidates"] == 1
     detail = workflow.handle("detail", local=False, key=key, session="manager", dataset="tray", identity=queued["id"])
     assert [row["version"] for row in detail["history"]] == [2, 1]
@@ -134,3 +139,17 @@ def test_formal_export_requires_current_learning_and_current_review(review):
     call("request", key=key, task=task, note="重新确认")
     with pytest.raises(WorkflowError, match="数据或审查版本已变化"):
         download()
+
+
+def test_capture_account_does_not_receive_formal_work(review):
+    _, _, call, state, _, _ = review
+    collector = call("person", name="采集甲", role="collector")["key"]
+    with pytest.raises(WorkflowError):
+        state(key=collector, local=False)
+    with pytest.raises(WorkflowError, match="请先转派"):
+        call("person", name="审核甲", role="collector")
+    with pytest.raises(WorkflowError, match="审核员不存在"):
+        call("transfer", task=state()["tasks"][0]["id"], people=["采集甲"])
+    manager = call("person", name="主管", role="manager")["key"]
+    with pytest.raises(WorkflowError, match="本机管理员"):
+        call("person", key=manager, name="主管", role="manager")

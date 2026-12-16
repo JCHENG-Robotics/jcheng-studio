@@ -6,7 +6,79 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
-- **2026-12-15.** [Studio #72](https://github.com/JCHENG-Robotics/jcheng-studio/pull/72) preserves structured PiPER mappings and evidence digests in review snapshots and keeps diagnostic snapshots pending for training. Verification used the offline 000003 index and two simulated Thor snapshot shapes. [Studio #71](https://github.com/JCHENG-Robotics/jcheng-studio/pull/71) adds idle DexHand feedback recovery. The PR records manual feedback restoration on the affected bench and 36 offline tests of the patch. Automatic recovery on hardware, other firmware and production deployment remain unverified. The separate bench path remains under ecosystem motion-authority review.
+## [0.13.0] — 2026-12-16
+
+- **2026-12-16.** Dependency security: scanner requirements bumped to
+  `Pillow==13.0.0` and `pyarrow==23.0.1` (the open Dependabot alerts on the
+  scanner interpreter are resolved; reinstall the scanner requirements on the
+  scanner host).
+- Accessibility and resilience: keyboard-operable event timeline rows, modal
+  Escape/focus-trapping with focus restoration, and a route-level error
+  boundary whose retry remounts the failed subtree.
+- ST-23 Studio-side alignment recorded; added the supervised replay
+  acceptance runbook (`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`).
+  **2026-12-16 hardware preflight failed (no motion):** with separate operator
+  authorization and an armed, lone-writer gateway, the smoke preflight was
+  rejected HTTP 409 `INTENT_REJECTED` / `NOT_LEASE_HOLDER` because the HTTP
+  gateway requires `holder` while only the DDS runtime node binds it from
+  `lease_id` and the published v0.9 `MotionCommand` schema forbids `holder`.
+  Evidence:
+  [`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md).
+  This was resolved the same day (next bullet); the failure record remains in
+  the evidence directory.
+- **2026-12-16 supervised replay acceptance retry passed (L5, one session):**
+  after jcheng-system PR #168 merged as `9011a28` and the Orin gateway was
+  rebuilt on v0.9.0 (`sha256:e2688e93…`, standard handshake, no override),
+  Studio main `f7cbe05` completed an 8 s smoke replay (`COMPLETED`,
+  `bus_verified=true`, operation `op_4534fc89a62ffd82`) and exercised the
+  in-flight Studio system stop (`STOP_LATCHED`, execute `ABORTED` /
+  `SAFETY_STOP_LATCHED`, operation `op_35cc9e69921f1653`, sampled post-stop
+  delta `0.0°`, reset to `DISARMED`). Evidence:
+  [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
+  ST-23 is `FIXED_VERIFIED`; scope is one follower arm and a controlled
+  measured-pose software stop (no physical e-stop, no gripper/payload,
+  `UNKNOWN` recovery not triggered). 0.13.0 is released; LAN activation and
+  deployment remain separate.
+- **0.13.0 release (#82).** Promoted the 0.13.0 changelog section and cleared
+  candidate wording after the supervised replay acceptance passed. `VERSION`
+  stays 0.13.0; `jcheng-interfaces` v0.9.0 pin unchanged.
+
+## [0.12.0] — 2026-12-16
+
+- **Release candidate (#78).** Prepared the 0.12.0 release candidate with the
+  integrated LAN capture/review surface and review remediation below.
+- Integrated LAN capture, shared review and device views in Studio. Operators can request intake without copying originals. Managers confirm external receipts against current recording and shared revisions.
+- Added the pinned shared scanner, image and mask registration, review progress and version-bound frame and training views. Pinned deployments disable automatic raw archiving.
+- Added a read-only audit for historical coverage, telemetry overlaps and training eligibility. Training eligibility is computed from the current index and full-capture receipt. Diagnostic metadata cannot override it.
+- Added clean builds, deterministic packaging and reversible service activation. See the [LAN workbench guide](docs/LAN_WORKBENCH.md) for site prerequisites and operating procedures.
+- **Capture intake, shared review and release validation (#74).** Unified LAN
+  accounts, capture-batch registry, receipt-based intake, pinned shared-source
+  scanner registration, review delivery/retry tracking, version-bound review
+  handoff, training-eligibility checks and reproducible/reversible LAN release
+  activation, with tests for all three handoff roles. Offline/mock verified;
+  no physical motion, new recording or ecosystem deployment is claimed.
+- **PiPER capture evidence in Studio snapshots (#72).** Review snapshot models
+  preserve the PiPER capture metadata instead of dropping it.
+- **DexHand feedback re-arm (#71).** The workstation service re-sends the two
+  documented non-motion configuration frames when no `0x281` feedback arrives
+  for 3 s (at most once every 5 s, never while moving), recovering the hand
+  after a power cycle.
+- **Navigation and entry unification (#67, #75, #76).** Legacy Studio entry
+  points route through one signed-in workspace with stable task links, and
+  navigation spacing/typography stays consistent across workspaces.
+
+- **2026-12-16 review remediation.** Fixed replay operation/lease handling (validate failures
+  abort instead of stranding `SUBMITTING`; `TIMEOUT`/`UNKNOWN` outcomes keep the Studio-requested
+  lease; preview tokens are consumed only after the operation is recorded), aligned the replay
+  command with the published v0.9.0 `MotionCommand` schema (real finite-difference
+  velocities/accelerations, no non-contract `holder`; ST-23 Studio decision), made
+  gateway-unreachable console switching safe, exempted teleop/stop routes from device-context
+  fencing, hardened auth (non-ASCII tokens, logout, locked session/throttle stores, allowlisted
+  origins override the cross-site hint, optional trusted proxy handling), required
+  `STUDIO_LAN_ACCOUNTS`, fixed workstation short-frame/stop handling, removed the retired `teach`
+  catalog entry, externalised site tables to `configs/review_intake_site.json`, unified the
+  frontend HTTP helper/types/CSS modules, split backend route modules, and synced CI gates/docs.
+  Offline/mock verified only; hardware acceptance remains separate.
 
 - **2026-12-14.** [Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified.
 
@@ -15,8 +87,8 @@ All notable changes to this project are documented here. Format based on
 - **2026-12-12.** [Studio #63](https://github.com/JCHENG-Robotics/jcheng-studio/pull/63) merged to `codex/studio-unified-current` on 2026-12-12. The pinned December 12 commit contained an [Ubuntu 24.04 desktop launcher, loopback user service, and `jcheng` .deb builder](https://github.com/JCHENG-Robotics/jcheng-studio/tree/cb38bf2626f8f794fcf68151e183f8e410b9ab80/desktop). The package was unpublished. [Studio #64](https://github.com/JCHENG-Robotics/jcheng-studio/pull/64) removed the packaging entry points on 2026-12-13.
 
 - **2026-12-10.** Documentation and verification sync. No code change after the
-  2026-12-09 docs sync. Re-ran offline gates: repo gate, 15 root/contract tests,
-  366 backend tests, 14 frontend unit tests, production build and the
+  2026-12-09 docs sync. Re-ran offline gates: repo gate, the root contract/no-hardware tests,
+  the backend test suite, the frontend unit tests, production build and the
   consistency/build-secret/gate-logic checks pass. Mock browser E2E is
   inconclusive here (no Playwright Chromium; 13/16 specs aborted at launch).
   Replay remains refused (`REPLAY_CONTRACT_INVALID`, ST-23).
@@ -62,8 +134,8 @@ All notable changes to this project are documented here. Format based on
 
 #### Tests
 
-- 2026-12-11 offline gates: repository gate OK; 15 root/contract tests; 383
-  backend tests; 14 frontend unit tests; production build OK; consistency,
+- 2026-12-11 offline gates: repository gate OK; the root contract/no-hardware tests; 383
+  backend tests; the frontend unit tests; production build OK; consistency,
   build-secret and gate-logic checks OK; mock browser E2E 16/16 passed. No
   hardware, capture session, real gateway or workstation service was opened.
   Replay remains refused (`REPLAY_CONTRACT_INVALID`, ST-23).
@@ -489,7 +561,7 @@ All notable changes to this project are documented here. Format based on
   physical reposition and the vendor resume frame before any new move.
 - `tools/studio/start_capture.sh`: the default `ORIN_HOST` included `:22`, which
   ssh treated as a hostname and rejected in the first real capture run. The
-  default is now `ckw@192.168.5.31` with `ORIN_SSH_PORT` (default 22) passed as
+  default is now `user@host` with `ORIN_SSH_PORT` (default 22) passed as
   `ssh -p`; a legacy `user@host:port` value is split for compatibility.
 
 ### Tests

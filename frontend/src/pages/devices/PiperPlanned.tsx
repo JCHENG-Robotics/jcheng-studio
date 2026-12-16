@@ -37,7 +37,7 @@ const PLANS: Record<string, Plan> = {
     ],
   },
   execute: {
-    headline: "只经 ExecuteMotion 的受监督执行；逐帧确认，停止中止在飞帧。",
+    headline: "只经系统运动执行入口的受监督执行；逐帧确认，停止中止在飞帧。",
     howItWorks: [
       "轨迹以 JOINT_TRAJECTORY 提交给系统的唯一运动入口。",
       "系统层应用租约、deadman、限位与停止锁存；Studio 只转发意图。",

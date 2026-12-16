@@ -1,3 +1,4 @@
+import { httpRequest } from "../../api/http";
 import { useEffect, useState, type FormEvent } from "react";
 
 type Review = { id: number; actor: string; decision: string; reason: string; at: string };
@@ -18,9 +19,11 @@ export function IntakeEpisodeReview({ dataset, id, cameras }: { dataset: string;
   const [saving, setSaving] = useState(false);
   const query = new URLSearchParams({dataset, episode: String(id)});
   async function refresh() {
-    const result = await fetch(`./api/episode?${query}`, {cache: "no-store"});
-    if (!result.ok) throw new Error("读取审核记录失败");
-    setState(await result.json() as ReviewState);
+    try {
+      setState(await httpRequest<ReviewState>(`./api/episode?${query}`));
+    } catch {
+      throw new Error("读取审核记录失败");
+    }
   }
   useEffect(() => {
     void refresh().catch(() => setNotice("读取审核记录失败"));
@@ -31,13 +34,11 @@ export function IntakeEpisodeReview({ dataset, id, cameras }: { dataset: string;
     const form = new FormData(event.currentTarget);
     setSaving(true);
     try {
-      const result = await fetch("./api/review", {
-        method: "POST", headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({dataset, episode:id, previous:state?.history[0]?.id ?? null,
-          actor, client, decision:form.get("decision"), reason:form.get("reason")}),
+      await httpRequest("./api/review", {
+        method: "POST",
+        body: {dataset, episode:id, previous:state?.history[0]?.id ?? null,
+          actor, client, decision:form.get("decision"), reason:form.get("reason")},
       });
-      const response = await result.json();
-      if (!result.ok) throw new Error(response.error ?? "保存失败");
       await refresh();
       setNotice("审核记录已保存");
     } catch (error) {
@@ -49,12 +50,10 @@ export function IntakeEpisodeReview({ dataset, id, cameras }: { dataset: string;
   }
   async function claim(release: boolean) {
     try {
-      const result = await fetch("./api/claim", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({dataset, episode:id, actor, client, release}),
+      await httpRequest("./api/claim", {
+        method:"POST",
+        body:{dataset, episode:id, actor, client, release},
       });
-      const response = await result.json();
-      if (!result.ok) throw new Error(response.error ?? "认领失败");
       await refresh();
       setNotice(release ? "已释放回合" : "已认领，保留 15 分钟");
     } catch (error) {
@@ -66,7 +65,7 @@ export function IntakeEpisodeReview({ dataset, id, cameras }: { dataset: string;
     <label>相机 <select value={camera} onChange={(event) => setCamera(event.target.value)}>
       {cameras.map((item) => <option key={item}>{item}</option>)}
     </select></label>
-    {camera && <video key={camera} controls preload="none" aria-label="5090 回合短片"
+    {camera && <video key={camera} controls preload="none" aria-label="共享源回合短片"
       style={{ width: "100%", maxWidth: 480 }} src={`./api/preview?${query}`} onError={() => setNotice("短片加载失败，请重新选择视角或刷新重试。")} />}
     {state && <>
       <p>{state.approved ? "已准入训练" : "等待训练准入"}</p>

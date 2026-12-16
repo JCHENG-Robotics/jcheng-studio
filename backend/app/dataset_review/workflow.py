@@ -4,11 +4,17 @@ import csv
 import hashlib
 import io
 import json
+import os
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import closing
 from datetime import datetime, timezone
+from pathlib import Path
+
+from .registration import inspect_groups, progress
+from . import archive_store, lifecycle
 
 
 LEASE_SECONDS = 90
@@ -46,6 +52,11 @@ def required_text(body, key, limit):
 
 
 class Workflow:
+    # Schema creation is idempotent but should not run on every request: the
+    # file is shared by the LAN app, review sidecar and archive worker.
+    _schema_ready: set[tuple[str, int, int]] = set()
+    _schema_lock = threading.Lock()
+
     def __init__(self, path, groups, evidence=None):
         self.path = path
         self.groups = groups
@@ -54,53 +65,70 @@ class Workflow:
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS reviewer (
-                name TEXT PRIMARY KEY, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL DEFAULT 1
-            );
-            CREATE TABLE IF NOT EXISTS work (
-                id INTEGER PRIMARY KEY, dataset TEXT NOT NULL, episode INTEGER NOT NULL, fingerprint TEXT NOT NULL,
-                batch TEXT NOT NULL, version INTEGER NOT NULL, plan TEXT NOT NULL, status TEXT NOT NULL,
-                reviewer TEXT REFERENCES reviewer(name), holder TEXT, expires REAL,
-                previous INTEGER REFERENCES work(id), UNIQUE(dataset, episode, fingerprint, version)
-            );
-            CREATE UNIQUE INDEX IF NOT EXISTS work_live ON work(dataset, episode, fingerprint) WHERE status IN ('queued','assigned');
-            CREATE TABLE IF NOT EXISTS conclusion (
-                task INTEGER PRIMARY KEY REFERENCES work(id), actor TEXT NOT NULL, verdict TEXT NOT NULL,
-                reason TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS reconsideration (
-                id INTEGER PRIMARY KEY, task INTEGER NOT NULL REFERENCES conclusion(task), requester TEXT NOT NULL,
-                reason TEXT NOT NULL, at TEXT NOT NULL, status TEXT NOT NULL,
-                decided_by TEXT, decision_note TEXT, decided_at TEXT, next_task INTEGER REFERENCES work(id)
-            );
-            CREATE UNIQUE INDEX IF NOT EXISTS reconsideration_pending ON reconsideration(task) WHERE status='pending';
-            CREATE TABLE IF NOT EXISTS admission_note (
-                id INTEGER PRIMARY KEY, dataset TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL,
-                reference TEXT NOT NULL, note TEXT NOT NULL, action_source TEXT,
-                actor TEXT NOT NULL, at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS event (
-                id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS manifest (
-                id INTEGER PRIMARY KEY, actor TEXT NOT NULL, dataset TEXT NOT NULL, format TEXT NOT NULL,
-                entries INTEGER NOT NULL, payload TEXT NOT NULL, at TEXT NOT NULL, scope TEXT NOT NULL DEFAULT 'candidates'
-            );
-        """)
-        if "scope" not in {row["name"] for row in db.execute("PRAGMA table_info(manifest)")}:
-            try:
-                db.execute("ALTER TABLE manifest ADD COLUMN scope TEXT NOT NULL DEFAULT 'candidates'")
-            except sqlite3.OperationalError:
-                if "scope" not in {row["name"] for row in db.execute("PRAGMA table_info(manifest)")}:
-                    raise
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.OperationalError:
+            pass
+        db.execute("PRAGMA busy_timeout=10000")
+        try:
+            info = os.stat(self.path)
+            key: tuple[str, int, int] | None = (
+                str(Path(self.path).resolve()), info.st_dev, info.st_ino
+            )
+        except OSError:
+            key = None
+        if key is None or key not in self._schema_ready:
+            with self._schema_lock:
+                if key is None or key not in self._schema_ready:
+                    db.executescript("""
+                        CREATE TABLE IF NOT EXISTS reviewer (
+                            name TEXT PRIMARY KEY, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL DEFAULT 1
+                        );
+                        CREATE TABLE IF NOT EXISTS work (
+                            id INTEGER PRIMARY KEY, dataset TEXT NOT NULL, episode INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+                            batch TEXT NOT NULL, version INTEGER NOT NULL, plan TEXT NOT NULL, status TEXT NOT NULL,
+                            reviewer TEXT REFERENCES reviewer(name), holder TEXT, expires REAL,
+                            previous INTEGER REFERENCES work(id), UNIQUE(dataset, episode, fingerprint, version)
+                        );
+                        CREATE UNIQUE INDEX IF NOT EXISTS work_live ON work(dataset, episode, fingerprint) WHERE status IN ('queued','assigned');
+                        CREATE TABLE IF NOT EXISTS conclusion (
+                            task INTEGER PRIMARY KEY REFERENCES work(id), actor TEXT NOT NULL, verdict TEXT NOT NULL,
+                            reason TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL
+                        );
+                        CREATE TABLE IF NOT EXISTS reconsideration (
+                            id INTEGER PRIMARY KEY, task INTEGER NOT NULL REFERENCES conclusion(task), requester TEXT NOT NULL,
+                            reason TEXT NOT NULL, at TEXT NOT NULL, status TEXT NOT NULL,
+                            decided_by TEXT, decision_note TEXT, decided_at TEXT, next_task INTEGER REFERENCES work(id)
+                        );
+                        CREATE UNIQUE INDEX IF NOT EXISTS reconsideration_pending ON reconsideration(task) WHERE status='pending';
+                        CREATE TABLE IF NOT EXISTS admission_note (
+                            id INTEGER PRIMARY KEY, dataset TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL,
+                            reference TEXT NOT NULL, note TEXT NOT NULL, action_source TEXT,
+                            actor TEXT NOT NULL, at TEXT NOT NULL
+                        );
+                        CREATE TABLE IF NOT EXISTS event (
+                            id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, at TEXT NOT NULL
+                        );
+                        CREATE TABLE IF NOT EXISTS manifest (
+                            id INTEGER PRIMARY KEY, actor TEXT NOT NULL, dataset TEXT NOT NULL, format TEXT NOT NULL,
+                            entries INTEGER NOT NULL, payload TEXT NOT NULL, at TEXT NOT NULL, scope TEXT NOT NULL DEFAULT 'candidates'
+                        );
+                    """)
+                    if "scope" not in {row["name"] for row in db.execute("PRAGMA table_info(manifest)")}:
+                        try:
+                            db.execute("ALTER TABLE manifest ADD COLUMN scope TEXT NOT NULL DEFAULT 'candidates'")
+                        except sqlite3.OperationalError:
+                            if "scope" not in {row["name"] for row in db.execute("PRAGMA table_info(manifest)")}:
+                                raise
+                    if key is not None:
+                        self._schema_ready.add(key)
         db.execute("PRAGMA foreign_keys=ON")
         return db
 
     def actor(self, db, key, local):
         if key:
             row = db.execute("SELECT name, role FROM reviewer WHERE token=? AND enabled=1", (token_hash(key),)).fetchone()
-            if row:
+            if row and row["role"] in ("manager", "reviewer"):
                 return dict(row)
         elif local:
             return {"name": "Studio 本机管理员", "role": "manager"}
@@ -108,13 +136,34 @@ class Workflow:
 
     def catalog(self):
         datasets = {}
-        for group in self.groups():
+        try:
+            groups = list(self.groups())
+            checks = inspect_groups(groups)
+        except (ValueError, OSError, TypeError, KeyError, AttributeError) as exc:
+            raise WorkflowError("共享目录格式异常、不可用或扫描过期，请检查数据源并重新扫描", 409) from exc
+        for group in groups:
+            check = checks.get(group["id"])
+            blocked = bool(check and check["issues"])
             datasets[group["id"]] = {
                 "id": group["id"], "name": group.get("name", group.get("task", group["id"])),
                 "scenario": group.get("scenario", ""), "task": group.get("task", ""), "source": group.get("source"),
-                "episodes": {row["id"]: row for row in group["episodes"] if row.get("views")},
+                "date": group.get("date"),
+                "kind": group.get("kind", "episodes"),
+                "samples": group.get("samples", []),
+                "registration": {k: v for k, v in check.items() if k != "episodes"} if check else None,
+                "episodes": {} if blocked else {row["id"]: row for row in group["episodes"] if row.get("views")},
             }
         return datasets
+
+    @staticmethod
+    def apply_scenarios(db, catalog):
+        # Install this table only when a manager first writes a classification.
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='archive_scenario'").fetchone():
+            return
+        for row in db.execute("SELECT dataset, revision, scenario FROM archive_scenario"):
+            info = catalog.get(row["dataset"])
+            if info and (info["registration"] or {}).get("revision") == row["revision"]:
+                info["scenario"] = row["scenario"]
 
     @staticmethod
     def audit(db, actor, action, detail):
@@ -153,6 +202,7 @@ class Workflow:
             "SELECT id,actor,dataset,format,entries,at,scope FROM manifest WHERE dataset=? ORDER BY id DESC", (dataset,)
         )] if manager else []
         assigned = dict(db.execute("SELECT dataset, COUNT(*) FROM work WHERE reviewer=? AND status='assigned' GROUP BY dataset", (actor["name"],)))
+        stages = lifecycle.overview(db, catalog) if manager else {}
         learning = self.evidence.summary(info) if self.evidence else {"status":"missing","qualified":False}
         evidence_index = self.evidence.index(dataset) if self.evidence and learning["status"] == "current" else None
         admission = self.evidence.admission(info, learning) if manager and self.evidence and hasattr(self.evidence, "admission") else None
@@ -165,10 +215,14 @@ class Workflow:
             "frameEpisodes": [{"episode": int(i), "frames": row["frames"], "flags": row["flags"]}
                               for i,row in evidence_index["episodes"].items()] if manager and evidence_index else [],
             "actor": actor, "datasets": [
-                {**{key: value for key, value in item.items() if key not in {"episodes", "source"}},
+                {**{key: value for key, value in item.items() if key not in {"episodes", "source", "samples", "registration"}},
+                 **({"sampleLabels": [row["label"] for row in item["samples"]]} if item["kind"] == "images" else {}),
+                 **stages.get(item["id"], {}),
                  "episodeCount": len(item["episodes"]), "assigned": assigned.get(item["id"], 0)}
                 for item in catalog.values()
             ],
+            "registration": info.get("registration"),
+            "progress": progress(tasks, requests, len(info["episodes"])) if manager and dataset in catalog else None,
             "batches": list(batches.values()), "tasks": tasks,
             "requests": requests if manager else [row for row in requests if row["requester"] == actor["name"]],
             "people": [dict(row) for row in db.execute("SELECT name,role,enabled FROM reviewer ORDER BY name")] if manager else [],
@@ -213,8 +267,13 @@ class Workflow:
         if action == "person":
             person = required_text(body, "name", 80)
             role = body["role"]
-            if role not in {"reviewer", "manager"} or person == "Studio 本机管理员":
+            if role not in {"reviewer", "manager", "collector"} or person == "Studio 本机管理员":
                 raise WorkflowError("账号或角色无效")
+            if role == "collector" and db.execute(
+                    "SELECT 1 FROM work WHERE reviewer=? AND status='assigned'", (person,)).fetchone():
+                raise WorkflowError("请先转派该账号正在审核的任务", 409)
+            if person == name:
+                raise WorkflowError("请由其他主管或本机管理员重新签发当前账号", 409)
             key = secrets.token_urlsafe(32)
             db.execute("""INSERT INTO reviewer(name,role,token,enabled) VALUES(?,?,?,1)
                 ON CONFLICT(name) DO UPDATE SET role=excluded.role,token=excluded.token,enabled=1""",
@@ -232,6 +291,27 @@ class Workflow:
         info = catalog.get(dataset)
         if not info:
             raise WorkflowError("请先选择已登记数据集")
+        check = info.get("registration")
+        if check and check["issues"]:
+            raise WorkflowError("共享索引未通过检查，请重新扫描后再操作", 409)
+        if "registrationRevision" in body and (not check or check["revision"] != body["registrationRevision"]):
+            raise WorkflowError("登记版本已变化，请刷新后再操作", 409)
+        if action == "archive-scenario":
+            key = dataset.removeprefix(archive_store.PREFIX)
+            if (not dataset.startswith(archive_store.PREFIX) or not archive_store.KEY.fullmatch(key)
+                    or not check or body.get("registrationRevision") != check["revision"]
+                    or body.get("previous") != info["scenario"]):
+                raise WorkflowError("归档或场景版本已变化，请刷新", 409)
+            scene = required_text(body, "scenario", 80)
+            if "\n" in scene:
+                raise WorkflowError("场景名称不能换行")
+            db.execute("""CREATE TABLE IF NOT EXISTS archive_scenario(
+                dataset TEXT, revision TEXT, scenario TEXT NOT NULL, PRIMARY KEY(dataset,revision))""")
+            db.execute("INSERT OR REPLACE INTO archive_scenario VALUES(?,?,?)", (dataset, check["revision"], scene))
+            self.audit(db, name, "归档场景分类", json.dumps(
+                {"dataset": dataset, "revision": check["revision"], "before": info["scenario"], "after": scene},
+                ensure_ascii=False))
+            return {}
         if action == "admission-note":
             learning = self.evidence.summary(info) if self.evidence else {}
             dossier = self.evidence.admission(info, learning) if self.evidence else None
@@ -280,7 +360,7 @@ class Workflow:
             if not isinstance(people, list) or not people or len(people) != len(set(people)):
                 raise WorkflowError("请选择审核员")
             for person in people:
-                if not db.execute("SELECT 1 FROM reviewer WHERE name=? AND enabled=1", (person,)).fetchone():
+                if not db.execute("SELECT 1 FROM reviewer WHERE name=? AND enabled=1 AND role IN ('manager','reviewer')", (person,)).fetchone():
                     raise WorkflowError("审核员不存在或已停用")
             if action == "assign":
                 rows = db.execute("SELECT id,episode,fingerprint FROM work WHERE dataset=? AND batch=? AND status='queued' ORDER BY id",
@@ -409,7 +489,7 @@ class Workflow:
                 continue
             entries.append({
                 "dataset": info["id"], "scenario": info["scenario"], "task": info["task"], "batch": row["batch"],
-                "episode": row["episode"], "source_episode": episode.get("sourceId"), "fingerprint": row["fingerprint"],
+                "episode": row["episode"], "source_episode": episode.get("sourceId", episode.get("sourceEpisode")), "fingerprint": row["fingerprint"],
                 "review_task": row["id"], "review_version": row["version"], "reviewer": row["actor"],
                 "verdict": row["verdict"], "reviewed_at": row["at"], "reason": row["reason"], "note": row["note"],
                 "structural_check": "pass", "training_admission": "qualified" if learning["qualified"] else "pending",
@@ -429,7 +509,9 @@ class Workflow:
             raise WorkflowError("清单不存在", 404)
         entries = json.loads(row["payload"])
         if row["scope"] == "training":
-            info = self.catalog().get(row["dataset"], {})
+            catalog = self.catalog()
+            self.apply_scenarios(db, catalog)
+            info = catalog.get(row["dataset"], {})
             learning = self.evidence.summary(info) if self.evidence else {"qualified":False}
             if not learning["qualified"]:
                 raise WorkflowError("正式清单关联的 Learning 核验已失效", 409)
@@ -472,6 +554,12 @@ class Workflow:
             if operation == "download":
                 return self.download(db, actor, identity)
             catalog = self.catalog()
+            if operation == "image-media":
+                info = catalog.get(dataset, {})
+                samples = info.get("samples", []) if info.get("kind") == "images" else []
+                if identity is None or not 0 <= identity < len(samples) or camera not in {"image", "mask", "colored-mask"}:
+                    raise WorkflowError("找不到这张图像或掩码", 404)
+                return samples[identity]["image" if camera == "image" else "mask"]
             if operation in {"frame", "frame-media"}:
                 if dataset not in catalog or not self.evidence:
                     raise WorkflowError("当前数据集没有帧级证据", 404)
@@ -494,7 +582,9 @@ class Workflow:
             if operation == "detail":
                 return self.detail(db, actor, catalog, dataset, identity)
             if operation == "state":
+                self.apply_scenarios(db, catalog)
                 return self.state(db, actor, catalog, dataset, session)
             db.execute("BEGIN IMMEDIATE")
             actor = self.actor(db, key, local)
+            self.apply_scenarios(db, catalog)
             return self.change(db, actor, catalog, dataset, session, body)

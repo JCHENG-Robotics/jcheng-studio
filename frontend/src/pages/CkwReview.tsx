@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { integrated } from "../workbenchNavigation";
+import { WorkbenchSidebar, workbenchHref } from "../components/WorkbenchSidebar";
 import { contextHeaders } from "../api/context";
+import { errorDetail, HttpError, httpRequest } from "../api/http";
 import { WorkspaceBrand } from "../features/dataset-qc/WorkspaceBrand";
 import "../features/dataset-qc/workspace.css";
 
@@ -26,16 +29,18 @@ const views = [["top", "俯视彩色"], ["hand", "手部彩色"], ["depth", "深
 const labels = ["指 1", "指 2", "指 3", "旋转"];
 
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/ckw-review/episodes${path}`, { signal });
-  if (!response.ok) throw new Error("读取回合失败，请刷新重试。");
-  return response.json() as Promise<T>;
+  try {
+    return await httpRequest<T>(`/api/ckw-review/episodes${path}`, { signal });
+  } catch {
+    throw new Error("读取回合失败，请刷新重试。");
+  }
 }
 
 function axes(sample: Sample | undefined, unit: string) {
   return sample ? `${sample.xyz.map((value) => value.toFixed(3)).join(" / ")} ${unit}（${sample.offset_ms.toFixed(1)} ms）` : "本帧无配对采样";
 }
 
-function EpisodePlayer({ index, onReviewSaved }: { index: number; onReviewSaved: () => void }) {
+function EpisodePlayer({ index, saved: expectedStamp, onReviewSaved }: { index: number; saved: string; onReviewSaved: () => void }) {
   const [timeline, setTimeline] = useState<Timeline>();
   const [frame, setFrame] = useState<Frame>();
   const [position, setPosition] = useState(0);
@@ -52,11 +57,14 @@ function EpisodePlayer({ index, onReviewSaved }: { index: number; onReviewSaved:
 
   useEffect(() => {
     const request = new AbortController();
-    void read<Timeline>(`/${index}`, request.signal).then(setTimeline).catch(() => {
+    void read<Timeline>(`/${index}`, request.signal).then(value => {
+      if (value.episode.saved_at !== expectedStamp) setError("回合已更新，请重新选择。");
+      else setTimeline(value);
+    }).catch(() => {
       if (!request.signal.aborted) setError("无法读取回合时间轴。");
     });
     return () => request.abort();
-  }, [index]);
+  }, [index, expectedStamp]);
 
   useEffect(() => {
     if (!timeline || !reviewKey) return;
@@ -85,16 +93,18 @@ function EpisodePlayer({ index, onReviewSaved }: { index: number; onReviewSaved:
     setReviewError("");
     setSaved(false);
     try {
-      const response = await fetch(`/api/ckw-review/episodes/${index}/review`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", ...contextHeaders() },
-        body: JSON.stringify({ ...review, saved_at: timeline.episode.saved_at }),
-      });
-      if (!response.ok) {
-        const failure = await response.json().catch(() => ({}));
-        throw new Error(typeof failure.detail === "string" ? failure.detail : "无法保存审核，请刷新后重试。");
+      let saved: Review;
+      try {
+        saved = await httpRequest<Review>(`/api/ckw-review/episodes/${index}/review`, {
+          method: "PUT",
+          headers: contextHeaders(),
+          body: { ...review, saved_at: timeline.episode.saved_at },
+        });
+      } catch (error) {
+        throw new Error(errorDetail(error instanceof HttpError ? error.data : null) ??
+          "无法保存审核，请刷新后重试。");
       }
-      setReview(await response.json() as Review);
+      setReview(saved);
       setSaved(true);
       setLegacyDraft(false);
       onReviewSaved();
@@ -205,8 +215,10 @@ export function CkwReview() {
   const [reload, setReload] = useState(0);
   const filter = params.get("verdict") === "pass" ? "pass" : "all";
   const requested = params.get("episode");
+  const saved = params.get("saved");
   const filtered = episodes?.filter((episode) => filter === "all" || episode.review?.verdict === "pass");
-  const selected = requested === null ? filtered?.[0]?.index : Number(requested);
+  const selected = requested === null ? filtered?.[0]?.index : /^\d+$/.test(requested) ? Number(requested) : undefined;
+  const current = filtered?.find(row => row.index === selected && (saved === null || saved === row.saved_at));
   useEffect(() => {
     const request = new AbortController();
     const refresh = () => void read<Episode[]>("", request.signal).then((rows) => {
@@ -217,18 +229,21 @@ export function CkwReview() {
     return () => { window.clearInterval(timer); request.abort(); };
   }, [reload]);
 
-  return <div className="qc-workspace">
-    <aside className="qc-sidebar"><WorkspaceBrand homeTo="/" /></aside>
+  return <div className={integrated() ? "qc-workspace qc-workspace-shared" : "qc-workspace"}>
+    {integrated() ? <WorkbenchSidebar page="batches" href={page => workbenchHref(page, undefined, "orin-ckw")} /> :
+      <aside className="qc-sidebar"><WorkspaceBrand homeTo="/" /></aside>}
     <div className="qc-content">
       <header className="qc-topbar">
         <div className="qc-breadcrumb"><span>数据审查工作台</span></div>
         <nav className="qc-topbar-actions" aria-label="工作台导航">
-          <Link className="qc-button" to="/data-review">审核总览</Link>
-          <Link className="qc-button qc-top-secondary" to="/capture-workbench">采集工作台</Link>
+          {integrated() ? <Link className="qc-button" to="/data-review?view=batches">返回采集批次</Link> :
+            <Link className="qc-button" to="/data-review">审核总览</Link>}
+          <Link className="qc-button qc-top-secondary" to="/capture-workbench?target=orin-ckw">采集工作台</Link>
         </nav>
       </header>
       <main className="qc-main">
         <div className="qc-page-heading"><h1>本机 · ckw 回合审核</h1></div>
+        {integrated() && <p className="qc-form-note">这里的初审保存在 ckw 采集服务。正式质检与训练准入以共享数据总库为准。</p>}
         {error && <p className="qc-alert" role="alert">{error}</p>}
         <div className="qc-panel qc-ops-panel qc-ops-heading qc-ops-form">
           <label>筛选审核结论<select value={filter} onChange={(event) => {
@@ -236,17 +251,20 @@ export function CkwReview() {
           }}>
             <option value="all">全部回合</option><option value="pass">仅看通过</option>
           </select></label>
-          {filtered?.length ? <label>已保存回合<select value={selected ?? ""} onChange={(event) =>
-            setParams(filter === "pass" ? { verdict: "pass", episode: event.target.value } : { episode: event.target.value })}>
+          {filtered?.length ? <label>已保存回合<select value={current?.index ?? ""} onChange={(event) => {
+            const row = filtered.find(item => String(item.index) === event.target.value);
+            if (row) setParams({ episode: String(row.index), saved: row.saved_at, ...(filter === "pass" ? { verdict: "pass" } : {}) });
+          }}>
+            {!current && <option value="" disabled>请重新选择回合</option>}
             {filtered.map((episode) => <option key={episode.index} value={episode.index}>
               回合 {episode.index} · {episode.task} · {verdictLabels[episode.review?.verdict ?? "pending"]}
             </option>)}
           </select></label> : <p>{filtered ? filter === "pass" ? "暂无已通过回合。" : "暂无已保存回合。" : "正在读取回合…"}</p>}
         </div>
-        {selected != null && filtered?.some((episode) => episode.index === selected) &&
-          <EpisodePlayer key={selected} index={selected} onReviewSaved={() => setReload((value) => value + 1)}/>}
-        {requested !== null && filtered && !filtered.some((episode) => episode.index === selected) &&
-          <p className="qc-alert" role="alert">指定回合不在当前列表中，请从列表选择或切换筛选。</p>}
+        {current &&
+          <EpisodePlayer key={current.index + current.saved_at} index={current.index} saved={current.saved_at} onReviewSaved={() => setReload((value) => value + 1)}/>}
+        {requested !== null && filtered && !current &&
+          <p className="qc-alert" role="alert">指定回合已变化或不在当前列表中，请从列表选择或切换筛选。</p>}
       </main>
     </div>
   </div>;

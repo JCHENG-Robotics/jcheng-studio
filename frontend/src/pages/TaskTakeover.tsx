@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type {
-  EventRecord,
   MotionPreset,
   MotionPresetList,
   PreviewProfile,
-  PreviewResult,
   TargetPayload,
   TaskApproach,
   TaskForm,
@@ -234,45 +232,12 @@ export function TaskTakeover() {
     deviations?: Record<string, unknown>;
     error?: string;
   }> => {
-    const preview: PreviewResult = await api.preview(sessionId, targets, options);
-    if (!preview.valid || !preview.preview_token) {
-      return {
-        stage: "Rejected",
-        error: preview.errors.map((item) => `${item.code}: ${item.message}`).join("; "),
-      };
-    }
-    const leaseId = await ensureLease();
-    const command = await api.execute({
-      sessionId,
-      leaseId,
-      previewToken: preview.preview_token,
-      commandId: preview.command_id,
-      targets,
-      idempotencyKey: crypto.randomUUID(),
-      profile: options?.profile,
-      fast: options?.fast,
-    });
-    const duration = Math.max(...targets.map((item) => item.duration_s));
-    const deadline = Date.now() + (duration + 15) * 1000;
-    while (Date.now() < deadline) {
-      const payload = await api.events({ commandId: command.command_id, limit: 100 });
-      const events = payload.items.slice().sort((a, b) => a.seq - b.seq);
-      const terminal = events.find((event: EventRecord) =>
-        ["Completed", "Failed", "Unknown"].includes(event.stage),
-      );
-      if (terminal) {
-        return {
-          stage: terminal.stage,
-          actual: terminal.details?.actual as Record<string, unknown> | undefined,
-          deviations: terminal.details?.deviations_pulses as
-            | Record<string, unknown>
-            | undefined,
-          error: terminal.error_code ?? undefined,
-        };
-      }
-      await delay(150);
-    }
-    return { stage: "Timeout", error: "等待超时：截止前没有终态事件" };
+    // T12-B retired the legacy motion transport (HTTP 410). This function is
+    // kept as a fail-closed guard for disabled legacy entry points; it must
+    // never send a preview/execute request.
+    void targets;
+    void options;
+    throw new Error("legacy 运动已退役（T12-B）；任务不会由 Studio 直接执行。");
   };
 
   const prepareView = async () => {
@@ -481,11 +446,8 @@ export function TaskTakeover() {
 
   const stopTask = async () => {
     cancelled.current = true;
-    try {
-      await api.stop({ sessionId, leaseId: lease?.lease_id });
-    } catch (caught) {
-      setError(errorText(caught));
-    }
+    // Legacy stop is retired (T12-B); use the device-scoped system stop.
+    setError("legacy 停止已退役；请到遥操作页使用目标明确的系统停止。");
   };
 
   const requiredApproach =

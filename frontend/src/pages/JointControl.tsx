@@ -184,15 +184,8 @@ export function JointControl() {
   };
 
   const handleStop = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setStopResult(await api.stop({ sessionId, leaseId: lease?.lease_id }));
-    } catch (caught) {
-      setError(errorText(caught));
-    } finally {
-      setBusy(false);
-    }
+    // Legacy stop is retired (T12-B); never call the 410 endpoint.
+    setError("legacy 停止已退役（T12-B，HTTP 410）；目标明确的系统停止请在遥操作页使用。");
   };
 
   const sliderValue = Number.isFinite(Number(targetRad)) ? Number(targetRad) : 0;

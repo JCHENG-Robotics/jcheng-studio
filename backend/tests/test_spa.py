@@ -69,3 +69,8 @@ def test_spa_shell_is_not_cached_but_assets_are(tmp_path: Path) -> None:
 
         asset = client.get("/assets/app.js")
         assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+        missing = client.get("/assets/missing-hash.js")
+        assert missing.status_code == 404
+        assert "immutable" not in missing.headers.get("cache-control", "")
+        assert "<title>studio</title>" not in missing.text

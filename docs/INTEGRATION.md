@@ -1,6 +1,6 @@
 # Integration — jcheng-studio
 
-> Status: **Experimental** as of 2026-11-27. v0.8.0 ports the frozen console
+> Status: **Experimental** as of 2026-12-16. v0.13.0 builds on the ported console
 > backend and UI, implements the read-only `/v1` REST and `/v1/ws/state`
 > clients, the M2a operator-session store, the M2b joint/gripper intent path
 > and the M3 offline replay. The 2026-11-27 authority-hardening pass removes
@@ -10,15 +10,15 @@
 
 ## 1. Admission and discovery
 
-The system reads `capability.yaml` and checks the admission fields. For v0.8.0
+The system reads `capability.yaml` and checks the admission fields. For v0.13.0
 it finds:
 
 | Field | Value | Meaning |
 |---|---|---|
 | `name` | `jcheng-studio` | application identity |
-| `version` | `0.7.0` | must match `VERSION` |
-| `contract.interfaces` | `>=0.2,<0.3` | pinned contract range |
-| `contract.contract_hash` | `bbaf1edc…7eb817e3` | must match the interfaces manifest |
+| `version` | `0.12.0` | must match `VERSION` |
+| `contract.interfaces` | `>=0.9,<0.10` | pinned contract range |
+| `contract.contract_hash` | `e2688e93…4cd74f` | must match the interfaces manifest |
 | `safety.class` | `observer` | intent forwarder; the system layer executes motion |
 | `safety.scopes` | `["arm", "gripper"]` | intent scopes; the Studio holds no authority |
 | `safety.requires_lease` | `true` | the operator supplies a system-issued lease; the Studio is never the lease holder |

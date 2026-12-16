@@ -10,12 +10,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from .errors import ServiceError
+from .origin import normalize_origin, origin_matches
 from .safety.lease import LeaseConflict, LeaseManager
 
 READ = {"state": "/api/state", "status": "/api/motion/status"}
 ACTIONS = frozenset({"connect", "heartbeat", "release", "move", "stop",
                         "pose_save", "pose_delete"})
-TTL_S = 90  # the page heartbeats every 10 s; 12 s expired under
+TTL_S = 90  # 2026-12-14: the page heartbeats every 10 s; 12 s expired under
 # background-tab timer throttling, which forced a re-connect after every move.
 GATEWAY_RATE_WINDOW_S = 1.1
 CAMERAS = frozenset({"rgb", "depth", "ir", "usb"})
@@ -46,9 +47,46 @@ def register_workstation(app: FastAPI, port: int | None) -> None:
                 return Response(payload, status_code=upstream.status, media_type=content_type,
                                 headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
         except (OSError, HTTPException) as exc:
+            if path.endswith("/execute"):
+                # The request may have reached the workstation before the
+                # connection failed; never report a motion as "not started".
+                raise ServiceError(
+                    "WORKSTATION_OUTCOME_UNKNOWN",
+                    "本机工作站执行结果未知，请核对状态后再操作",
+                    status_code=503,
+                ) from exc
             raise ServiceError("WORKSTATION_OFFLINE", "本机工作站无响应，请核对状态再操作", status_code=503) from exc
         finally:
             connection.close()
+
+    @staticmethod
+    def _parse_object(body: bytes | str) -> dict:
+        try:
+            value = json.loads(body)
+        except (TypeError, ValueError) as exc:
+            raise ServiceError("WORKSTATION_RESPONSE", "工作站响应格式无效", status_code=502) from exc
+        if not isinstance(value, dict):
+            raise ServiceError("WORKSTATION_RESPONSE", "工作站响应格式无效", status_code=502)
+        return value
+
+    @staticmethod
+    def _same_origin(request: Request) -> bool:
+        origin = normalize_origin(request.headers.get("origin"), allow_ws=False)
+        if origin is None:
+            return False
+        settings = getattr(request.app.state, "settings", None)
+        allowed = getattr(settings, "allowed_origins", ()) or ()
+        parsed = {normalize_origin(item, allow_ws=False) for item in allowed}
+        if origin in parsed:
+            return True
+        if request.headers.get("sec-fetch-site", "").lower() == "cross-site":
+            return False
+        return origin_matches(
+            request.headers.get("origin"),
+            scheme=request.url.scheme,
+            host_header=request.headers.get("host", ""),
+            allow_ws=False,
+        )
 
     @app.get(prefix + "/frame/{camera}")
     def frame(camera: str) -> Response:
@@ -76,14 +114,16 @@ def register_workstation(app: FastAPI, port: int | None) -> None:
     def command(action: str, payload: dict, request: Request) -> Response | dict:
         if action not in ACTIONS:
             raise ServiceError("WORKSTATION_ACTION", "未知工作站动作", status_code=404)
-        # LAN access is allowed (the owner operates the bench from the lab
-        # network); the same-origin check still blocks cross-site POSTs.
-        if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        # The loopback-only requirement was removed on 2026-12-14 so the page
+        # also works from the lab LAN addresses. The same-origin check stays
+        # and shares the normalised Origin/allowlist rules of the Studio auth
+        # layer (default ports and reverse proxies compare correctly).
+        if not _same_origin(request):
             raise ServiceError("WORKSTATION_ORIGIN", "操作须来自 Studio 同源页面", status_code=403)
         if action == "stop":
             return submit("stop", {})
         if action in {"pose_save", "pose_delete"}:
-            # Shared pose presets in the workstation service; no lease needed.
+            # Shared pose presets: a loopback JSON store, no lease needed.
             return submit(action, payload)
         try:
             session = str(UUID(request.headers.get("x-workstation-session", "")))
@@ -109,7 +149,7 @@ def register_workstation(app: FastAPI, port: int | None) -> None:
                     if connected.status_code != 200:
                         leases.release(lease.lease_id, session)
                         return connected
-                    receipt = json.loads(connected.body)
+                    receipt = _parse_object(connected.body)
                     if receipt.get("mode") != "CAN":
                         raise ServiceError("WORKSTATION_MODE", "未确认 CAN 模式", status_code=409)
                     if (receipt.get("safety") or {}).get("state") != "ARMED_IDLE":
@@ -128,7 +168,7 @@ def register_workstation(app: FastAPI, port: int | None) -> None:
             preview = submit("prepare", payload)
             if preview.status_code != 200:
                 return preview
-            token = json.loads(preview.body).get("token")
+            token = _parse_object(preview.body).get("token")
             # Validation and execution each acquire a native lease and make
             # fresh safety checks. Keep their bursts in separate gateway windows.
             sleep(GATEWAY_RATE_WINDOW_S)

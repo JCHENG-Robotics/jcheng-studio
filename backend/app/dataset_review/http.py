@@ -11,6 +11,7 @@ from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 
 from .workflow import Workflow, WorkflowError
+from . import archive_store
 
 
 COOKIE = "studio_qc_access"
@@ -28,7 +29,7 @@ def login_key(presented, *, bridge):
     try:
         config = json.loads(Path(alias_file).read_text(encoding="utf-8"))
         alias, key = config["alias"], config["access_key"]
-        if (isinstance(alias, str) and alias and isinstance(key, str)
+        if (isinstance(alias, str) and alias.strip() and isinstance(key, str)
                 and re.fullmatch(r"[A-Za-z0-9_-]{43}", key)
                 and hmac.compare_digest(presented.encode(), alias.encode())):
             return key
@@ -136,6 +137,24 @@ def serve(handler, database, groups, preview, *, post=False, evidence=None):
         if operation == "capabilities":
             handler.send_json({"sharedReview": True})
             return
+        if operation == "media" and "sample" in query:
+            variant = query.get("variant")
+            digest = workflow.handle("image-media", key=key, local=local, session=session,
+                                     dataset=query["dataset"], identity=int(query["sample"]), camera=variant)
+            if not re.fullmatch(r"[a-f0-9]{64}", digest):
+                raise WorkflowError("图像校验记录无效", 409)
+            suffix = ".instances.png" if variant == "colored-mask" else ".png"
+            path = Path(os.getenv("STUDIO_REVIEW_STATE", Path(database).parent)) / "catalog-images" / (digest + suffix)
+            if path.is_symlink() or not path.is_file():
+                raise WorkflowError("图像缓存尚未就绪", 503)
+            content = path.read_bytes()
+            handler.send_response(200)
+            handler.send_header("Content-Type", "image/png")
+            handler.send_header("Cache-Control", "private, no-store")
+            handler.send_header("Content-Length", str(len(content)))
+            handler.end_headers()
+            handler.wfile.write(content)
+            return
         if operation in {"frame", "frame-media"}:
             result = workflow.handle(operation, key=key, local=local, session=session,
                                      dataset=query["dataset"], identity=int(query["id"]) if "id" in query else None,
@@ -176,6 +195,12 @@ def serve(handler, database, groups, preview, *, post=False, evidence=None):
             view = result["views"].get(camera)
             if not view:
                 raise WorkflowError("此视角的录像暂不可用", 404)
+            if dataset.startswith(archive_store.PREFIX):
+                try:
+                    path = archive_store.media(dataset, result["episode"], camera, result["fingerprint"])
+                except (ValueError, OSError, IndexError, KeyError, TypeError) as exc:
+                    raise WorkflowError("归档录像校验失败，已暂停播放", 409) from exc
+                return send_video(handler, path)
             if view.get("preview"):
                 path = view["preview"]
                 if not re.fullmatch(r"episode-media/(?:[\w-]+/)?[\w.-]+\.mp4", path):

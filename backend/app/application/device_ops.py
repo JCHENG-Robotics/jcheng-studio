@@ -47,12 +47,18 @@ STATUS_ORDER = (
 class DeviceOperations:
     """Resolve catalog entries into device payloads for the operator console."""
 
+    # The router serves capture independently of the active console.
+    capture_target_ids: frozenset[str] = frozenset()
+    vla_devices: frozenset[str] = frozenset()
+
     def devices(self) -> dict[str, Any]:
         catalog = self.device_catalog
         active_device_id = self.settings.device_id
-        features = self._capability_features()
+        # One gateway probe per request instead of one per binding/function.
+        probe_cache: dict[str, Any] = {}
+        features = self._capability_features(probe_cache)
         devices = [
-            self._resolve_device(device, active_device_id, features)
+            self._resolve_device(device, active_device_id, features, probe_cache)
             for device in catalog.devices
         ]
         summary = {
@@ -97,10 +103,26 @@ class DeviceOperations:
         return payload
 
     # ------------------------------------------------------------------ helpers
-    def _capability_features(self) -> dict[str, dict[str, Any]]:
+    @staticmethod
+    def _cached(
+        cache: dict[str, Any] | None,
+        key: str,
+        loader: Any,
+    ) -> Any:
+        if cache is None:
+            return loader()
+        if key not in cache:
+            cache[key] = loader()
+        return cache[key]
+
+    def _capability_features(
+        self, probe_cache: dict[str, Any] | None = None
+    ) -> dict[str, dict[str, Any]]:
         return {
             feature["id"]: feature
-            for feature in self.capabilities().get("features", [])
+            for feature in self.capabilities(probe_cache=probe_cache).get(
+                "features", []
+            )
         }
 
     def _resolve_device(
@@ -108,12 +130,15 @@ class DeviceOperations:
         device: DeviceEntry,
         active_device_id: str,
         features: dict[str, dict[str, Any]],
+        probe_cache: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         active = device.id == active_device_id
-        binding = self._binding(device, active, active_device_id)
+        binding = self._binding(device, active, active_device_id, probe_cache)
         binding.setdefault("note", device.binding_note)
         functions = [
-            self._resolve_function(device, function, binding, active, features)
+            self._resolve_function(
+                device, function, binding, active, features, probe_cache
+            )
             for function in device.functions
         ]
         capability_status = self._capability_status(device, binding, active)
@@ -173,8 +198,13 @@ class DeviceOperations:
         device: DeviceEntry,
         active: bool,
         active_device_id: str,
+        probe_cache: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         kind = device.binding_kind
+        if kind == "thor_monitor":
+            if "thor" in self.capture_target_ids:
+                return {"kind": kind, "status": READ_ONLY, "detail": device.binding_note}
+            return {"kind": kind, "status": NOT_CONFIGURED, "detail": "未配置 Thor 采集服务。"}
         if kind == "agx_nrp":
             return {"kind": kind, "status": READ_ONLY, "detail": device.binding_note}
         if kind == "local_workstation":
@@ -213,7 +243,7 @@ class DeviceOperations:
                 "detail": "Legacy 模式；legacy 运动默认禁用。",
             }
         if kind == "gateway_v1":
-            probe = self.gateway_v1_status()
+            probe = self._cached(probe_cache, "gateway_v1", self.gateway_v1_status)
             if not probe.get("configured"):
                 return {
                     "kind": kind,
@@ -267,9 +297,10 @@ class DeviceOperations:
         binding: dict[str, str],
         active: bool,
         features: dict[str, dict[str, Any]],
+        probe_cache: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         status, detail = self._function_status(
-            device, function, binding, active, features
+            device, function, binding, active, features, probe_cache
         )
         payload = function.to_public_dict()
         payload.update({"status": status, "detail": detail})
@@ -285,6 +316,7 @@ class DeviceOperations:
         binding: dict[str, str],
         active: bool,
         features: dict[str, dict[str, Any]],
+        probe_cache: dict[str, Any] | None = None,
     ) -> tuple[str, str]:
         if function.implementation == "planned":
             phase = f"（{function.phase}）" if function.phase else ""
@@ -293,6 +325,12 @@ class DeviceOperations:
             return AVAILABLE, "工作区已注册；实时可用性与安全状态见面板。"
         if function.access == "static":
             return AVAILABLE, "设备档案为只读快照，不需要运行时接入。"
+        if function.id == "vla":
+            if device.id in self.vla_devices:
+                return AVAILABLE, "已登记推理主机。权重和实机准入状态见 VLA 页面。"
+            return NOT_CONFIGURED, "请使用已配置推理主机的 Studio 局域网入口。"
+        if device.binding_kind == "thor_monitor":
+            return binding["status"], binding["detail"]
         if device.binding_kind == "agx_nrp":
             if function.id == "control":
                 return AVAILABLE, "实机转发和租约状态见机器人控制页。"
@@ -319,7 +357,9 @@ class DeviceOperations:
                             NOT_CONFIGURED,
                             "PiPER 回放未启用；设置 ARMPI_PIPER_REPLAY=1 并配置 /v1 网关。",
                         )
-                    probe = self.gateway_v1_status()
+                    probe = self._cached(
+                        probe_cache, "gateway_v1", self.gateway_v1_status
+                    )
                     if not probe.get("configured"):
                         return (
                             NOT_CONFIGURED,
@@ -367,7 +407,7 @@ class DeviceOperations:
                 "status": PLANNED,
                 "detail": "身份门禁未通过；能力仅为厂商公开事实。",
             }
-        if not active:
+        if not active and device.binding_kind != "thor_monitor":
             return {
                 "status": NOT_CONNECTED,
                 "detail": f"本后端未绑定 {device.display_name}。",

@@ -3,7 +3,9 @@
 // Vite inlines every VITE_* value into the client bundle. These names are
 // public build inputs, never a place for a gateway token, password or private
 // key. This check runs as `prebuild`, before `vite build` writes dist/.
-const SENSITIVE = /^VITE_.*(KEY|TOKEN|SECRET|PASSWORD|PRIVATE|CREDENTIAL).*$/i;
+// Match whole underscore-separated words after VITE_ so legitimate public
+// names such as VITE_PRIVATE_ROUTE or VITE_KEYBOARD_LAYOUT still build.
+const SENSITIVE = /^VITE_.*(^|_)(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)(_|$).*$/i;
 
 const offending = Object.keys(process.env).filter(
   (name) => SENSITIVE.test(name) && String(process.env[name] ?? "").trim() !== "",

@@ -87,6 +87,48 @@ def test_switch_changes_the_active_console(settings: Settings, clock) -> None:
         assert again.json()["previous_device_id"] == "agilex.piper-x"
 
 
+def test_unknown_initial_console_is_a_startup_error(settings: Settings, clock) -> None:
+    consoles = _mock_consoles(settings.db_path.parent)
+    with pytest.raises(ValueError, match="unknown console device"):
+        create_router_app(
+            settings=settings,
+            consoles_path=consoles,
+            initial_device="agilex.piper.x",
+            clock=clock,
+        )
+
+
+def test_teleop_stop_is_not_fenced_by_device_context(settings: Settings, clock) -> None:
+    consoles = _mock_consoles(settings.db_path.parent)
+    with _router_client(settings, clock, consoles) as client:
+        # No X-Studio-Device / X-Studio-Context headers: a stop must still
+        # reach the active child instead of returning DEVICE_CONTEXT_REQUIRED.
+        response = client.post("/api/teleop/stop", json={"operator_id": "op"})
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "SYSTEM_STOP_DISABLED"
+
+
+def test_stale_read_is_rejected_after_console_switch(settings: Settings, clock) -> None:
+    consoles = _mock_consoles(settings.db_path.parent)
+    with _router_client(settings, clock, consoles) as client:
+        before = client.get("/api/consoles").json()
+        old = {
+            "X-Studio-Device": before["active_device_id"],
+            "X-Studio-Context": before["context"],
+        }
+        assert client.get("/api/state", headers=old).status_code == 200
+        switched = client.post(
+            "/api/active-device",
+            json={"device_id": "agilex.piper-x", "confirm": True},
+        )
+        assert switched.status_code == 200
+        stale = client.get("/api/state", headers=old)
+        assert stale.status_code == 409
+        assert stale.json()["error"]["code"] == "DEVICE_CONTEXT_CHANGED"
+        # A headless read without context headers keeps working.
+        assert client.get("/api/state").status_code == 200
+
+
 def test_unknown_console_is_rejected(settings: Settings, clock) -> None:
     consoles = _mock_consoles(settings.db_path.parent)
     with _router_client(settings, clock, consoles) as client:
@@ -259,9 +301,7 @@ def test_switch_from_piper_without_reachable_gateway(
             lambda: {"enabled": True, "reachable": False},
         )
         result = client.post("/api/active-device", json={"device_id": "rokae.ar5", "confirm": True})
-        if gateway_configured:
-            assert result.status_code == 409
-            assert result.json()["error"]["details"]["reason"] == "STATUS_UNKNOWN"
-        else:
-            assert result.status_code == 200, result.text
-            assert result.json()["active_device_id"] == "rokae.ar5"
+        # Whether or not a gateway URL is configured, an unreachable gateway
+        # has no in-flight motion and must not block switching consoles.
+        assert result.status_code == 200, result.text
+        assert result.json()["active_device_id"] == "rokae.ar5"

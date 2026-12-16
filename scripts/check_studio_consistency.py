@@ -150,6 +150,20 @@ def check_current_docs() -> None:
         fail("README.md does not name JCHENG Studio")
     if "jcheng-interfaces` v0.8.0" in readme:
         fail("README.md still presents interfaces v0.8.0 as the current pin")
+    # Current status headers must name the product version from VERSION.
+    product = read(ROOT / "VERSION").strip()
+    for doc in (
+        "docs/ARCHITECTURE.md",
+        "docs/INTEGRATION.md",
+        "ROADMAP.md",
+        "ACCEPTANCE.md",
+    ):
+        head = "\n".join(read(ROOT / doc).splitlines()[:12])
+        if product not in head:
+            fail(f"{doc} status header does not name the current VERSION {product}")
+    catalog = read(ROOT / "configs" / "devices" / "catalog.yaml")
+    if re.search(r"^\s+- id: teach\s*$", catalog, re.MULTILINE):
+        fail("configs/devices/catalog.yaml still advertises the retired teach surface")
 
 
 def check_findings_ledger() -> None:

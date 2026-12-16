@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { createSessionId } from "../../session";
+import { httpRequest } from "../../api/http";
 import { Button, Card, KeyValue, StatusChip } from "../../components/ui";
 
 type Axis = { axis: number; angle_deg: number; max_angle_deg: number; current_limit_raw: number | null };
@@ -7,23 +9,24 @@ type Action = "connect" | "heartbeat" | "release" | "stop" | "position" | "curre
 const names = ["手指 1", "手指 2", "手指 3", "旋转轴"];
 
 async function simulationRequest(session: string, lease: string, action?: Action, body: object = {}, keepalive = false) {
-  const response = await fetch(`/api/router/dexhand-sim/${action ?? "state"}`, {
-    method: action ? "POST" : "GET",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Workstation-Session": session,
-      "X-Workstation-Lease": lease,
-    },
-    body: action ? JSON.stringify(body) : undefined,
-    keepalive,
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error?.message ?? "离线请求未被接受");
-  return result as Snapshot;
+  try {
+    return await httpRequest<Snapshot>(`/api/router/dexhand-sim/${action ?? "state"}`, {
+      method: action ? "POST" : "GET",
+      headers: {
+        "X-Workstation-Session": session,
+        "X-Workstation-Lease": lease,
+      },
+      body: action ? body : undefined,
+      keepalive,
+    });
+  } catch (error) {
+    const message = error instanceof Error && !/^HTTP \d+$/.test(error.message) ? error.message : "";
+    throw new Error(message || "离线请求未被接受");
+  }
 }
 
 export function DexHandOfflineControl() {
-  const [session] = useState(() => crypto.randomUUID());
+  const [session] = useState(createSessionId);
   const [lease, setLease] = useState("");
   const [sample, setSample] = useState<Snapshot>();
   const [axis, setAxis] = useState(1);

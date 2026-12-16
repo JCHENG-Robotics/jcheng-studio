@@ -50,11 +50,13 @@ class AgxNrpClient:
         episode = payload.get("episode")
         phase = episode.get("state") if fresh and isinstance(episode, dict) else None
 
+        reason = payload.get("reason")
         software_estop = safety.get("software_estop")
         return {
             "workbench_url": self.workbench_url,
             "connected": connected,
             "stale": not fresh,
+            "reason": reason[:128] if isinstance(reason, str) else None,
             "as_of": as_of if isinstance(as_of, str) else None,
             "software_estop": software_estop
             if software_estop in ("NORMAL", "LATCHED", "RESET_READY") else None,

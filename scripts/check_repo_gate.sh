@@ -36,6 +36,12 @@ for f in \
   docs/MIGRATION.md \
   docs/PRD.md \
   docs/GATEWAY_V1.md \
+  docs/LAN_WORKBENCH.md \
+  docs/CAPTURE.md \
+  docs/DEVICE_WORKSPACES.md \
+  docs/PIPER_REPLAY.md \
+  docs/CONFIGURATION.md \
+  docs/TERMINOLOGY.md \
   docs/legacy/README.md \
   backend/pyproject.toml \
   backend/tests/fixtures/armpi_ultra_test.urdf \

@@ -192,7 +192,6 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
     }
   }
 
-  const observationOnly = target === "orin-ckw" || target === "titan-agx" || target === "orin-ti5robot";
   return <CaptureConsole ercsCapture={target === "titan-agx"} singleArmObservation={target === "orin-ti5robot"} singleWrist={target === "thor" || target === "orin-ti5robot"} handCamera={target === "orin-ckw"}
     detail={target === "orin-ckw" ? "本机 · ckw · PiPER 单臂 + 灵巧手" : label ? `采集主机 · ${label}` : undefined} heading={waiting ? "正在读取采集状态" :
     sessionEnded ? "收尾已完成" : "采集服务当前不可用"}
@@ -201,13 +200,13 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
     notice={notice} actions={{
       refresh,
       connect: () => {
-        if (observationOnly || window.confirm("连接设备会使能从臂并可能产生运动。确认本次采集已获现场授权、工作区清空后继续。")) {
+        if (window.confirm("连接设备会使能从臂并可能产生运动。确认本次采集已获现场授权、工作区清空后继续。")) {
           void send(api.captureConnect, "采集设备已连接。", (state) =>
             !state.connected && canEditCapture(state) && !state.problems?.length, isIdle);
         }
       },
       disconnect: () => {
-        if (observationOnly || window.confirm("断开采集会话后，从臂可能仍保持力矩。确认断开？")) {
+        if (window.confirm("断开采集会话后，从臂可能仍保持力矩。确认断开？")) {
           void send(api.captureDisconnect, "采集设备已断开。", canDisconnect, (next) => !next.connected);
         }
       },
@@ -220,7 +219,7 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
       pause: () => void send(api.capturePause, "已暂停跟随。", (state) =>
         state.connected && (isRecording(state) || isTeaching(state)) && !isFinalizing(state), isIdle),
       start: (task, datasetKind) => {
-        if (observationOnly || window.confirm("开始录制可能启动主从臂跟随。确认现场允许后继续。")) {
+        if (window.confirm("开始录制可能启动主从臂跟随。确认现场允许后继续。")) {
           void send(() => api.captureStartEpisode(task, datasetKind), "已开始录制。", (state) =>
             (isIdle(state) || isTeaching(state)) && canRecord(state) &&
             (datasetKind !== "dual" || state.teleop?.ready === true), isRecording);

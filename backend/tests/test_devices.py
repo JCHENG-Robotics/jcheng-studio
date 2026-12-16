@@ -33,6 +33,7 @@ def test_catalog_covers_the_pivot_devices() -> None:
         "agilex.piper-x",
         "agilex.piper-x-dexhand021s",
         "rokae.ar5",
+        "agilex.piper-x-thor",
     )
     piper = catalog.get_device("agilex.piper-x")
     assert piper is not None
@@ -55,10 +56,12 @@ def test_catalog_covers_the_pivot_devices() -> None:
     assert start_pose["joint4"] == pytest.approx(34.614)
     view_pose = dict(piper.poses[1].joints_deg)
     assert view_pose["joint3"] == pytest.approx(-20.0)
+    # The retired /teach page is not advertised; the capture workbench is a
+    # top-level workspace, not a per-device function.
     assert [function.id for function in piper.functions] == [
         "overview",
         "joints",
-        "teach",
+        "vla",
         "replay",
         "diagnostics",
         "profile",
@@ -81,6 +84,7 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
         "agilex.piper-x",
         "agilex.piper-x-dexhand021s",
         "rokae.ar5",
+        "agilex.piper-x-thor",
     }
 
     combo = devices["agilex.piper-x-dexhand021s"]
@@ -103,9 +107,7 @@ def test_device_api_keeps_every_surface_visible(client) -> None:
     # Static profile is readable without a runtime; every live surface says why.
     assert piper_functions["profile"]["status"] == "available"
     assert piper_functions["overview"]["status"] == "not_connected"
-    # teach is now a live surface (capture service surface); with no capture
-    # service configured in this mock deployment it reports not_connected.
-    assert piper_functions["teach"]["status"] == "not_connected"
+    assert "teach" not in piper_functions
     assert piper_functions["replay"]["status"] == "planned"
 
     agx = devices["rokae.ar5"]

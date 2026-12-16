@@ -1,0 +1,15 @@
+{
+  "id": "smoke-20261216T080204Z",
+  "name": "smoke-20261216T080204Z",
+  "valid": true,
+  "point_count": 5,
+  "duration_s": 8.0,
+  "source": {
+    "kind": "smoke_plan",
+    "dataset": "",
+    "episode": null,
+    "task": "system-path smoke replay",
+    "unit": "rad"
+  },
+  "points_sha256": "sha256:8e055caf90d342dc5038f724b07ef1027e7840fe30a4e2f0c29c008adb7c725e"
+}

@@ -1,14 +1,20 @@
+import { useAuth } from "../components/AuthGate";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { integrated } from "../workbenchNavigation";
+import { httpRequest } from "../api/http";
+import { BatchDestination } from "../features/dataset-qc/CaptureBatches";
 import { QcWorkspace } from "../features/dataset-qc/QcWorkspace";
-import { sampleSnapshot } from "../features/dataset-qc/fixture";
 import { snapshotSchema, type QcSnapshot } from "../features/dataset-qc/model";
 
-export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
+export function DataReview({ snapshot, onSnapshotChange }: {
   snapshot?: QcSnapshot;
   onSnapshotChange: (snapshot: QcSnapshot) => void;
 }) {
   const [error, setError] = useState("");
+  const collector = useAuth().actor?.role === "collector";
+  const back = collector ? "/data-review?view=batches" : "/data-review?view=catalog";
+  const label = collector ? "返回采集批次" : "返回数据总库";
   const [search] = useSearchParams();
   const batch = search.get("batch");
   const episodeParam = search.get("episode");
@@ -20,12 +26,12 @@ export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
     if (!showThor) return;
     const request = new AbortController();
     setThorError("");
-    fetch(`/_studio-lan/thor-datasets/${batch}.json`, { signal: request.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error("batch");
-        return response.json();
+    httpRequest<unknown>(`/_studio-lan/thor-datasets/${batch}.json`, { signal: request.signal })
+      .then((data) => {
+        const parsed = snapshotSchema.parse(data);
+        if (parsed.dataset.id !== batch) throw new Error("batch");
+        if (!request.signal.aborted) setThor(parsed);
       })
-      .then((data) => setThor(snapshotSchema.parse(data)))
       .catch(() => {
         if (!request.signal.aborted) setThorError("无法加载 Thor 批次。刚转换的批次请等入库后刷新。");
       });
@@ -45,25 +51,52 @@ export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
       setError("无法读取质检快照。请选择兼容的 JSON 文件。");
     }
   }
+  const localImport = batch === "task-f" && !collector;
+  if (localImport && !snapshot) return <main className="qc-main">
+    <h1>Task F · 导入质检快照</h1>
+    <p>选择本地 JSON 文件进行只读回放。快照不会写入共享总库或创建审核任务。</p>
+    <input aria-label="导入质检快照" type="file" accept="application/json,.json" onChange={event => void importSnapshot(event)} />
+    {error && <p className="qc-alert" role="alert">{error}</p>}
+    <Link to={back}>{label}</Link>
+  </main>;
+  if (search.has("batch") && !showThor && !localImport) return <main className="qc-main">
+    <p role="alert">无法识别此采集批次。请核对批次编号。</p>
+    <Link to={back}>{label}</Link>
+  </main>;
   if (showThor && thor?.dataset.id !== batch) return <main>
-    <Link to="/data-review">返回数据审查工作台</Link>
+    <Link to={back}>{label}</Link>
     <p role="status">{thorError || "正在读取 Thor 批次…"}</p>
   </main>;
-  const initialEpisode = showThor && thor?.episodes.some((episode) => episode.id === requestedEpisode)
+  const source = showThor ? thor : snapshot;
+  const initialEpisode = (showThor || localImport) && source?.episodes.some((episode) => episode.id === requestedEpisode)
     ? requestedEpisode : undefined;
-  return <QcWorkspace snapshot={showThor && thor ? thor : snapshot} homeTo="/" initialEpisode={initialEpisode}
-    initialPage={initialEpisode !== undefined ? "episodes" : search.get("tab") === "database" ? "database" : undefined}
+  if ((showThor || localImport) && episodeParam !== null && initialEpisode === undefined) return <main className="qc-main">
+    <p role="alert">该批次没有指定的回合。</p>
+    <Link to={`/data-review?batch=${batch}`}>返回该批次</Link>
+  </main>;
+  const archive = integrated() && (showThor || localImport);
+  if (!source) return <main className="qc-main">
+    <h1>数据质检</h1>
+    <p role="status">尚未选择质检快照或批次。请从数据总库进入，或导入本地质检快照。</p>
+    {error && <p className="qc-alert" role="alert">{error}</p>}
+    <label className="qc-button qc-import-snapshot">导入快照
+      <input aria-label="导入质检快照" type="file" accept="application/json,.json" onChange={(event) => void importSnapshot(event)} />
+    </label>
+    <Link to={back}>{label}</Link>
+  </main>;
+  return <QcWorkspace archive={archive} snapshot={source} homeTo="/" initialEpisode={initialEpisode}
+    initialPage={archive || initialEpisode !== undefined ? "episodes" : (search.get("tab") === "database" || search.get("view") === "catalog") ? "database" : undefined}
     captureLink={<>
-      {showThor && <Link className="qc-button" to="/data-review?tab=database">返回数据总库</Link>}
+      {(showThor || localImport) && <Link className="qc-button" to={back}>{label}</Link>}
       <Link className="qc-button" to="/data-review/ckw">本机 ckw 回合审核</Link>
-      <Link className="qc-button" to="/capture-workbench">数据采集工作台</Link>
+      <Link className="qc-button" to={showThor ? "/capture-workbench?target=thor" : "/capture-workbench"}>数据采集工作台</Link>
     </>}
     headerExtra={<>
       {!showThor && <label className="qc-button qc-import-snapshot">导入快照
         <input aria-label="导入质检快照" type="file" accept="application/json,.json" onChange={(event)=>void importSnapshot(event)}/>
       </label>}
-      <Link className="qc-button" to="/">设备选择</Link>
+      {!collector && <Link className="qc-button" to="/">设备选择</Link>}
     </>}
-    banner={error ? <p className="qc-alert" role="alert">{error}</p> : null}
+    banner={archive && showThor && thor ? <BatchDestination batch={thor.dataset.id} revision={thor.dataset.revision} /> : error ? <p className="qc-alert" role="alert">{error}</p> : null}
   />;
 }

@@ -1,0 +1,66 @@
+{
+  "stop_request_epoch": 1797408167.7440238,
+  "stop_http": 200,
+  "stop_elapsed_s": 0.546,
+  "stop_response_accepted": true,
+  "samples": 15,
+  "safety_states_seen": [
+    "ARMED_IDLE",
+    "MOTION_ACTIVE",
+    "STOP_LATCHED"
+  ],
+  "motion_active_seen": true,
+  "pose_at_stop_rad": [
+    0.00747,
+    0.137933,
+    -0.035762,
+    0.059202,
+    0.0,
+    -0.055589
+  ],
+  "pose_final_rad": [
+    0.00747,
+    0.137933,
+    -0.035762,
+    0.059202,
+    0.0,
+    -0.055589
+  ],
+  "max_post_stop_delta_deg": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "max_post_stop_delta_deg_max": 0.0,
+  "first_sample_rad": [
+    -0.010926,
+    0.137933,
+    -0.035762,
+    0.059202,
+    0.0,
+    -0.055589
+  ],
+  "last_sample_rad": [
+    0.00747,
+    0.137933,
+    -0.035762,
+    0.059202,
+    0.0,
+    -0.055589
+  ],
+  "motion_span_deg": [
+    1.054,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "post_stop_safety": "STOP_LATCHED",
+  "post_stop_stop_latched": true,
+  "reset_state": "DISARMED",
+  "reset_gravity_generation": 3
+}

@@ -1,6 +1,10 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (console port + M1a REST +
+> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (historical).
+> Product version is 0.13.0 as of 2026-12-16: its supervised replay acceptance
+> passed at L5 on 2026-12-16 (one follower arm, one supervised session), while
+> the 0.12.0 LAN/review/navigation additions are offline/mock verified only.
+> The 2026-12-11 pass covered: console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
@@ -35,7 +39,7 @@
 
 ## Offline PiPER X diagnostics (2026-12-08)
 
-The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) reports a successful production build, 14 frontend unit tests, 366 backend tests and 16 mock browser tests. The viewer displays recorded evidence and adds no hardware or calibration acceptance.
+The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) reports a successful production build, the frontend unit tests, the backend test suite and 16 mock browser tests. The viewer displays recorded evidence and adds no hardware or calibration acceptance.
 
 ## Verification re-run (2026-12-11)
 
@@ -45,17 +49,73 @@ with the data-collection inventory and PiPER teaching pages retired (#57). All
 are offline/mock only; no hardware, capture session, real gateway or
 workstation service was opened.
 
-Locally re-run on 2026-12-11: repository gate OK; 15 root/contract tests; 383
-backend tests; 14 frontend unit tests; production build succeeded (index
+Locally re-run on 2026-12-11: repository gate OK; the root contract/no-hardware tests; 383
+backend tests; the frontend unit tests; production build succeeded (index
 566.97 kB / 169.03 kB gzip; the >500 kB chunk warning remains); consistency,
 build-secret and gate-logic checks OK. The mock browser E2E suite ran in this
 environment: **16/16 passed** (Chromium available this round, unlike the
 2026-12-10 inconclusive run). Replay execution remains refused
 (`REPLAY_CONTRACT_INVALID`, ST-23). No calibration or motion claim changes.
 
-## PiPER review snapshots and DexHand feedback (2026-12-15)
+## Verification re-run (2026-12-16)
 
-[Studio #72](https://github.com/JCHENG-Robotics/jcheng-studio/pull/72) preserves structured PiPER mappings and evidence digests in review snapshots and keeps diagnostic snapshots pending for training. Verification used the offline 000003 index and two simulated Thor snapshot shapes. [Studio #71](https://github.com/JCHENG-Robotics/jcheng-studio/pull/71) adds idle DexHand feedback recovery. The PR records manual feedback restoration on the affected bench and 36 offline tests of the patch. Automatic recovery on hardware, other firmware and production deployment remain unverified. The separate bench path remains under ecosystem motion-authority review. The snapshot PR reports 16 repository gate tests and 22 frontend tests passed, with a successful frontend build. Its evidence scope is snapshot import and serialization.
+Fifteen commits landed after the 2026-12-11 sync (#62): 0.12.0 release
+candidate (#78), LAN capture intake/shared review/release validation (#74),
+PiPER capture evidence in snapshots (#72), navigation/entry unification
+(#67, #75, #76), the real PiPER X + DexHand021 S bench workstation and its
+scope/re-arm updates (#69, #70, #71), review remediation (#77), 0.13.0
+candidate updates (#79), the failed replay preflight and ST-23 correction
+(#80), the passed supervised replay acceptance retry (#81), and the 0.13.0
+release (#82).
+
+Locally re-run on 2026-12-16 against this tree (offline/mock only):
+repository gate OK (17 root tests); backend suite **497 passed, 2 skipped**;
+frontend unit tests **35 passed**; production build succeeded (index
+430.38 kB / 136.13 kB gzip); gate-logic, build-secret and consistency checks
+OK; mock browser E2E **28/28 passed** plus the pose/task suite **4/4 passed**;
+offline workstation tests **37 passed**. The only new hardware claim is the
+separately authorized supervised replay acceptance recorded under `0.13.0`
+below; no other hardware, capture session, real gateway or production
+deployment is claimed.
+
+## 0.12.0 (2026-12-16)
+
+Offline/mock release-candidate increments; no physical motion, new recording
+or ecosystem deployment is claimed.
+
+- **#74 capture intake, shared review and release validation:** unified LAN
+  accounts, capture-batch registry, receipt-based intake, pinned shared-source
+  scanner registration, review progress/delivery tracking, training-
+  eligibility audit and reproducible/reversible LAN release activation. The
+  lab endpoint verification remains the 2026-12-13 record; it issued no
+  physical motion, new recording, conversion or review writes.
+- **#72 PiPER capture evidence in snapshots:** Studio review snapshots keep
+  PiPER capture metadata, structured joint mappings and evidence digests.
+  [Studio #72](https://github.com/JCHENG-Robotics/jcheng-studio/pull/72) checked
+  the offline 000003 index and two simulated Thor snapshot shapes. Diagnostic
+  snapshots retained their pending status for training.
+- **#71 DexHand feedback re-arm:** the workstation service re-sends the two
+  documented non-motion configuration frames when no `0x281` feedback arrives
+  for 3 s (at most once every 5 s, never while moving). The bench behavior it
+  addresses is scoped to the PR #69/#70 bench record. [Studio #71](https://github.com/JCHENG-Robotics/jcheng-studio/pull/71)
+  records manual feedback restoration on the affected bench. Automatic
+  recovery was verified offline.
+- **#67, #75, #76 navigation and entry unification:** legacy Studio entry
+  points route through one signed-in workspace with stable task links and
+  consistent navigation spacing/typography.
+- **#77 review remediation:** replay/auth/router/LAN/workstation/UI defects
+  fixed; replay command aligned with the published v0.9.0 `MotionCommand`
+  schema (real finite-difference derivatives, no non-contract `holder`);
+  backend route and frontend type/CSS modules split; site tables externalized
+  and CI gates/docs synced.
+- **#78:** 0.12.0 release candidate prepared.
+
+## 2026-12-16 review remediation
+
+Offline review-driven fixes: replay command aligned to the published v0.9.0 schema
+(real derivatives, no holder), replay/auth/router/LAN/workstation/UI defects fixed,
+docs/pins/CI gates synced. Replay remains mock-verified only; hardware acceptance
+is separate. Details in CHANGELOG and the ST-23 decision record.
 
 ## PiPER X and DexHand bench evidence (2026-12-14)
 
@@ -97,7 +157,7 @@ The branch PR records a successful production frontend build, 14 frontend tests,
 ## Verification re-run (2026-12-10)
 
 No commit after the 2026-12-09 docs sync. Locally re-run on 2026-12-10:
-repository gate OK; 15 root/contract tests; 366 backend tests; 14 frontend unit
+repository gate OK; the root contract/no-hardware tests; the backend test suite; 14 frontend unit
 tests; production build succeeded (JS 562.72 kB / 166.36 kB gzip);
 consistency, build-secret and gate-logic checks OK. The 16-spec mock browser
 E2E suite is **Inconclusive** in this environment: Playwright's Chromium is
@@ -253,7 +313,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 |---|---|---|---|---|
 | Repository gate | `bash scripts/check_repo_gate.sh` | L0 | pass | `evidence/20261127_capabilities/gate.txt` |
 | Unit tests (manifest, document set, no-hardware scan) | `python3 -m pytest -q tests` | L1 | pass (13 tests) | `tests/` |
-| Backend suite | `backend/.venv/bin/python -m pytest backend/tests` | L1 | pass (383 tests, local run 2026-12-11) | `backend/tests/` |
+| Backend suite | `backend/.venv/bin/python -m pytest backend/tests` | L1 | pass (497 passed / 2 skipped, local run 2026-12-16; 383 tests on 2026-12-11) | `backend/tests/` |
 | T12-A/T12-B retirement | `pytest backend/tests/test_simulation_decoupling.py backend/tests/test_legacy_motion_disabled.py` | L1–L2 | pass, mock — 410 `LEGACY_MOTION_DISABLED`, no hardware transport, Mock invariants | `docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json` |
 | Frontend production build | `npm run build` in `frontend/` | L0 | pass | `evidence/20261127_capabilities/frontend-build.txt` |
 | Mock HTTP API | covered by the backend suite | L2 | pass (mock only) | `backend/tests/` |
@@ -279,7 +339,11 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | Data capture and review workbenches (#59) | `backend/tests/`; `frontend/src/features/dataset-qc/`; build | L1/L2 | pass (mock/offline, 2026-12-11): routes, capture targets, review store and build | `docs/DATASET-QC-PREVIEW.md`; `backend/app/api/ckw_review.py` |
 | PiPER X + DexHand021 S local workstation (#60) | `backend/tests/test_devices.py`; build | L1 | pass (mock/offline, 2026-12-11): catalog binding, fixed allowlist, same-origin and body bounds | `backend/app/workstation.py`; `configs/devices/catalog.yaml` |
 | Unified styling and page retirement (#57) | production build | L0 | pass (build, 2026-12-11): inventory and teaching pages removed, links redirect | `frontend/src/App.tsx`; `frontend/src/workbench-theme.css` |
-| Playwright browser E2E (mock suite) | `npx playwright test` | L2/L3 | pass (16/16, local run 2026-12-11; mock only) | `frontend/e2e/` |
+| Playwright browser E2E (mock suite) | `npx playwright test` | L2/L3 | pass (28/28 mock + 4/4 pose/task, local run 2026-12-16; 16/16 on 2026-12-11; mock only) | `frontend/e2e/` |
+| Frontend unit tests | `npm test` | L1 | pass (35 passed, local run 2026-12-16) | `frontend/src/` |
+| 0.12.0 LAN capture intake, shared review and release validation (#74) | `backend/tests/`; `tests/test_lan_release.py`; frontend tests | L1/L2 | pass (mock/offline, 2026-12-16) | `backend/app/lan/`; `backend/app/dataset_review/`; `backend/app/review_intake/`; `tools/studio/lan_release.py`; [`docs/LAN_WORKBENCH.md`](docs/LAN_WORKBENCH.md) |
+| Studio navigation and entry unification (#67, #75, #76) | frontend build/tests; `backend/tests/test_studio_entry.py` | L0/L1 | pass (mock/offline, 2026-12-16) | `frontend/src/workbenchNavigation.ts`; `frontend/e2e/workbench.spec.ts` |
+| PiPER X + DexHand021 S bench workstation service (#69, #70, #71) | `python3 -m pytest tools/workstation/test_workstation_offline.py` (or unittest) | L1 | pass (37 offline tests, 2026-12-16); bench record is PR #69/#70 (tested bench, 2026-12-14), no evidence bundle in this repository | `tools/workstation/`; [`tools/workstation/README.md`](tools/workstation/README.md) |
 | Legacy gateway integration | — | L2/L3 | not exercised | — |
 | Hardware | first real capture session, 2026-11-30 | L5 | Partially verified; one 63.6 s episode + one excluded test episode + conversion | `evidence/20261130_piper_capture_session/` |
 | Hardware | first supervised PiPER replay and stop test, 2026-11-29 | L5 | Partially verified; physical stop unverified; post-stop pose outside the envelope | `jcheng-system/e2e/reports/20261129_piper_replay/` |
@@ -289,6 +353,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | Hardware | real-gateway auto-lease smoke, 2026-11-30 | L5 | Partially verified; validate/execute/release per call, 8 s `COMPLETED`, bus-verified target, ≤0.08 deg from the start; the deployed gateway was still contract v0.3.0 | `evidence/20261130_piper_auto_lease/` |
 | Hardware | M2b joint step on the real PiPER gateway, 2026-12-01 | L5 | Verified (one supervised run); j1 +0.05 rad / 3.0 s, `COMPLETED`, bus verified, final pose inside the envelope | `evidence/20261201_piper_m2b_step/` |
 | Hardware | M4 supervised hardware acceptance, 2026-12-01 | L5 | Verified (one supervised run); j1 +0.03 rad / 3.0 s via the Studio, auto lease `lease-52f8bce1e81b`, `COMPLETED`, bus verified, system evidence `ev-8a2ab07f38b6`, stop latch armed but not triggered | `evidence/20261201_piper_m4/` |
+| Hardware | Supervised replay acceptance, 2026-12-16 | L5 | Verified (one supervised session on one follower arm): first preflight failed `NOT_LEASE_HOLDER` with no motion; retry after `jcheng-system` PR #168 passed with 8 s smoke `COMPLETED` / `bus_verified=true` and in-flight Studio stop `STOP_LATCHED` + `ABORTED`, sampled post-stop delta 0.0°, reset to `DISARMED`; software stop, not a physical e-stop; no gripper/payload; `UNKNOWN` recovery not triggered | `evidence/20261216_piper_replay_v013_acceptance/`; `evidence/20261216_piper_replay_v013_hardware_acceptance/` |
 | CI | `.github/workflows/ci.yml` jobs `studio-gate`, `console-tests`, `frontend-build` | L0/L1 | Verified (`studio-ci`, 2026-12-02 run [46828699624](https://github.com/JCHENG-Robotics/jcheng-studio/actions/runs/46828699624)) | GitHub Actions |
 
 ## 2. Verified claims
@@ -503,3 +568,56 @@ Offline only; no robot, CAN, DDS or SSH.
 - ST-23 decision material is in
   `docs/operations/ST-23-CONTRACT-DECISION.md`; replay execution remains
   refused pending the cross-repository decision and hardware acceptance.
+
+## 0.13.0 (2026-12-16)
+
+Offline increments (plus the separately authorized hardware replay acceptance
+below): scanner dependency pins bumped (`Pillow 13.0.0`, `pyarrow 23.0.1`),
+targeted accessibility/resilience fixes (keyboard event rows, modal Escape/
+focus handling, route-level error boundary retry), findings-ledger sync
+(ST-23 `FIXED_VERIFIED` after the supervised hardware acceptance below,
+ST-16 partial extraction note) and the supervised replay acceptance runbook
+(`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`). The acceptance reviewer
+sign-off remains pending. The 0.13.0 release commit (#82) promotes the
+changelog section; `VERSION` stays 0.13.0 and the `jcheng-interfaces` v0.9.0
+pin is unchanged.
+
+### Supervised replay acceptance attempt — 2026-12-16 (failed at preflight)
+
+Result: **Unverified** — the bounded hardware preflight failed before any
+motion. With separate operator authorization (cell clear, power cutoff
+reachable), the competing Orin NRP `piper_bridge` stopped, the gateway armed
+to `ARMED_IDLE`, and the Studio 0.13 candidate bound to the deployed v0.8.0
+gateway under a recorded contract override (`sha256:bbaf1edc…`; the v0.8.0
+and v0.9.0 `messages.v1.schema.json` files are byte-identical), the Studio
+smoke preflight returned HTTP 409 `INTENT_REJECTED` / `NOT_LEASE_HOLDER`.
+No operation was recorded, no execute was sent, `can_follower1` tx_packets
+were unchanged and the joint positions moved 0.0°. Root cause: the HTTP
+gateway requires `holder` (`require_holder=True`) while only the DDS runtime
+node binds it from `lease_id`; the published v0.9 `MotionCommand` schema
+forbids `holder`. Replay was refused at that point, and no motion occurred.
+Evidence:
+[`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md).
+Follow-up (completed the same day): jcheng-system PR #168 merged as `9011a28`;
+the gateway was rebuilt on v0.9.0 and the retry below passed.
+
+### Supervised replay acceptance retry — 2026-12-16 (passed)
+
+Result: **Verified (L5, one supervised session)**. After `jcheng-system` PR
+#168 merged as `9011a28` and the Orin gateway was rebuilt from main on the
+v0.9.0 contract (`sha256:e2688e93…`, standard handshake; no override), the
+Studio 0.13 candidate from merged main `f7cbe05` was armed by the operator and
+completed one 8 s 5-waypoint smoke trajectory: `COMPLETED`, `bus_verified=true`,
+message `bus verified final target`, operation `op_4534fc89a62ffd82`, automatic
+lease `holder=jcheng-studio` released. A second bounded smoke was stopped in
+flight through `POST /api/devices/agilex.piper-x/stop`: HTTP 200 in 0.546 s,
+`accepted=true`, safety `STOP_LATCHED` generation 2, execute `ABORTED` /
+`SAFETY_STOP_LATCHED`, operation `op_35cc9e69921f1653` `ABORTED`, no unresolved
+operations; sampled post-stop joint delta was `0.0°` (controlled measured-pose
+hold; a software stop, not a physical e-stop). The latch was reset to
+`DISARMED` generation 3 with positions unchanged, and the gateway and Studio
+were stopped afterwards. Evidence:
+[`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
+Scope: one follower arm, low-speed smoke only, no gripper or payload; the
+`UNKNOWN` outcome/recovery path was not triggered. 0.13.0 is released; LAN
+activation and deployment remain separate.

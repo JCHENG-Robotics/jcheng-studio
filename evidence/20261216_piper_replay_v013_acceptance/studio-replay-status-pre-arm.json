@@ -1,0 +1,98 @@
+{
+  "enabled": true,
+  "configured": true,
+  "reachable": true,
+  "authenticated": true,
+  "contract_compatible": true,
+  "telemetry_fresh": true,
+  "motion_admissible": false,
+  "ready": false,
+  "capture_state": "NOT_CONFIGURED",
+  "capture_connected": false,
+  "capture_mode": null,
+  "capture_last_valid_at": null,
+  "capture_state_age_s": null,
+  "capture_error": null,
+  "capture_absence_policy": "attested_sole_writer",
+  "capture_absence_attested": true,
+  "operations_unresolved": [],
+  "operations_store_error": null,
+  "storage_error": null,
+  "blocking_reasons": [
+    {
+      "code": "SAFETY_DISARMED",
+      "message": "the system is disarmed"
+    }
+  ],
+  "health_status": "ok",
+  "contract": {
+    "major": 0,
+    "minor": 8,
+    "patch": 0,
+    "contract_hash": "sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3"
+  },
+  "contract_hash": "sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3",
+  "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0",
+  "state": {
+    "header": {
+      "stamp": "2026-12-16T07:38:53.493465+00:00",
+      "frame_id": "base_link"
+    },
+    "seq": 0,
+    "source": "jcheng_hardware",
+    "fresh": true,
+    "joint_names": [
+      "joint1",
+      "joint2",
+      "joint3",
+      "joint4",
+      "joint5",
+      "joint6"
+    ],
+    "positions": [
+      -0.011833332328521556,
+      0.13793337078511186,
+      -0.036791540632040466,
+      0.05818927726149095,
+      0.0,
+      -0.0566010276421761
+    ],
+    "velocities": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "gripper_position": 0.0,
+    "base_duty": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "battery_voltage": 0.0,
+    "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0",
+    "truth": "measured",
+    "verification": "bus"
+  },
+  "state_age_s": 0.016,
+  "safety": {
+    "header": {
+      "stamp": "2026-12-16T07:38:53.493464+00:00",
+      "frame_id": "base_link"
+    },
+    "seq": 582,
+    "state": "DISARMED",
+    "stop_latched": false,
+    "safety_generation": 1,
+    "stop_kind": "NONE",
+    "violation_codes": [],
+    "violations": [],
+    "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367",
+    "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0",
+    "last_valid_state_at": "2026-12-16T07:38:53.493464+00:00"
+  },
+  "trajectory_dir": "<private-acceptance-state>/trajectories"
+}

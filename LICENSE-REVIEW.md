@@ -17,6 +17,10 @@
 | Vendor code or weights | none copied; the vendor-derived URDF/xacro and meshes were deliberately excluded. The test fixture is a minimal project-authored kinematic file with no vendor mesh data. |
 | Session records | outside the repository; each carries its own handling rule |
 
+### Additional inputs for the 0.12.0 candidate
+
+The shared scanner has separate NumPy, PyArrow and Pillow pins. The release also uses the site's FFmpeg installation. The [device image inventory](frontend/src/devices/images/README.md) documents two manufacturer thumbnails and one generated illustration. Review the permitted redistribution scope before a public release. Session data, training permissions and credentials stay outside the package.
+
 ## 2. Decision recorded on 2026-11-26
 
 The repository is created **without** a `LICENSE` file until the ecosystem

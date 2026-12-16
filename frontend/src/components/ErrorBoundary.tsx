@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, Fragment, type ErrorInfo, type ReactNode } from "react";
 
 interface Props {
   children: ReactNode;
@@ -7,6 +7,7 @@ interface Props {
 
 interface State {
   error: Error | null;
+  attempt: number;
 }
 
 /**
@@ -15,9 +16,9 @@ interface State {
  * must never take down the whole workspace.
  */
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null };
+  state: State = { error: null, attempt: 0 };
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     return { error };
   }
 
@@ -40,7 +41,9 @@ export class ErrorBoundary extends Component<Props, State> {
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => this.setState({ error: null })}
+              onClick={() =>
+                this.setState((state) => ({ error: null, attempt: state.attempt + 1 }))
+              }
             >
               重试
             </button>
@@ -48,6 +51,6 @@ export class ErrorBoundary extends Component<Props, State> {
         </div>
       );
     }
-    return this.props.children;
+    return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>;
   }
 }

@@ -52,7 +52,9 @@ class SPAStaticFiles(StaticFiles):
         try:
             response = await super().get_response(path, scope)
         except StarletteHTTPException as exc:
-            if exc.status_code != 404:
+            # A missing hashed asset is a real 404; never serve the SPA shell
+            # (or its no-store/caching headers) in place of a script or style.
+            if exc.status_code != 404 or path.startswith("assets/"):
                 raise
             response = await super().get_response("index.html", scope)
         self._apply_cache_headers(path, response)
@@ -72,6 +74,38 @@ class SPAStaticFiles(StaticFiles):
             response.headers["Cache-Control"] = "no-store, must-revalidate"
         elif path.startswith("assets/"):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+
+
+def install_exception_handlers(app: FastAPI) -> None:
+    """Register the shared structured error envelope on an app or router."""
+
+    @app.exception_handler(ServiceError)
+    async def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": {
+                    "code": exc.code,
+                    "message": exc.message,
+                    "details": exc.details,
+                },
+                "trace_id": uuid.uuid4().hex,
+            },
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "request validation failed",
+                    "details": {"errors": exc.errors()},
+                },
+                "trace_id": uuid.uuid4().hex,
+            },
+        )
 
 
 async def _ticker(service: RobotService) -> None:
@@ -138,6 +172,7 @@ def create_app(
         capture_clients = [app.state.capture, *app.state.capture_targets.values()]
         capture_clients = [client for client in capture_clients if client is not None]
         service.capture = CaptureGroup(capture_clients) if app.state.capture_targets else app.state.capture
+        service.capture_target_ids = frozenset(app.state.capture_targets)
         app.state.service = service
         ticker = asyncio.create_task(_ticker(service))
         try:
@@ -177,17 +212,28 @@ def create_app(
         app.state.capture_targets = configured_targets(resolved.capture_timeout_s, targets=("titan-agx",))
     else:
         app.state.capture_targets = {}
-    piper_observer_url = os.getenv("JCHENG_PIPER_OBSERVER_URL", "").strip()
+    # Explicit Settings values win; an unset field falls back to the process
+    # environment (tests and router children build Settings before env setup).
+    piper_observer_url = resolved.piper_observer_url or (
+        os.getenv("JCHENG_PIPER_OBSERVER_URL") or ""
+    ).strip() or None
     app.state.piper_observer = (
         PiperObserverClient(piper_observer_url) if piper_observer_url else None
     )
-    nrp_url = os.getenv("JCHENG_AGX_NRP_URL", "").strip()
-    operator_url = os.getenv("JCHENG_AGX_NRP_OPERATOR_URL", "").strip()
+    nrp_url = resolved.agx_nrp_url or (os.getenv("JCHENG_AGX_NRP_URL") or "").strip() or None
+    operator_url = resolved.agx_nrp_operator_url or (
+        os.getenv("JCHENG_AGX_NRP_OPERATOR_URL") or ""
+    ).strip() or None
+    control_enabled = resolved.agx_control_enabled or os.getenv(
+        "JCHENG_AGX_CONTROL_ENABLED"
+    ) == "1"
     app.state.agx_workbench = AgxWorkbenchClient(
-        operator_url, control_enabled=os.getenv("JCHENG_AGX_CONTROL_ENABLED") == "1",
+        operator_url, control_enabled=control_enabled,
     ) if operator_url else None
     app.state.agx_nrp = AgxNrpClient(nrp_url, operator_url=operator_url) if nrp_url else None
-    operator_api_url = os.getenv("JCHENG_AGX_OPERATOR_API_URL", "").strip()
+    operator_api_url = resolved.agx_operator_api_url or (
+        os.getenv("JCHENG_AGX_OPERATOR_API_URL") or ""
+    ).strip() or None
     app.state.agx_operator = AgxOperatorClient(operator_api_url) if operator_api_url else None
 
     if cors:
@@ -219,34 +265,7 @@ def create_app(
 
     app.include_router(router)
     app.include_router(agx_workbench_router, prefix="/api")
-
-    @app.exception_handler(ServiceError)
-    async def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={
-                "error": {
-                    "code": exc.code,
-                    "message": exc.message,
-                    "details": exc.details,
-                },
-                "trace_id": uuid.uuid4().hex,
-            },
-        )
-
-    @app.exception_handler(RequestValidationError)
-    async def validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
-        return JSONResponse(
-            status_code=422,
-            content={
-                "error": {
-                    "code": "BAD_REQUEST",
-                    "message": "request validation failed",
-                    "details": {"errors": exc.errors()},
-                },
-                "trace_id": uuid.uuid4().hex,
-            },
-        )
+    install_exception_handlers(app)
 
     dist = resolved.frontend_dist
     if serve_frontend and (dist / "index.html").is_file():

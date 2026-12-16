@@ -21,7 +21,13 @@ def test_direct_operator_read_separates_button_feedback_and_manual_readiness(mon
         return io.BytesIO(json.dumps(payload).encode())
 
     monkeypatch.setattr(client.opener, "open", open_status)
-    assert client.status() == {
+    status = client.status()
+    assert status.pop("observed_at").endswith("+00:00")
+    assert status == {
+        "chassis_configured": None, "chassis_policy_disabled": None, "core_running": None,
+        "software_estop": None, "motion_blocked": None,
+        "domain_status": {"BODY": {"connected": None, "enabled": None, "fault": None,
+                                   "feedback_age_ns": None, "detail": None}},
         "native_available": True,
         "reported_manual_ready": True,
         "physical_estop": None,
