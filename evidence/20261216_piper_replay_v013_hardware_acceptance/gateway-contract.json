@@ -1,0 +1,10 @@
+{
+  "contract": {
+    "major": 0,
+    "minor": 9,
+    "patch": 0,
+    "contract_hash": "sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f"
+  },
+  "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0",
+  "system_version": "0.1.0"
+}

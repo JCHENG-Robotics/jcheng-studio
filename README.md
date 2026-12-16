@@ -88,21 +88,26 @@
 > from `lease_id`; the HTTP gateway's missing-holder binding is fixed in
 > jcheng-system PR #168). `REPLAY_CONTRACT_INVALID` therefore no longer fires for the
 > Studio's own trajectory; a command that still fails the pinned schema is
-> refused as before. This is offline/mock verified only: the deployed gateway
-> contract and hardware acceptance remain separate. Also fixed: replay
+> refused as before. The offline/mock verification was later followed by the
+> 2026-12-16 supervised hardware acceptance recorded below. Also fixed: replay
 > validate/TIMEOUT lease handling, preview token consumption, provider
 > console switching when the gateway is unreachable, teleop stop context
 > fencing, non-ASCII token handling, LAN account requirement, workstation
 > short-frame/stop handling, lazy-loaded device surfaces and stale docs.
 >
-> 2026-12-16 hardware preflight: with separate operator authorization the
-> v0.13 candidate's replay preflight failed at `NOT_LEASE_HOLDER` before any
-> motion because the deployed HTTP gateway required `holder` while only the
-> DDS runtime node binds it from `lease_id` and the v0.9 schema forbids
-> `holder`. Replay remains refused for production; no stable release was
-> created. Evidence:
-> [`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md);
-> follow-up: jcheng-system PR #168.
+> 2026-12-16 hardware preflight and retry: the first preflight failed at
+> `NOT_LEASE_HOLDER` before any motion because the deployed HTTP gateway
+> required `holder` while only the DDS runtime node binds it from `lease_id`
+> and the v0.9 schema forbids `holder`
+> ([failure evidence](evidence/20261216_piper_replay_v013_acceptance/README.md)).
+> After jcheng-system PR #168 merged as `9011a28` and the gateway was rebuilt
+> on v0.9.0, the supervised retry passed: an 8 s smoke replay completed
+> `COMPLETED` / `bus_verified=true`, and the in-flight Studio system stop
+> latched `STOP_LATCHED` with execute `ABORTED` / `SAFETY_STOP_LATCHED`,
+> sampled post-stop delta `0.0°` and reset to `DISARMED`
+> ([acceptance evidence](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md)).
+> Scope is one supervised session on one follower arm; the stop is a software
+> stop, not a physical e-stop. No stable release was created.
 >
 > English canonical; the Chinese README is a translation.
 

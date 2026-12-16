@@ -8,6 +8,12 @@
 > This is a failed hardware bound, not a hardware verification. Replay stays
 > refused for production and 0.13 remained an untagged candidate; no stable
 > release was created.
+>
+> **Same-day resolution:** after [`jcheng-system` PR #168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168)
+> merged as `9011a28` and the gateway was rebuilt on v0.9.0, the supervised
+> retry passed; see
+> [`../20261216_piper_replay_v013_hardware_acceptance/README.md`](../20261216_piper_replay_v013_hardware_acceptance/README.md).
+> This file remains the historical record of the failed preflight.
 
 ## 1. Authorization and safety preconditions
 

@@ -82,8 +82,22 @@ v0.9 `MotionCommand` schema forbids `holder`. No execute was sent, no
 operation was recorded, bus tx was unchanged and joint delta was 0.0°.
 Evidence:
 [`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md).
-Replay still requires jcheng-system PR #168, a gateway rebuild/deploy and a
-new supervised session; no stable release was created.
+
+### Same-day retry — passed
+
+After jcheng-system PR #168 merged as `9011a28` and the Orin gateway was
+rebuilt from main on v0.9.0 (`sha256:e2688e93…`, standard handshake, no
+override), the Studio `f7cbe05` candidate passed the supervised acceptance:
+an 8 s smoke replay completed `COMPLETED` / `bus_verified=true`
+(`op_4534fc89a62ffd82`) and the in-flight Studio system stop latched
+`STOP_LATCHED` with execute `ABORTED` / `SAFETY_STOP_LATCHED`
+(`op_35cc9e69921f1653`), `0.0°` sampled post-stop delta, then reset to
+`DISARMED`. Evidence:
+[`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
+ST-23 is `FIXED_VERIFIED`; scope is one follower arm and a software stop (not
+a physical e-stop; no gripper/payload; `UNKNOWN` recovery not triggered).
+0.13 remains an untagged candidate; LAN activation and stable release remain
+separate.
 
 ## Progress through 2026-12-10
 
