@@ -39,14 +39,33 @@ All notable changes to this project are documented here. Format based on
   measured-pose software stop (no physical e-stop, no gripper/payload,
   `UNKNOWN` recovery not triggered). 0.13.0 is released; LAN activation and
   deployment remain separate.
-- Version 0.13.0; `jcheng-interfaces` v0.9.0 pin unchanged.
+- **0.13.0 release (#82).** Promoted the 0.13.0 changelog section and cleared
+  candidate wording after the supervised replay acceptance passed. `VERSION`
+  stays 0.13.0; `jcheng-interfaces` v0.9.0 pin unchanged.
 
 ## [0.12.0] — 2026-12-16
 
+- **Release candidate (#78).** Prepared the 0.12.0 release candidate with the
+  integrated LAN capture/review surface and review remediation below.
 - Integrated LAN capture, shared review and device views in Studio. Operators can request intake without copying originals. Managers confirm external receipts against current recording and shared revisions.
 - Added the pinned shared scanner, image and mask registration, review progress and version-bound frame and training views. Pinned deployments disable automatic raw archiving.
 - Added a read-only audit for historical coverage, telemetry overlaps and training eligibility. Training eligibility is computed from the current index and full-capture receipt. Diagnostic metadata cannot override it.
 - Added clean builds, deterministic packaging and reversible service activation. See the [LAN workbench guide](docs/LAN_WORKBENCH.md) for site prerequisites and operating procedures.
+- **Capture intake, shared review and release validation (#74).** Unified LAN
+  accounts, capture-batch registry, receipt-based intake, pinned shared-source
+  scanner registration, review delivery/retry tracking, version-bound review
+  handoff, training-eligibility checks and reproducible/reversible LAN release
+  activation, with tests for all three handoff roles. Offline/mock verified;
+  no physical motion, new recording or ecosystem deployment is claimed.
+- **PiPER capture evidence in Studio snapshots (#72).** Review snapshot models
+  preserve the PiPER capture metadata instead of dropping it.
+- **DexHand feedback re-arm (#71).** The workstation service re-sends the two
+  documented non-motion configuration frames when no `0x281` feedback arrives
+  for 3 s (at most once every 5 s, never while moving), recovering the hand
+  after a power cycle.
+- **Navigation and entry unification (#67, #75, #76).** Legacy Studio entry
+  points route through one signed-in workspace with stable task links, and
+  navigation spacing/typography stays consistent across workspaces.
 
 - **2026-12-16 review remediation.** Fixed replay operation/lease handling (validate failures
   abort instead of stranding `SUBMITTING`; `TIMEOUT`/`UNKNOWN` outcomes keep the Studio-requested
@@ -542,7 +561,7 @@ All notable changes to this project are documented here. Format based on
   physical reposition and the vendor resume frame before any new move.
 - `tools/studio/start_capture.sh`: the default `ORIN_HOST` included `:22`, which
   ssh treated as a hostname and rejected in the first real capture run. The
-  default is now `ckw@192.168.5.31` with `ORIN_SSH_PORT` (default 22) passed as
+  default is now `user@host` with `ORIN_SSH_PORT` (default 22) passed as
   `ssh -p`; a legacy `user@host:port` value is split for compatibility.
 
 ### Tests

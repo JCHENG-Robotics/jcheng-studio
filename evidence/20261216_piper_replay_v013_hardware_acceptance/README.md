@@ -30,9 +30,9 @@
 | Item | Value |
 |---|---|
 | Date | 2026-12-16, 07:58–08:03 UTC (15:58–16:03 AWST) |
-| Studio | `jcheng-studio` `main` `f7cbe05`, release `studio-0.13.0-f7cbe05`, `VERSION` 0.13.0, bundle SHA-256 `ae1cb3e8…` (318 files verified), gateway-bound console router on `127.0.0.1:8010`, device `agilex.piper-x` |
+| Studio | `jcheng-studio` `main` `f7cbe05`, release `studio-0.13.0-f7cbe05`, `VERSION` 0.13.0, bundle SHA-256 `ae1cb3e8…` (318 files verified), gateway-bound console router on loopback port 8010, device `agilex.piper-x` |
 | Studio contract pin | `jcheng-interfaces` v0.9.0 `sha256:e2688e93…`; no contract override was set |
-| Gateway | AGX Orin, `jcheng-piper-gateway-080.service` switched by drop-in `40-gateway-9011a28.conf` to source bundle `/home/ckw/ckw_labpick-gateway-9011a28` built from `jcheng-system` `main` `9011a28` (includes PR #168 holder binding), loopback `127.0.0.1:8768` via SSH tunnel |
+| Gateway | AGX Orin, `jcheng-piper-gateway-080.service` switched by drop-in `40-gateway-9011a28.conf` to a source bundle built from `jcheng-system` `main` `9011a28` (includes PR #168 holder binding), loopback port 8768 via SSH tunnel |
 | Gateway contract | 0.9.0, `sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f` — standard handshake matched Studio pin |
 | Gateway profile | `sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0` |
 | CAN | `can_follower1`, 1 Mbps; gateway the only motion writer (passive teach observer only) |

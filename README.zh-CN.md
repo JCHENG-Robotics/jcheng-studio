@@ -61,9 +61,57 @@
 
 [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) 可读取操作员选择的 KIC 诊断导出，并显示其中的阻塞项、模型状态与标定证据。网关未配置时也可使用。
 
+## 进展（截至 2026-12-16）
+
+2026-12-11 文档同步（#62）之后有 15 次提交：
+
+- **0.12.0 候选版（#78）与 0.13.0 发布（#82）。** `VERSION` 为 `0.13.0`，
+  `jcheng-interfaces` v0.9.0 固定不变；变更日志章节晋升，硬件验收单独记录在
+  `ACCEPTANCE.md` 与 `evidence/`。
+- **受监督回放验收通过（#81），此前预检失败（#80）。** 2026-12-16 首次尝试在未运动前
+  返回 HTTP 409 `INTENT_REJECTED` / `NOT_LEASE_HOLDER`（无 execute、无操作记录、总线
+  计数不变、关节位移 0.0°）；在 `jcheng-system` PR #168 以 `9011a28` 合并、网关按
+  v0.9.0 重新构建后，重试完成 8 秒烟测回放（`COMPLETED`、`bus_verified=true`）及执行中
+  Studio 系统停止（`STOP_LATCHED`，execute `ABORTED` / `SAFETY_STOP_LATCHED`，停止后
+  采样位移 0.0°，复位到 `DISARMED`）。ST-23 为 `FIXED_VERIFIED`。范围为单次受监督
+  会话、单条从臂、低速烟测，无夹爪/负载；停止是受控实测位姿软件停止，不是物理急停，
+  未触发 `UNKNOWN` 恢复。证据见
+  [`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md)
+  与
+  [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md)。
+- **审查修复与 0.13.0 候选更新（#77、#79）。** 修复回放、认证、路由、LAN、工作站与
+  界面缺陷；回放命令对齐已发布 v0.9.0 schema（真实有限差分速度/加速度，去除非契约
+  `holder`）；后端路由与前端类型/CSS 模块拆分；扫描器依赖升级到 `Pillow==13.0.0`、
+  `pyarrow==23.0.1`；事件行键盘操作、模态 Escape/焦点恢复与路由级错误边界；更新
+  findings ledger 并新增
+  [`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`](docs/operations/REPLAY-ACCEPTANCE-v0.13.md)。
+  除单独的实机回放验收外，均为离线/mock 验证。
+- **LAN 采集入库、共享审查与发布校验（#74）。** 统一 LAN 账号、采集批次登记、回执
+  入库、共享源扫描登记、审查进度/交付、训练资格只读审计，以及可复现、可回滚的 LAN
+  发布激活。均为离线/mock 验证；实验台接口验证属于 2026-12-13 的记录，未主张实机
+  运动、新录制或生态部署。
+- **PiPER 采集证据与导航统一（#72、#67、#75、#76）。** Studio 审查快照保留 PiPER
+  采集元数据；旧 Studio 入口统一到一个已登录工作区，任务链接稳定，工作区间导航间距
+  与排版一致。仅离线/mock 验证。
+- **真实 PiPER X + DexHand021 S 台架工作站（#69、#70、#71）。** 独立本机台架服务
+  （[`tools/workstation/workstation_service.py`](tools/workstation/workstation_service.py)）
+  实现臂手状态、connect/prepare/execute/stop 及联动 CAN 斜坡，位于 Studio 代理之后。
+  PR #69 记录 2026-12-14 在受测台架上的臂手运动，#70 将其范围限定在该台架；#71 增加
+  2 秒看门狗，在 `0x281` 反馈流停止时重发非运动的 DexHand 自动反馈配置帧。本仓库未
+  附台架证据目录，服务需单独部署；生产部署、与生态运动权威规则对齐及其他固件仍未
+  验证。
+- **LAN 工作台与桌面分支退役（#68）。** 文档明确 LAN 工作台作为浏览器入口，以及桌面
+  打包分支的退役；无新的硬件主张。
+
+2026-12-16 在本树重新验证：仓库门禁通过（17 项根测试）、后端套件 497 通过 / 2 跳过、
+前端单测 35 通过、生产构建成功（index 430.38 kB / gzip 136.13 kB）、一致性、构建
+密钥与门禁逻辑检查通过、mock 浏览器 E2E 28/28 通过、pose/task 套件 4/4 通过、
+离线工作站测试 37 通过。以上均为离线/mock 结果；唯一新增硬件主张为上文的限定范围
+受监督回放验收。
+
 ## PiPER X 与 DexHand 台架证据（2026-12-14）
 
-[Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69)加入独立的本机 PiPER X 和 DexHand021 S 台架工作站。PR 记录了 2026-12-14 在该台架上的臂手联动。该服务需单独部署，与生态运动权威规则的对齐仍待审查。生产部署和其他固件保持未验证。
+[Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69)加入独立的本机 PiPER X 和 DexHand021 S 台架工作站。PR 记录了 2026-12-14 在该台架上的臂手联动。该服务需单独部署，与生态运动权威规则的对齐仍待审查。生产部署和其他固件保持未验证。PR #70 将记录范围限定在受测台架；PR #71 增加 DexHand 反馈重新武装看门狗。本仓库未附台架证据目录。
 
 ## Studio 局域网工作台（2026-12-13）
 
@@ -122,7 +170,7 @@
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen（2026-11-28） | 本地 ArmPi 适配器 | 原有 11 个页面，只读/门禁行为不变 |
 | `agilex.piper-x` | Experimental，Partially verified（Orin 实机单元；登记限位为官方数据） | 系统 `/v1`（P2 只读 + P3 回放网关，需单独部署） | 总览、关节与限位、设备档案、诊断、回放（P3b）、执行（P3c 回放面）；`teach` 页已退役并重定向 |
-| `agilex.piper-x-dexhand021s` | Experimental，Partially verified（本机工作站；档案固定值为官方数据，本仓库未做实机运行） | `local_workstation`（到本机 PiPER X + DexHand 服务的回环桥；单臂动作只经其专用安全网关） | 工作站（connect/arm/prepare/execute/stop、位姿预设、RGB/深度/红外/USB 画面与反馈） |
+| `agilex.piper-x-dexhand021s` | Experimental，台架范围验证（本机工作站服务；PR #69 记录 2026-12-14 受测台架臂手运动，#70 限定范围；本仓库未附证据目录；档案固定值为官方数据） | `local_workstation`（到本机 PiPER X + DexHand 服务的回环桥；单臂动作只经其专用安全网关） | 工作站（connect/arm/prepare/execute/stop、位姿预设、RGB/深度/红外/USB 画面与反馈） |
 | `rokae.ar5` | Planned，P4 身份门禁 | 无 | 仅总览与设备档案 |
 
 一个后端通过 `ARMPI_DEVICE` 绑定一台设备，切换后需重启；选择页只切换查看，不切换
@@ -291,7 +339,7 @@ tools/studio/start_studio.sh --demo
 | 声明 | 状态 | 证据 |
 |---|---|---|
 | 仓库门禁、准入清单与文档集通过 | 已验证（L0，2026-11-26） | [`evidence/20261126_replay/`](evidence/20261126_replay/README.md) |
-| 后端套件 | 已验证（L1，2026-12-11：383 passed） | `backend/tests/`；本地 backend venv |
+| 后端套件 | 已验证（L1，2026-12-16：497 passed、2 skipped；2026-12-11：383 passed） | `backend/tests/`；本地 backend venv |
 | 能力总览在实机只读和演示模式下都保留全部 19 行 | 已验证（L2，实机只读 + 演示，2026-11-27） | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py)；[证据](evidence/20261127_capabilities/README.md) |
 | 离线演示模式要求 mock、标记 DEMO 且不下发运动 | 已验证（L1，2026-11-27） | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py)；[演示响应](evidence/20261127_capabilities/demo-capabilities.json) |
 | 只读 `/v1` REST 客户端（health、contract、state、safety） | 已验证（L2，mock 网关，2026-11-26） | [`backend/tests/test_gateway_v1.py`](backend/tests/test_gateway_v1.py)；[证据](evidence/20261126_gateway_v1/README.md) |
@@ -312,17 +360,21 @@ tools/studio/start_studio.sh --demo
 | 真实示教 episode 导出/回放：EP50，20 点 / 24.0 s，`COMPLETED`，总线校验终点，末误差 ≤0.14°，leader tx 不变 | 部分验证（L5，实机，2026-11-29） | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
 | 注册位姿到达：视野垂直位，2 点 / 25.0 s，`COMPLETED`，总线校验终点，末误差 ≤0.08° | 部分验证（L5，实机，2026-11-30） | [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md) |
 | 物理停止测量：`STOP_LATCHED` + `ABORTED`（HTTP 停止 23 ms），固件 emergency_stop/standby，停止后无抱闸臂移动 j2 −10.3° / j3 +6.6° / j4 +15.1°，最终超出包络；一帧 resume 可清除急停 | 部分验证（L5，实机，2026-11-30；不是保持，也不是物理急停） | [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md) |
-| 前端生产构建通过 | 已验证（L0，2026-12-11；index 566.97 kB / gzip 169.03 kB，仍有 >500 kB 分块警告） | `npm run build` |
+| 前端生产构建通过 | 已验证（L0，2026-12-16：index 430.38 kB / gzip 136.13 kB；2026-12-11：566.97 kB / 169.03 kB） | `npm run build` |
 | 扫描范围内无设备路径、DDS/ROS 接口、厂商话题或运动调用 | 已验证（L0，2026-11-26） | `tests/test_no_hardware.py`；[门禁记录](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API 路径（预览、执行、外设、任务规划） | 已验证（L2，仅 mock，2026-11-26） | `backend/tests/` |
 | T12-A 仅仿真执行路径 | 已验证（L1，mock，2026-12-03） | [`backend/tests/test_simulation_decoupling.py`](backend/tests/test_simulation_decoupling.py)；[`backend/tests/test_task.py`](backend/tests/test_task.py) |
 | T12-B 旧运动传输退役 | 已验证（L1/L2，mock，2026-12-03）：`/api/motion/execute`、`/stop`、`/api/chassis/pulse` 返回 410 `LEGACY_MOTION_DISABLED`；硬件旧派发移除；内部 Mock 仿真保留 | [`backend/tests/test_legacy_motion_disabled.py`](backend/tests/test_legacy_motion_disabled.py)；[`docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md`](docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.md)；[`docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json`](docs/engineering/T12-B-LEGACY-MOTION-RETIREMENT.json) |
 | PiPER 总览相机画面与合并档案 | 已验证（L1/L2，mock，2026-12-03）：总览页承载两路相机画面；完整档案移到诊断页之后 | `frontend/src/pages/devices/PiperOverview.tsx`、`PiperProfile.tsx`、`PiperTeach.tsx`；`configs/devices/catalog.yaml` |
 | 独立相机预览 relay | 已移除（2026-12-03）：同日加入的 relay 已退役；Studio 不直接打开或预览 PiPER 相机 | `CHANGELOG.md`；`frontend/src/pages/devices/PiperOverview.tsx` |
-| Playwright 浏览器 E2E（mock 套件） | 已验证（L2，mock，2026-12-11：16/16 通过） | `frontend/e2e/`；本地 `npx playwright test` |
+| Playwright 浏览器 E2E（mock 套件） | 已验证（L2，mock，2026-12-16：mock 28/28 通过，pose/task 4/4 通过；2026-12-11：16/16） | `frontend/e2e/`；本地 `npx playwright test` |
+| PiPER X + DexHand021 S 台架工作站服务（#69、#71） | 台架限定记录：PR #69/#70 记录 2026-12-14 受测台架臂手运动；离线测试 37 通过（2026-12-16）；本仓库未附台架证据目录，生产/其他固件未验证 | `tools/workstation/workstation_service.py`；`tools/workstation/test_workstation_offline.py` |
+| 0.12.0 LAN 采集入库、共享审查、登记、审计与发布校验（#74） | 已验证（L1/L2，mock/离线，2026-12-16）；未主张实机运动、新录制或生态部署 | `backend/app/lan/`；`backend/app/dataset_review/`；`backend/app/review_intake/`；`tools/studio/lan_release.py`；`tests/test_lan_release.py`；[`docs/LAN_WORKBENCH.md`](docs/LAN_WORKBENCH.md) |
+| Studio 导航与入口统一（#67、#75、#76） | 已验证（L0/L1，mock/离线，2026-12-16）；无硬件 | `frontend/src/workbenchNavigation.ts`；`frontend/e2e/workbench.spec.ts`；`backend/tests/test_studio_entry.py` |
+| 受监督回放验收（ST-23） | 已验证（L5，单次受监督会话、单条从臂，2026-12-16）：8 秒烟测 `COMPLETED` / `bus_verified=true`；执行中 Studio 停止 `STOP_LATCHED` + `ABORTED`，停止后采样位移 0.0°，复位到 `DISARMED`；软件停止，非物理急停 | [`evidence/20261216_piper_replay_v013_hardware_acceptance/`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md)；[`evidence/20261216_piper_replay_v013_acceptance/`](evidence/20261216_piper_replay_v013_acceptance/README.md) |
 | Legacy 网关集成（只读或运动） | 未验证 | 本仓库未实际调用 legacy 适配器 |
 | 硬件验收（M4） | 已验证（L5，一次受监督会话，2026-12-01）；停止锁存已启用但未触发 | [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md) |
-| 实机运动 | 部分验证（受监督回放与停止测试 2026-11-29；真实 EP50 示教回放 2026-11-29；注册位姿到达 2026-11-30；物理停止测量 2026-11-30；M2b 关节步进 2026-12-01；M4 验收 2026-12-01） | `jcheng-system/e2e/reports/20261129_piper_replay/`；[`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md)；[`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md)；[`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md)；[`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md)；停止不是保持、也不是物理急停；2026-11-30 停止后 j2/j3 曾超出固件包络 |
+| 实机运动 | 部分验证（受监督回放与停止测试 2026-11-29；真实 EP50 示教回放 2026-11-29；注册位姿到达 2026-11-30；物理停止测量 2026-11-30；M2b 关节步进 2026-12-01；M4 验收 2026-12-01；2026-12-16 受监督回放验收：单臂烟测 + 执行中软件停止） | `jcheng-system/e2e/reports/20261129_piper_replay/`；[`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md)；[`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md)；[`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md)；[`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md)；停止不是保持、也不是物理急停；2026-11-30 停止后 j2/j3 曾超出固件包络 |
 
 完整报告见 [ACCEPTANCE.md](ACCEPTANCE.md)。
 
@@ -379,6 +431,6 @@ tools/studio/start_studio.sh --demo
 > 8 秒烟测回放 `COMPLETED` / `bus_verified=true`；执行中的 Studio 系统停止锁存
 > `STOP_LATCHED`，execute `ABORTED` / `SAFETY_STOP_LATCHED`，停止后采样位移 `0.0°`，并复位
 > 到 `DISARMED`（[验收证据](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md)）。
-> 范围为单次受监督会话、单条从臂；停止是软件停止，不是物理急停。未创建稳定版发布。
+> 范围为单次受监督会话、单条从臂；停止是软件停止，不是物理急停。0.12.0 候选版（#78）
+> 与 0.13.0 发布（#82）已从本树准备；LAN 激活与部署另行进行。
 >
-> English canonical; the Chinese README is a translation.

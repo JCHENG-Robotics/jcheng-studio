@@ -107,7 +107,9 @@
 > sampled post-stop delta `0.0°` and reset to `DISARMED`
 > ([acceptance evidence](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md)).
 > Scope is one supervised session on one follower arm; the stop is a software
-> stop, not a physical e-stop. No stable release was created.
+> stop, not a physical e-stop. The 0.12.0 release candidate (#78) and the
+> 0.13.0 release (#82) are prepared from this tree; LAN activation and
+> deployment remain separate.
 >
 > English canonical; the Chinese README is a translation.
 
@@ -123,9 +125,77 @@ executed — or rejected — by the system layer.
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway.
 
+## Progress through 2026-12-16
+
+Fifteen commits landed after the 2026-12-11 docs sync (#62):
+
+- **0.12.0 release candidate (#78) and 0.13.0 release (#82).** `VERSION`
+  stays `0.13.0` with the `jcheng-interfaces` v0.9.0 pin unchanged. The
+  changelog sections are promoted; the hardware acceptance is recorded in
+  `ACCEPTANCE.md` and `evidence/`.
+- **Supervised replay acceptance passed (#81), after a failed preflight
+  (#80).** The first 2026-12-16 attempt failed at HTTP 409
+  `INTENT_REJECTED` / `NOT_LEASE_HOLDER` before any motion (no execute, no
+  operation, unchanged bus tx, 0.0° joint delta); after `jcheng-system` PR
+  #168 merged as `9011a28` and the gateway was rebuilt on v0.9.0, the retry
+  completed an 8 s smoke replay (`COMPLETED`, `bus_verified=true`) and an
+  in-flight Studio system stop (`STOP_LATCHED`, execute `ABORTED` /
+  `SAFETY_STOP_LATCHED`, sampled post-stop delta 0.0°, reset to `DISARMED`).
+  ST-23 is `FIXED_VERIFIED`. Scope is one supervised session on one follower
+  arm, low-speed smoke only, no gripper/payload; the stop is a controlled
+  measured-pose software stop, not a physical e-stop, and `UNKNOWN` recovery
+  was not triggered. See
+  [`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md)
+  (failed preflight) and
+  [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md)
+  (passed retry).
+- **Review remediation and 0.13.0 candidate updates (#77, #79).** Replay/auth/
+  router/LAN/workstation/UI defects fixed; the replay command now validates
+  against the published v0.9.0 schema with real finite-difference
+  velocities/accelerations and no non-contract `holder`; backend routes and
+  frontend types/CSS split into modules; scanner requirements bumped to
+  `Pillow==13.0.0` and `pyarrow==23.0.1`; keyboard-operable event rows, modal
+  Escape/focus restoration and a route-level error boundary with subtree
+  remount; findings ledger and runbook
+  [`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`](docs/operations/REPLAY-ACCEPTANCE-v0.13.md)
+  added. Offline/mock verified only except the separate replay acceptance.
+- **LAN capture intake, shared review and release validation (#74).** Unified
+  LAN accounts, capture-batch registry, receipt-based intake, shared-source
+  scanner registration, review progress/delivery, training-eligibility audit
+  and reproducible/reversible LAN release activation. Offline/mock verified;
+  lab endpoint verification is the 2026-12-13 record, and no physical motion,
+  new recording or ecosystem deployment is claimed.
+- **PiPER capture evidence and navigation unification (#72, #67, #75, #76).**
+  Studio review snapshots preserve PiPER capture metadata; legacy Studio
+  entry points route through one signed-in workspace with stable task links
+  and shared navigation spacing/typography across workspaces. Offline/mock
+  verified only.
+- **Real PiPER X + DexHand021 S bench workstation (#69, #70, #71).** The
+  separate local bench service
+  ([`tools/workstation/workstation_service.py`](tools/workstation/workstation_service.py))
+  now implements the arm+hand state, connect/prepare/execute/stop and linked
+  CAN ramps behind the Studio proxy. PR #69 records arm and hand motion on the
+  tested bench on 2026-12-14, scoped by #70 to that bench; PR #71 adds a 2 s
+  watchdog that re-sends the non-motion DexHand auto-feedback frames when the
+  `0x281` feedback stream stops. No bench evidence bundle is checked into
+  this repository and the service requires separate deployment; production
+  deployment, integration with ecosystem motion-authority policy and other
+  firmware remain unverified.
+- **LAN workbench and desktop retirement (#68).** Documentation clarifies the
+  LAN workbench as the browser entry point and the retirement of the desktop
+  package branch; no new hardware claim.
+
+Verified again on 2026-12-16 against this tree: repository gate OK (17 root
+tests), backend suite 497 passed / 2 skipped, frontend unit tests 35 passed,
+production build OK (index 430.38 kB / 136.13 kB gzip), consistency and
+build-secret/gate-logic checks OK, mock browser E2E 28/28 passed plus the
+pose/task suite 4/4 passed, and offline workstation tests 37 passed. These
+are offline/mock results; the only new hardware claim is the scoped
+supervised replay acceptance above.
+
 ## PiPER X and DexHand bench evidence (2026-12-14)
 
-[Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified.
+[Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified. PR #70 scopes this record to the tested bench; PR #71 adds the DexHand feedback re-arm watchdog. No bench evidence bundle is checked into this repository.
 
 ## Studio LAN workbench (2026-12-13)
 
@@ -209,7 +279,7 @@ device fact source, a contract or a runtime authority.
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen (2026-11-28) | local ArmPi adapter | the existing 11 surfaces, read-only/gated as before |
 | `agilex.piper-x` | Experimental, partially verified (Orin unit; registered limits are vendor data) | system `/v1` (P2 read-only + P3 replay gateway; deployed separately) | overview, joints/limits, profile, diagnostics, replay (P3b), execute (P3c replay surface); the `teach` page is retired and redirects |
-| `agilex.piper-x-dexhand021s` | Experimental, partially verified (local workstation; profile pins are vendor data, no hardware run in this repository) | `local_workstation` (loopback bridge to the operator's local PiPER X + DexHand service; arm motion only through its dedicated safety gateway) | workstation (connect/arm/prepare/execute/stop, pose presets, RGB/depth/IR/USB frames and feedback) |
+| `agilex.piper-x-dexhand021s` | Experimental, bench-scoped (local workstation service; PR #69 records bench arm+hand motion on 2026-12-14, scoped by #70; no evidence bundle in this repository; profile pins are vendor data) | `local_workstation` (loopback bridge to the operator's local PiPER X + DexHand service; arm motion only through its dedicated safety gateway) | workstation (connect/arm/prepare/execute/stop, pose presets, RGB/depth/IR/USB frames and feedback) |
 | `rokae.ar5` | Planned, P4 identity gate | none | overview and profile only |
 
 The console router (`configs/consoles.yaml`) builds one logical backend per
@@ -413,7 +483,7 @@ domain.
 | Claim | Status | Evidence |
 |---|---|---|
 | Repository gate, manifest and document set pass | Verified (L0, 2026-11-26) | [`evidence/20261126_replay/`](evidence/20261126_replay/README.md) |
-| Backend suite | Verified (L1, 2026-12-11: 383 passed) | `backend/tests/`; local run with the backend venv |
+| Backend suite | Verified (L1, 2026-12-16: 497 passed, 2 skipped; 2026-12-11: 383 passed) | `backend/tests/`; local run with the backend venv |
 | Capability registry keeps all 19 rows visible in hardware read-only and demo | Verified (L2, hardware read-only + demo, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [evidence](evidence/20261127_capabilities/README.md) |
 | Offline demo mode requires mock, is labelled DEMO and never executes motion | Verified (L1, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [demo payload](evidence/20261127_capabilities/demo-capabilities.json) |
 | Read-only `/v1` REST client (health, contract, state, safety) | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1.py`](backend/tests/test_gateway_v1.py); [evidence](evidence/20261126_gateway_v1/README.md) |
@@ -435,7 +505,7 @@ domain.
 | Real teach-episode export/replay: EP50, 20 points / 24.0 s, `COMPLETED`, bus-verified target, ≤0.14 deg error, leader tx unchanged | Partially verified (L5, hardware, 2026-11-29) | [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md) |
 | Registered-pose arrival: 视野垂直位, 2 points / 25.0 s, `COMPLETED`, bus-verified target, ≤0.08 deg error | Partially verified (L5, hardware, 2026-11-30) | [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md) |
 | Physical stop measurement: `STOP_LATCHED` + `ABORTED` (23 ms HTTP stop), firmware emergency_stop/standby, unbraked post-stop motion j2 −10.3° / j3 +6.6° / j4 +15.1°, final outside the envelope; one resume frame clears the e-stop | Partially verified (L5, hardware, 2026-11-30; not a hold or e-stop) | [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md) |
-| Frontend production build passes | Verified (L0, 2026-12-11; index 566.97 kB / 169.03 kB gzip, >500 kB chunk warning) | `npm run build` |
+| Frontend production build passes | Verified (L0, 2026-12-16: index 430.38 kB / 136.13 kB gzip; 2026-12-11: 566.97 kB / 169.03 kB) | `npm run build` |
 | No device path, DDS/ROS interface, vendor topic or motion call appears in scanned code, config or scripts | Verified (L0, 2026-11-26) | `tests/test_no_hardware.py`; [gate record](evidence/20261126_replay/gate.txt) |
 | Mock HTTP API paths (preview, execute, peripherals, task plan) | Verified (L2, mock only, 2026-11-26) | `backend/tests/` |
 | T12-A simulation-only execution path | Verified (L1, mock, 2026-12-03) | [`backend/tests/test_simulation_decoupling.py`](backend/tests/test_simulation_decoupling.py); [`backend/tests/test_task.py`](backend/tests/test_task.py) |
@@ -444,11 +514,15 @@ domain.
 | Independent camera preview relay | Removed (2026-12-03): the relay added the same day was retired; the Studio does not open or preview the PiPER cameras directly | `CHANGELOG.md`; `frontend/src/pages/devices/PiperOverview.tsx` |
 | Unified workbench styling; data-collection inventory removed; PiPER teaching page retired | Verified (L0/L1, 2026-12-11): production build passes; old links redirect and older backends' `teach` function is filtered | `frontend/src/workbench-theme.css`, `AppShell.tsx`, `devices/DeviceCatalog.tsx`; `frontend/src/App.tsx`; `backend/tests/test_devices.py` |
 | Data capture and review workbenches; capture targets; local ckw episode reviews | Verified (L1/L2, mock/offline, 2026-12-11): the backend test suite include the new capture/route coverage; the review store is a separate SQLite DB | `backend/app/api/ckw_review.py`, `adapters/capture_targets.py`; `frontend/src/features/dataset-qc/`; `docs/DATASET-QC-PREVIEW.md` |
-| PiPER X + DexHand021 S local workstation bridge | Verified (L1, mock/offline, 2026-12-11): fixed endpoint allowlist, same-origin command check, 4 KiB body bound, non-loopback read-only; no workstation service or arm was exercised | `backend/app/workstation.py`; `frontend/src/pages/devices/PiperDexHandWorkstation.tsx`; `configs/devices/catalog.yaml`; `backend/tests/test_devices.py` |
-| Playwright browser E2E (mock suite) | Verified (L2, mock, 2026-12-11): 16/16 specs passed locally; no hardware or real gateway | `frontend/e2e/`; local `npx playwright test` |
+| PiPER X + DexHand021 S local workstation bridge | Verified (L1, mock/offline, 2026-12-11): fixed endpoint allowlist, same-origin command check, 4 KiB body bound, non-loopback read-only | `backend/app/workstation.py`; `frontend/src/pages/devices/PiperDexHandWorkstation.tsx`; `configs/devices/catalog.yaml`; `backend/tests/test_devices.py` |
+| PiPER X + DexHand021 S bench workstation service (#69, #71) | Bench-scoped hardware record in PR #69/#70 (2026-12-14 tested bench arm+hand motion); offline tests 37 passed (2026-12-16); no evidence bundle in this repository, production/other firmware unverified | `tools/workstation/workstation_service.py`; `tools/workstation/test_workstation_offline.py` |
+| 0.12.0 LAN capture intake, shared review, registration, audit and release validation (#74) | Verified (L1/L2, mock/offline, 2026-12-16); no physical motion, new recording or ecosystem deployment claimed | `backend/app/lan/`; `backend/app/dataset_review/`; `backend/app/review_intake/`; `tools/studio/lan_release.py`; `tests/test_lan_release.py`; [`docs/LAN_WORKBENCH.md`](docs/LAN_WORKBENCH.md) |
+| Studio navigation and entry unification (#67, #75, #76) | Verified (L0/L1, mock/offline, 2026-12-16); no hardware | `frontend/src/workbenchNavigation.ts`; `frontend/e2e/workbench.spec.ts`; `backend/tests/test_studio_entry.py` |
+| Supervised replay acceptance (ST-23) | Verified (L5, one supervised session on one follower arm, 2026-12-16): 8 s smoke `COMPLETED` / `bus_verified=true`; in-flight Studio stop `STOP_LATCHED` + `ABORTED`, sampled post-stop delta 0.0°, reset to `DISARMED`; software stop, not an e-stop | [`evidence/20261216_piper_replay_v013_hardware_acceptance/`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md); [`evidence/20261216_piper_replay_v013_acceptance/`](evidence/20261216_piper_replay_v013_acceptance/README.md) |
+| Playwright browser E2E (mock suite) | Verified (L2, mock, 2026-12-16): 28/28 mock specs plus 4/4 pose/task specs passed locally; 2026-12-11: 16/16; no hardware or real gateway | `frontend/e2e/`; local `npx playwright test` |
 | Legacy gateway integration (read-only or motion) | Unverified | The legacy adapter is not exercised here |
 | Hardware acceptance (M4) | Verified (L5, one supervised session, 2026-12-01); the stop latch was armed but not triggered | [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md) |
-| Hardware motion | Partially verified (supervised replay + stop test 2026-11-29; real EP50 teach replay 2026-11-29; registered-pose arrival 2026-11-30; physical stop measurement 2026-11-30; M2b joint step 2026-12-01; M4 acceptance 2026-12-01) | `jcheng-system/e2e/reports/20261129_piper_replay/`; [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md); [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md); [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md); [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md); the stop is not a hold or physical e-stop; the 2026-11-30 post-stop pose left the firmware envelope (j2/j3) |
+| Hardware motion | Partially verified (supervised replay + stop test 2026-11-29; real EP50 teach replay 2026-11-29; registered-pose arrival 2026-11-30; physical stop measurement 2026-11-30; M2b joint step 2026-12-01; M4 acceptance 2026-12-01; 2026-12-16 supervised replay acceptance: one follower arm, smoke + in-flight software stop) | `jcheng-system/e2e/reports/20261129_piper_replay/`; [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md); [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md); [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md); [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md); the stop is not a hold or physical e-stop; the 2026-11-30 post-stop pose left the firmware envelope (j2/j3) |
 
 Full report: [ACCEPTANCE.md](ACCEPTANCE.md).
 

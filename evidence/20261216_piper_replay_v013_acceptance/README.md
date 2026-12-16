@@ -5,9 +5,10 @@
 > separate, explicitly authorized operator session. The read-only preflight
 > rejected the schema-shaped trajectory with `INTENT_REJECTED` /
 > `NOT_LEASE_HOLDER`; no execute was sent and no operation or lease remained.
-> This is a failed hardware bound, not a hardware verification. Replay stays
-> refused for production and 0.13 remained an untagged candidate; no stable
-> release was created.
+> This is a failed hardware bound, not a hardware verification. At the time
+> of this failed attempt replay stayed refused for production and 0.13
+> remained an untagged candidate; the same-day retry passed and 0.13.0 was
+> released in #82.
 >
 > **Same-day resolution:** after [`jcheng-system` PR #168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168)
 > merged as `9011a28` and the gateway was rebuilt on v0.9.0, the supervised
@@ -24,13 +25,13 @@
   deployment policy `attested_sole_writer` plus a written sole-writer
   attestation in its private environment file.
 - Competing writer: the Orin user service `nrp.service` / `piper_bridge`
-  (`ti5robot`, `allow_motion=true`, `can_follower1`) was stopped by the
+  (`allow_motion=true`, `can_follower1`) was stopped by the
   operator's sudo authorization before the gateway started. Verified
   afterwards: no `piper_bridge` process, port 8877 closed, no `rx_all`
   receiver on `can_follower1` other than the passive teach observer (its unit
   blocks `sendto`/`sendmsg`/`sendmmsg`).
-- Gateway: `jcheng-piper-gateway-080.service` started manually (loopback
-  `127.0.0.1:8768`) and stayed `DISARMED` until the explicit
+- Gateway: `jcheng-piper-gateway-080.service` started manually on loopback
+  port 8768 and stayed `DISARMED` until the explicit
   `POST /v1/safety/arm` with `operator_id=JerichoCheng`,
   checklist `v0.13-supervised-replay-acceptance-20261216`, and
   `confirm_phrase=I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT`; result
@@ -41,9 +42,9 @@
 | Item | Value |
 |---|---|
 | Date | 2026-12-16 07:38–07:39 UTC (15:38–15:39 AWST) |
-| Studio | `jcheng-studio` `main` `9341389`, release `studio-0.13.0-9341389`, `VERSION` 0.13.0, gateway-bound console router on `127.0.0.1:8010`, active device `agilex.piper-x` |
+| Studio | `jcheng-studio` `main` `9341389`, release `studio-0.13.0-9341389`, `VERSION` 0.13.0, gateway-bound console router on loopback port 8010, active device `agilex.piper-x` |
 | Studio contract pin | `jcheng-interfaces` v0.9.0, expected hash `sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f` |
-| Gateway | AGX Orin, `jcheng-piper-gateway-080.service` source bundle v0.8.0, HTTP `127.0.0.1:8768` via existing SSH tunnel |
+| Gateway | AGX Orin, `jcheng-piper-gateway-080.service` source bundle v0.8.0, HTTP loopback port 8768 via existing SSH tunnel |
 | Gateway contract | 0.8.0, `sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3` |
 | Gateway profile | `sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0` |
 | Contract override | `ARMPI_GATEWAY_V1_CONTRACT_HASH=sha256:bbaf1edc…` recorded for this session. Review: `schemas/messages.v1.schema.json` is byte-identical between `jcheng-interfaces` v0.8.0 and v0.9.0; v0.9.0 adds only the skill-consumer contract/manifest changes |
