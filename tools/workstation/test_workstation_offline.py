@@ -505,5 +505,13 @@ class OriginTests(unittest.TestCase):
             server.server_close()
 
 
+class ShortFrameTests(unittest.TestCase):
+    def test_short_frames_decode_to_none_instead_of_raising(self):
+        self.assertIsNone(ws.decode_status(b"\x01"))
+        self.assertIsNone(ws.decode_joint_pair(b"\x00"))
+        self.assertIsNone(ws.decode_hand_motors(b"\x00" * 8))
+        self.assertIsNone(ws.decode_hand_touch(b"\x00" * 8))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

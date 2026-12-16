@@ -28,7 +28,7 @@ export function ServicePanel() {
       void fetch(endpoint, { cache: "no-store", signal: controller.signal }).then(read).then(result => {
         if (!controller.signal.aborted) { setReport(result); setError(""); }
       }).catch(() => {
-        if (!controller.signal.aborted) { setReport(undefined); setError("无法读取后台服务，请稍后刷新。"); }
+        if (!controller.signal.aborted) { setError("无法读取后台服务，请稍后刷新。"); }
       });
     };
     refresh();

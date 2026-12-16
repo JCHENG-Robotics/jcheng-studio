@@ -30,6 +30,10 @@ export function useRobotStream(): void {
     let diagnosticsTimer: number | undefined;
     let stateAttempt = 0;
     let eventAttempt = 0;
+    // A half-open WebSocket stays OPEN forever; without a watchdog the UI
+    // would show stale state and never fall back to HTTP polling.
+    let lastStateAt = 0;
+    const STATE_SILENCE_MS = 15_000;
 
     const store = useRobotStore.getState();
 
@@ -74,11 +78,13 @@ export function useRobotStream(): void {
       stateWs = new WebSocket(api.wsUrl("/api/ws/state"));
       stateWs.onopen = () => {
         stateAttempt = 0;
+        lastStateAt = Date.now();
         store.setWsConnected(true);
       };
       stateWs.onmessage = (message) => {
         try {
           store.setState(api.parseState(JSON.parse(String(message.data))));
+          lastStateAt = Date.now();
           store.setError(null);
         } catch (error) {
           store.setError(errorMessage(error));
@@ -88,6 +94,7 @@ export function useRobotStream(): void {
         stateWs?.close();
       };
       stateWs.onclose = () => {
+        lastStateAt = 0;
         store.setWsConnected(false);
         if (disposed) return;
         const delay = Math.min(15_000, 1_500 * 2 ** Math.min(stateAttempt, 4));
@@ -99,6 +106,9 @@ export function useRobotStream(): void {
     const connectEvents = () => {
       if (disposed) return;
       eventWs = new WebSocket(api.wsUrl("/api/ws/events"));
+      eventWs.onopen = () => {
+        eventAttempt = 0;
+      };
       eventWs.onmessage = (message) => {
         try {
           store.addEvents([api.parseEvent(JSON.parse(String(message.data)))]);
@@ -119,8 +129,14 @@ export function useRobotStream(): void {
 
     const schedulePoll = () => {
       pollTimer = window.setTimeout(async () => {
-        if (!stateWs || stateWs.readyState !== WebSocket.OPEN) {
+        const open = Boolean(stateWs && stateWs.readyState === WebSocket.OPEN);
+        const silent = open && Date.now() - lastStateAt > STATE_SILENCE_MS;
+        if (!open) {
           await refresh();
+        } else if (silent) {
+          // A silent socket is treated as half-open: poll now, then reconnect.
+          await refresh();
+          if (!disposed) stateWs?.close();
         }
         if (!disposed) {
           schedulePoll();

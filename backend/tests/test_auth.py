@@ -288,14 +288,16 @@ def test_cookie_origin_with_invalid_syntax_is_rejected(settings, clock, origin):
         assert rejected.json()["error"]["code"] == "CSRF_REJECTED"
 
 
-def test_cross_site_fetch_metadata_vetoes_the_allowlist(settings, clock):
+def test_allowlisted_origin_overrides_cross_site_fetch_metadata(settings, clock):
     trusted = replace(
         _auth_settings(settings), allowed_origins=("https://proxy.example",)
     )
     app = create_app(settings=trusted, clock=clock)
     with TestClient(app) as client:
         client.post("/api/auth/session", json={"token": "local-secret"})
-        rejected = client.post(
+        # An explicit reverse-proxy allowlist is a trust decision: a browser
+        # hosted on that origin may send Sec-Fetch-Site: cross-site.
+        accepted = client.post(
             "/api/control/acquire",
             json={"session_id": "cross-site-allowlisted"},
             headers={
@@ -303,16 +305,17 @@ def test_cross_site_fetch_metadata_vetoes_the_allowlist(settings, clock):
                 "Sec-Fetch-Site": "cross-site",
             },
         )
-        assert rejected.status_code == 403
-        accepted = client.post(
+        assert accepted.status_code == 200
+        # A cross-site hint for an origin that is not allowlisted is vetoed.
+        rejected = client.post(
             "/api/control/acquire",
-            json={"session_id": "same-site-allowlisted"},
+            json={"session_id": "cross-site-other"},
             headers={
-                "Origin": "https://proxy.example",
-                "Sec-Fetch-Site": "same-origin",
+                "Origin": "http://testserver",
+                "Sec-Fetch-Site": "cross-site",
             },
         )
-        assert accepted.status_code == 200
+        assert rejected.status_code == 403
 
 
 def test_header_token_is_not_bound_by_the_cookie_origin_rule(settings, clock):
@@ -342,3 +345,30 @@ def test_allowed_origin_ws_scheme_is_rejected_at_startup(monkeypatch):
     monkeypatch.setenv("JCHENG_STUDIO_ALLOWED_ORIGINS", "wss://proxy.example")
     with pytest.raises(ValueError, match="explicit"):
         Settings.from_env(mode="mock")
+
+
+def test_non_ascii_token_is_rejected_without_500(settings, clock):
+    from app.auth import SessionStore, auth_method
+
+    # Raw latin-1 header bytes reach the middleware as a str containing "é";
+    # hmac.compare_digest(str) would raise TypeError there.
+    scope = {
+        "type": "http",
+        "headers": [(b"x-armpi-token", "é".encode("latin-1"))],
+    }
+    assert auth_method(scope, token="local-secret", sessions=SessionStore()) is None
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        body = client.post("/api/auth/session", json={"token": "é"})
+        assert body.status_code == 401
+        assert body.json()["error"]["code"] == "UNAUTHORIZED"
+
+
+def test_logout_is_public_and_clears_the_cookie(settings, clock):
+    app = create_app(settings=_auth_settings(settings), clock=clock)
+    with TestClient(app) as client:
+        # Even with no valid session (expired/evicted cookie), logout succeeds
+        # and clears the browser cookie instead of returning 401.
+        response = client.post("/api/auth/logout")
+        assert response.status_code == 200
+        assert response.json()["authenticated"] is False

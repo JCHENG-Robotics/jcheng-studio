@@ -143,19 +143,40 @@ location.replace(studio.href);
 
 
 def restore(units, admin, backup):
-    entries = json.loads((backup / "restore.json").read_text())
+    payload = json.loads((backup / "restore.json").read_text())
+    # Version 2 records the exact target paths; older backups stored a bare
+    # list and are still restored by their recorded order.
+    if isinstance(payload, dict):
+        entries = payload.get("entries")
+        if payload.get("schema") != 2 or not isinstance(entries, list):
+            raise ValueError("invalid backup manifest")
+    else:
+        entries = payload
+        known = [
+            str(path) for path in targets(units, admin)
+            + scanner_targets(units)
+            + watchdog_targets(units, admin)
+        ]
+        if not isinstance(entries, list) or any(
+            row.get("path") not in known for row in entries if isinstance(row, dict)
+        ):
+            raise ValueError("invalid backup manifest")
     changes = []
-    paths = targets(units, admin)
-    if len(entries) > len(paths):
-        paths.extend(scanner_targets(units))
-    if len(entries) > len(paths):
-        paths.extend(watchdog_targets(units, admin))
-    if len(entries) != len(paths):
-        raise ValueError("invalid backup length")
-    for i, path in enumerate(paths):
-        row = entries[i]
+    for i, row in enumerate(entries):
+        if not isinstance(row, dict) or not isinstance(row.get("path"), str):
+            raise ValueError("invalid backup entry")
+        path_str = row["path"]
+        path = Path(path_str)
+        if not (path == Path(str(path)) and not path.is_symlink()):
+            raise ValueError("invalid backup path")
+        # Never restore outside the units/admin tree the caller handed in.
+        allowed = (
+            targets(units, admin) + scanner_targets(units) + watchdog_targets(units, admin)
+        )
+        if path not in allowed:
+            raise ValueError(f"backup path is not a release target: {path}")
         current = digest(path.read_bytes()) if path.exists() else None
-        if row["path"] != str(path) or path.is_symlink() or current not in (row["before"], row["after"]):
+        if current not in (row["before"], row["after"]):
             raise ValueError(f"changed outside rollout: {path}")
         data = (backup / str(i)).read_bytes() if row["before"] else None
         if data is not None and digest(data) != row["before"]:
@@ -261,7 +282,10 @@ def activate(root, units, admin, backup, database, state, recorder_key,
         if before is not None:
             (backup / str(i)).write_bytes(before)
         entries.append(dict(path=str(path), before=digest(before) if before is not None else None, after=digest(data)))
-    replace(backup / "restore.json", json.dumps(entries, indent=2).encode())
+    replace(
+        backup / "restore.json",
+        json.dumps({"schema": 2, "entries": entries}, indent=2).encode(),
+    )
     # Hashed assets are immutable. Leave earlier assets available for rollback and open tabs.
     for asset in (root / "frontend/dist/qc-preview/assets").iterdir():
         dest = admin / "assets" / asset.name

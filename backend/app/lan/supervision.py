@@ -1,7 +1,10 @@
 """Small, fixed systemd surface for Studio. No device commands or arbitrary units."""
 import asyncio
 from datetime import datetime, timezone
+import json
 import logging
+import os
+from pathlib import Path
 import subprocess
 import time
 
@@ -35,6 +38,22 @@ JOBS = {"intake", "archive"}
 RECOVER = {"review", "intakeTimer", "archiveTimer"}
 FIELDS = "Id,LoadState,ActiveState,SubState,Result,NRestarts,Restart"
 CACHE = {"Cache-Control": "no-store"}
+_UNITS_FILE_CACHE: dict | None = None
+
+
+def units() -> dict[str, tuple[str, str]]:
+    """Deployment unit table; an optional JSON file overrides the built-ins."""
+    global _UNITS_FILE_CACHE
+    path = os.environ.get("STUDIO_LAN_UNITS_FILE", "").strip()
+    if not path:
+        return UNITS
+    if _UNITS_FILE_CACHE is None:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        _UNITS_FILE_CACHE = {
+            str(key): (str(value["title"]), str(value["unit"]))
+            for key, value in raw.items()
+        }
+    return _UNITS_FILE_CACHE
 
 
 def systemctl(*args):
@@ -43,17 +62,18 @@ def systemctl(*args):
 
 
 def snapshot():
-    raw = systemctl("show", "--property=" + FIELDS, *(unit for _, unit in UNITS.values()))
-    units = {}
+    table = units()
+    raw = systemctl("show", "--property=" + FIELDS, *(unit for _, unit in table.values()))
+    units_by_id = {}
     for block in raw.strip().split("\n\n"):
         fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
         if "Id" in fields:
-            units[fields["Id"]] = fields
+            units_by_id[fields["Id"]] = fields
     rows = []
-    for key, (title, unit) in UNITS.items():
+    for key, (title, unit) in table.items():
         if review_source.shared_only() and key in ("archive", "archiveTimer"):
             continue
-        info = units.get(unit, {})
+        info = units_by_id.get(unit, {})
         state = info.get("ActiveState", "unknown")
         if info.get("LoadState") != "loaded":
             state = "unknown"
@@ -98,10 +118,15 @@ class Supervision:
                 if key in self.last and time.monotonic() - self.last[key] < 30:
                     return reply({"detail": "请稍后再试，避免重复触发。"}, 429)
                 data = await asyncio.to_thread(snapshot)
-                row = next(item for item in data["units"] if item["id"] == key)
-                if not row["action"]:
+                row = next(
+                    (item for item in data["units"] if item["id"] == key), None
+                )
+                if row is None or not row["action"]:
                     return reply({"detail": "当前状态不允许启动，请刷新。"}, 409)
-                await asyncio.to_thread(systemctl, "--no-block", "start", UNITS[key][1])
+                unit_name = units().get(key)
+                if unit_name is None:
+                    return reply({"detail": "该服务不支持网页操作。"}, 400)
+                await asyncio.to_thread(systemctl, "--no-block", "start", unit_name[1])
                 self.last[key] = time.monotonic()
                 LOG.info("Studio service start submitted by %r for %s", actor["name"], key)
                 return reply({"submitted": True}, 202)

@@ -124,8 +124,20 @@ class Settings:
     capture_absence_attestation: str | None = None
     # Additional browser origins trusted for cookie-authenticated writes and
     # WebSockets (a protected reverse proxy may present this origin). No
-    # wildcard is accepted; Host-preserving proxies need no entry.
+    # wildcard is accepted; Host-preserving proxies need no entry. An
+    # allowlisted origin overrides the browser Sec-Fetch-Site cross-site hint.
     allowed_origins: tuple[str, ...] = ()
+    # Trust X-Forwarded-For / X-Forwarded-Proto from a reverse proxy. Off by
+    # default: without an explicit deployment decision those headers are
+    # client-controlled and must not affect throttling or cookie flags.
+    trust_proxy: bool = False
+    # Optional read-only adapters (loopback HTTP). Parsed once here instead of
+    # reading os.getenv inside the app factory.
+    piper_observer_url: str | None = None
+    agx_nrp_url: str | None = None
+    agx_nrp_operator_url: str | None = None
+    agx_control_enabled: bool = False
+    agx_operator_api_url: str | None = None
     # Deprecated legacy motion (frozen pre-ecosystem gateway). The double
     # switch ARMPI_MODE=legacy + ARMPI_ENABLE_LEGACY_MOTION=1 is the only way
     # to set this; the default runtime never dispatches or stops motion
@@ -486,6 +498,12 @@ class Settings:
             capture_absence_policy=capture_absence_policy,
             capture_absence_attestation=capture_absence_attestation,
             allowed_origins=tuple(allowed_origins),
+            trust_proxy=_env_bool("JCHENG_STUDIO_TRUST_PROXY", False),
+            piper_observer_url=(os.getenv("JCHENG_PIPER_OBSERVER_URL") or "").strip() or None,
+            agx_nrp_url=(os.getenv("JCHENG_AGX_NRP_URL") or "").strip() or None,
+            agx_nrp_operator_url=(os.getenv("JCHENG_AGX_NRP_OPERATOR_URL") or "").strip() or None,
+            agx_control_enabled=_env_bool("JCHENG_AGX_CONTROL_ENABLED", False),
+            agx_operator_api_url=(os.getenv("JCHENG_AGX_OPERATOR_API_URL") or "").strip() or None,
             legacy_motion_enabled=legacy_motion_enabled,
             system_intent_enabled=system_intent_enabled,
             system_intent_lease_holder=system_intent_lease_holder,

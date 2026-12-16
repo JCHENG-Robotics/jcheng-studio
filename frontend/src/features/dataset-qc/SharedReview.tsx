@@ -610,7 +610,11 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<number>();
   const [filter, setFilter] = useState("open");
+  const loadedRef = useRef(false);
+  const seqRef = useRef(0);
+  useEffect(() => { loadedRef.current = false; }, [dataset, requested, page]);
   const refresh = useCallback(async (signal?: AbortSignal) => {
+    const seq = ++seqRef.current;
     try {
       if (needsDataset && !requested) {
         setStatus("error");
@@ -618,7 +622,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
         return;
       }
       const value = await request<ReviewState>(`state?${new URLSearchParams({ dataset })}`, undefined, signal);
-      if (signal?.aborted) return;
+      if (signal?.aborted || seq !== seqRef.current) return;
       const episodeDatasets = value.datasets.filter(row => row.kind !== "images");
       const present = episodeDatasets.some(row => row.id === dataset);
       if (!present && (requested !== null || stateDataset.current === dataset && dataset !== "") && page !== "catalog") {
@@ -647,12 +651,18 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
       setLoadError("");
       setState(value);
       setStatus("ready");
+      loadedRef.current = true;
     } catch (err) {
-      if (signal?.aborted) return;
+      if (signal?.aborted || seq !== seqRef.current) return;
       if (err instanceof ApiError && err.status === 401) {
         setState(undefined);
         setStatus("login");
         if (integrated()) window.dispatchEvent(new CustomEvent("studio:auth-required"));
+        return;
+      }
+      if (loadedRef.current) {
+        // Keep the last good view during a transient poll failure.
+        setLoadError(err instanceof Error ? err.message : "无法连接质检服务");
         return;
       }
       setStatus("error");

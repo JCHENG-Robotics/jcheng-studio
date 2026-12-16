@@ -224,10 +224,14 @@ class SessionOperations:
                 f"session {session_id} is {record['state']}; authorize it first",
                 status_code=409,
             )
-        if record.get("contract_hash") != EXPECTED_CONTRACT_HASH:
+        expected_contract = (
+            getattr(self.settings, "gateway_v1_contract_hash", None)
+            or EXPECTED_CONTRACT_HASH
+        )
+        if record.get("contract_hash") != expected_contract:
             raise ServiceError(
                 "SESSION_CONTRACT_MISMATCH",
-                "the authorized session contract does not match the pinned interface hash",
+                "the authorized session contract does not match the expected interface hash",
                 status_code=409,
             )
         return record
@@ -322,24 +326,13 @@ class SessionOperations:
         executor's per-frame lease gate abort the motion and take the
         no-feedback quick-stop path. Holding the lease lets the bounded,
         already-validated command finish; the lease then expires by its TTL
-        (or is released by the next Studio intent call).
+        (or is released explicitly by the operator).
         """
         lease_id = str(lease.get("lease_id", ""))
         if lease_id:
             self._abandoned_intent_leases().append(
                 {"lease_id": lease_id, "holder": holder}
             )
-
-    def _release_abandoned_intent_leases(
-        self, client: GatewayV1IntentClient
-    ) -> None:
-        """Best-effort release of leases held after a previous unknown outcome."""
-        for item in list(self._abandoned_intent_leases()):
-            try:
-                client.release_lease(item["lease_id"], holder=item["holder"])
-            except GatewayV1IntentError:
-                continue
-            self._abandoned_intent_leases().remove(item)
 
     def _run_intent(
         self,
@@ -349,7 +342,6 @@ class SessionOperations:
         scope: str,
     ) -> dict[str, Any]:
         client = self._intent_client()
-        self._release_abandoned_intent_leases(client)
         acquired: dict[str, Any] | None = None
         holder = str(command.get("holder") or "")
         released: bool | None = None
@@ -445,10 +437,15 @@ class SessionOperations:
                         "error": exc.to_public_dict(),
                     },
                 ) from exc
+            outcome = str(result.get("outcome"))
+            if outcome not in {"COMPLETED", "REJECTED", "ABORTED"}:
+                # TIMEOUT/UNKNOWN outcomes may still be executing in the
+                # system; hold the Studio-requested lease until its TTL.
+                keep_lease = True
             event = (
-                "intent_unknown"
-                if result.get("outcome") == "UNKNOWN"
-                else "intent_executed"
+                "intent_executed"
+                if outcome in {"COMPLETED", "REJECTED", "ABORTED"}
+                else "intent_unknown"
             )
             self._record_intent(
                 session_id,

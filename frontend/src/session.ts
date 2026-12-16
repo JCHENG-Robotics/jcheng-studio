@@ -8,12 +8,17 @@ export function createSessionId(): string {
 }
 
 const SESSION_KEY = "armpi.session_id";
+let cachedSessionId: string | null = null;
 
 export function getSessionId(): string {
-  let sessionId = window.localStorage.getItem(SESSION_KEY);
-  if (!sessionId) {
-    sessionId = createSessionId();
-    window.localStorage.setItem(SESSION_KEY, sessionId);
+  if (cachedSessionId) return cachedSessionId;
+  try {
+    const stored = window.localStorage.getItem(SESSION_KEY);
+    cachedSessionId = stored || createSessionId();
+    if (!stored) window.localStorage.setItem(SESSION_KEY, cachedSessionId);
+  } catch {
+    // Blocked storage: keep one id per tab in memory.
+    cachedSessionId = createSessionId();
   }
-  return sessionId;
+  return cachedSessionId;
 }

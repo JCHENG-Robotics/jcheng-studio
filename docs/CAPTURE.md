@@ -9,8 +9,8 @@
 > not exercised.
 
 Start at `/#/capture-workbench` in Studio for the dedicated
-collection console. The earlier PiPER X `teach` route remains available at
-`/devices/agilex.piper-x/teach`. Both use the operator-side capture service (`piper_web.py` on the Orin). Studio never
+collection console. The earlier PiPER X `teach` route is retired; old links redirect to the
+device overview. Both use the operator-side capture service (`piper_web.py` on the Orin). Studio never
 opens a camera, CAN bus or DDS domain; every action is HTTP on loopback with a
 shared token.
 

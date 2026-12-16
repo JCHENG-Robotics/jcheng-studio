@@ -164,6 +164,8 @@ def load_console_catalog(path: str | Path, device_catalog: DeviceCatalog) -> Con
             legacy_gateway=_boolean(entry.get("legacy_gateway"), f"{label}.legacy_gateway"),
             note=_text(entry.get("note"), f"{label}.note", optional=True),
         )
+        # MODES has only mock and hardware, so "not mock" already means
+        # hardware: one rule covers both gateway and legacy targets.
         if console.mode == "mock":
             _require(
                 not (console.gateway_v1 or console.legacy_gateway or console.piper_replay),
@@ -171,21 +173,12 @@ def load_console_catalog(path: str | Path, device_catalog: DeviceCatalog) -> Con
             )
         if console.legacy_gateway:
             _require(
-                console.mode == "hardware",
-                f"{label}: legacy_gateway requires mode hardware",
-            )
-            _require(
                 device_id == ARMPI_DEVICE_ID,
                 f"{label}: legacy_gateway is only registered for {ARMPI_DEVICE_ID}",
             )
             _require(
                 not console.gateway_v1,
                 f"{label}: legacy_gateway and gateway_v1 are mutually exclusive",
-            )
-        if console.gateway_v1 or console.piper_replay:
-            _require(
-                console.mode == "hardware",
-                f"{label}: gateway_v1/piper_replay requires mode hardware",
             )
         if console.piper_replay:
             _require(

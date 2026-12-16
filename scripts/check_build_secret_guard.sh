@@ -18,6 +18,10 @@ for name in VITE_API_TOKEN VITE_GATEWAY_SECRET VITE_SIGNING_KEY; do
   fi
 done
 
+if [[ ! -d dist ]]; then
+  echo "ERROR: frontend/dist is missing; run npm run build before this guard" >&2
+  exit 1
+fi
 if grep -Rq "e2e-sentinel" dist 2>/dev/null; then
   echo "ERROR: a test sentinel leaked into frontend/dist" >&2
   exit 1

@@ -103,6 +103,9 @@ jobs:
         working-directory: frontend
         shell: bash
         run: npm run build
+      - name: Build secret guard
+        shell: bash
+        run: bash scripts/check_build_secret_guard.sh
 
   mock-e2e:
     name: mock-e2e
@@ -162,6 +165,9 @@ jobs:
       - name: Contract, version, brand and ledger consistency
         shell: bash
         run: python3 scripts/check_studio_consistency.py
+      - name: Gate aggregation logic
+        shell: bash
+        run: bash scripts/check_gate_logic.sh
 
   studio-gate:
     name: studio-gate

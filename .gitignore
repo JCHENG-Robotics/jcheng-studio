@@ -33,5 +33,7 @@ models/
 frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
+frontend/vite.config.js
+frontend/vite.config.d.ts
 *.tsbuildinfo
 node_modules/

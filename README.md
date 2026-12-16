@@ -148,8 +148,8 @@ Four commits landed after the 2026-12-10 docs sync:
   verified; no AGX unit, DexHand or real gateway was exercised.
 
 Offline gates re-ran on 2026-12-11 against this tree: repository gate OK
-(document set, manifest, no secrets, links resolve), 15 root/contract tests,
-383 backend tests, 14 frontend unit tests, production build OK (index
+(document set, manifest, no secrets, links resolve), the root contract/no-hardware tests,
+the backend test suite, the frontend unit tests, production build OK (index
 566.97 kB / 169.03 kB gzip; the >500 kB chunk warning remains), consistency,
 build-secret and gate-logic checks OK. The mock browser E2E suite now runs in
 this environment: **16/16 passed**. Replay execution remains refused under
@@ -160,8 +160,8 @@ session was opened.
 
 No commit landed after the 2026-12-09 documentation sync (`ac14599`). The
 offline gates were re-run on 2026-12-10: repository gate OK (document set,
-manifest, no secrets, links resolve), 15 root/contract tests, 366 backend tests,
-14 frontend unit tests and a successful production build (562.72 kB JS,
+manifest, no secrets, links resolve), the root contract/no-hardware tests, the backend test suite,
+the frontend unit tests and a successful production build (562.72 kB JS,
 166.36 kB gzip). The consistency, build-secret and gate-logic checks pass. The
 mock browser E2E suite could not run in this environment: Playwright's Chromium
 binary is not installed and its download failed, so 13 of 16 specs failed at
@@ -417,7 +417,7 @@ domain.
 | PiPER overview camera feeds and consolidated profile | Verified (L1/L2, mock, 2026-12-03): the overview carries the two camera feeds; the full profile moved after diagnostics | `frontend/src/pages/devices/PiperOverview.tsx`, `PiperProfile.tsx`; `configs/devices/catalog.yaml` |
 | Independent camera preview relay | Removed (2026-12-03): the relay added the same day was retired; the Studio does not open or preview the PiPER cameras directly | `CHANGELOG.md`; `frontend/src/pages/devices/PiperOverview.tsx` |
 | Unified workbench styling; data-collection inventory removed; PiPER teaching page retired | Verified (L0/L1, 2026-12-11): production build passes; old links redirect and older backends' `teach` function is filtered | `frontend/src/workbench-theme.css`, `AppShell.tsx`, `devices/DeviceCatalog.tsx`; `frontend/src/App.tsx`; `backend/tests/test_devices.py` |
-| Data capture and review workbenches; capture targets; local ckw episode reviews | Verified (L1/L2, mock/offline, 2026-12-11): 383 backend tests include the new capture/route coverage; the review store is a separate SQLite DB | `backend/app/api/ckw_review.py`, `adapters/capture_targets.py`; `frontend/src/features/dataset-qc/`; `docs/DATASET-QC-PREVIEW.md` |
+| Data capture and review workbenches; capture targets; local ckw episode reviews | Verified (L1/L2, mock/offline, 2026-12-11): the backend test suite include the new capture/route coverage; the review store is a separate SQLite DB | `backend/app/api/ckw_review.py`, `adapters/capture_targets.py`; `frontend/src/features/dataset-qc/`; `docs/DATASET-QC-PREVIEW.md` |
 | PiPER X + DexHand021 S local workstation bridge | Verified (L1, mock/offline, 2026-12-11): fixed endpoint allowlist, same-origin command check, 4 KiB body bound, non-loopback read-only; no workstation service or arm was exercised | `backend/app/workstation.py`; `frontend/src/pages/devices/PiperDexHandWorkstation.tsx`; `configs/devices/catalog.yaml`; `backend/tests/test_devices.py` |
 | Playwright browser E2E (mock suite) | Verified (L2, mock, 2026-12-11): 16/16 specs passed locally; no hardware or real gateway | `frontend/e2e/`; local `npx playwright test` |
 | Legacy gateway integration (read-only or motion) | Unverified | The legacy adapter is not exercised here |

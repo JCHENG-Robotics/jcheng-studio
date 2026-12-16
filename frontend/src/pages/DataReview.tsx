@@ -4,7 +4,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { integrated } from "../workbenchNavigation";
 import { BatchDestination } from "../features/dataset-qc/CaptureBatches";
 import { QcWorkspace } from "../features/dataset-qc/QcWorkspace";
-import { sampleSnapshot } from "../features/dataset-qc/fixture";
 import { snapshotSchema, type QcSnapshot } from "../features/dataset-qc/model";
 
 export function DataReview({ snapshot, onSnapshotChange }: {
@@ -79,7 +78,16 @@ export function DataReview({ snapshot, onSnapshotChange }: {
     <Link to={`/data-review?batch=${batch}`}>返回该批次</Link>
   </main>;
   const archive = integrated() && (showThor || localImport);
-  return <QcWorkspace archive={archive} snapshot={source ?? sampleSnapshot} homeTo="/" initialEpisode={initialEpisode}
+  if (!source) return <main className="qc-main">
+    <h1>数据质检</h1>
+    <p role="status">尚未选择质检快照或批次。请从数据总库进入，或导入本地质检快照。</p>
+    {error && <p className="qc-alert" role="alert">{error}</p>}
+    <label className="qc-button qc-import-snapshot">导入快照
+      <input aria-label="导入质检快照" type="file" accept="application/json,.json" onChange={(event) => void importSnapshot(event)} />
+    </label>
+    <Link to={back}>{label}</Link>
+  </main>;
+  return <QcWorkspace archive={archive} snapshot={source} homeTo="/" initialEpisode={initialEpisode}
     initialPage={archive || initialEpisode !== undefined ? "episodes" : (search.get("tab") === "database" || search.get("view") === "catalog") ? "database" : undefined}
     captureLink={<>
       {(showThor || localImport) && <Link className="qc-button" to={back}>{label}</Link>}

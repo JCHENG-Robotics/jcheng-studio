@@ -1,10 +1,10 @@
 # Device-first console — workspaces, catalog and binding
 
-> Status: **Experimental** as of 2026-11-29. The catalog, the picker and the
+> Status: **Experimental** as of 2026-12-16. The catalog, the picker and the
 > device workspaces are implemented and covered by the mock/offline suite. The
 > PiPER X replay relay is mock-gateway verified; the PiPER gateway and executor
-> live in `jcheng-system` and are deployed separately. No PiPER X hardware
-> session is recorded in this repository. Nothing here is a safety envelope or
+> live in `jcheng-system` and are deployed separately. Supervised PiPER X hardware sessions are recorded under `evidence/20261129_…`–`20261201_…` and remain **Partially verified**;
+> the LAN/review/workstation additions are offline/mock verified only. Nothing here is a safety envelope or
 > a hardware validation.
 
 The console is no longer one hard-coded robot. It opens on a **device picker**:
@@ -220,7 +220,7 @@ and `jcheng-system/e2e/reports/20261129_piper_replay/` (Partially verified).
 | Device | Platform | Binding | Workspace |
 |---|---|---|---|
 | `hiwonder.armpi-ultra` | Frozen (2026-11-28) | `local_armpi` | 11 existing surfaces, read-only / gated as before |
-| `agilex.piper-x` | Experimental, partially verified (Orin unit; registered limits are vendor data) | `gateway_v1` (system PiPER gateway, separate deployment) | overview, joints/limits + registered poses + replay panel (P3c), profile, diagnostics, teach (P3a), replay (P3b) |
+| `agilex.piper-x` | Experimental, partially verified (Orin unit; registered limits are vendor data) | `gateway_v1` (system PiPER gateway, separate deployment) | overview, joints/limits + registered poses + replay panel (P3c), profile, diagnostics, capture workbench (P3a; the /teach page is retired and redirects), replay (P3b) |
 | `rokae.ar5` | Planned, P4 identity gate | `none` | overview and profile only; all `planned` |
 
 The ArmPi entry keeps the existing console and its `Frozen` status. It is not

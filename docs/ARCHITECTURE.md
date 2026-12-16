@@ -1,7 +1,11 @@
 # Architecture — jcheng-studio
 
-> Status: **Experimental** as of 2026-11-29. Version 0.10.0.
-> v0.7.0 ports the frozen console backend and UI, adds the read-only `/v1`
+> Status: **Experimental** as of 2026-12-16. Version 0.12.0.
+> The current product adds the LAN workbench (device workspaces, recorder
+> capture, shared dataset review and release activation), the local PiPER X +
+> DexHand021 S workstation, the AGX/Thor/DexHand surfaces and the 0.12.0
+> review-intake/audit pipeline (offline/mock verified). The notes below keep
+> the historical v0.7.0–v0.11.0 narrative. v0.7.0 ports the frozen console backend and UI, adds the read-only `/v1`
 > REST and `/v1/ws/state` clients, the M2a session store, the M2b joint/gripper
 > intent path and the M3 offline replay. v0.8.0 adds the M5 teleop panel; v0.9.0
 > adds the PiPER X replay relay (a `JOINT_TRAJECTORY` validate/execute pair

@@ -149,7 +149,7 @@ function EpisodePreview({ video, camera }: {video: string; camera: Camera}) {
   );
 }
 
-function ServerEpisodeAudit({ dataset, episode }: { dataset: string; episode: number }) {
+function ServerEpisodeAudit({ dataset, episode, cameras }: { dataset: string; episode: number; cameras: string[] }) {
   const [available, setAvailable] = useState(false);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -164,7 +164,7 @@ function ServerEpisodeAudit({ dataset, episode }: { dataset: string; episode: nu
   if (!available) return null;
   return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>后端审核与训练准入</summary>
-    {open && <IntakeEpisodeReview dataset={dataset} id={episode} cameras={[]} />}
+    {open && <IntakeEpisodeReview dataset={dataset} id={episode} cameras={cameras} />}
   </details>;
 }
 
@@ -239,7 +239,13 @@ function EpisodeDetail({ datasetId, episode, batch, review, onReview, setNotice,
       {onReview && <button type="button" className="qc-button qc-primary qc-review-button" onClick={onReview}>
         <Icon name="edit" size={17} />记录审核
       </button>}
-      {onReview && playback && Object.keys(episode.views).length > 0 && <ServerEpisodeAudit dataset={datasetId} episode={episode.id} />}
+      {onReview && playback && Object.keys(episode.views).length > 0 && (
+        <ServerEpisodeAudit
+          dataset={datasetId}
+          episode={episode.id}
+          cameras={Object.keys(episode.views)}
+        />
+      )}
     </aside>
   );
 }

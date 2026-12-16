@@ -178,6 +178,19 @@ class GatewayV1Stream:
                         raw = websocket.recv(timeout=self.timeout_s)
                         envelope = self._decode(raw)
                         self._validate(envelope, first=first)
+                        if (
+                            envelope["type"] == "hello"
+                            and self.expected_contract_hash
+                        ):
+                            contract = envelope["payload"].get("contract") or {}
+                            value = contract.get("contract_hash")
+                            if value != self.expected_contract_hash:
+                                raise GatewayV1StreamError(
+                                    "stream contract "
+                                    f"{value} does not match the pinned interface "
+                                    f"hash {self.expected_contract_hash}",
+                                    code="CONTRACT_MISMATCH",
+                                )
                         first = False
                         received += 1
                         yield envelope

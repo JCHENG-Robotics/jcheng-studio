@@ -54,9 +54,11 @@ class DeviceOperations:
     def devices(self) -> dict[str, Any]:
         catalog = self.device_catalog
         active_device_id = self.settings.device_id
-        features = self._capability_features()
+        # One gateway probe per request instead of one per binding/function.
+        probe_cache: dict[str, Any] = {}
+        features = self._capability_features(probe_cache)
         devices = [
-            self._resolve_device(device, active_device_id, features)
+            self._resolve_device(device, active_device_id, features, probe_cache)
             for device in catalog.devices
         ]
         summary = {
@@ -101,10 +103,26 @@ class DeviceOperations:
         return payload
 
     # ------------------------------------------------------------------ helpers
-    def _capability_features(self) -> dict[str, dict[str, Any]]:
+    @staticmethod
+    def _cached(
+        cache: dict[str, Any] | None,
+        key: str,
+        loader: Any,
+    ) -> Any:
+        if cache is None:
+            return loader()
+        if key not in cache:
+            cache[key] = loader()
+        return cache[key]
+
+    def _capability_features(
+        self, probe_cache: dict[str, Any] | None = None
+    ) -> dict[str, dict[str, Any]]:
         return {
             feature["id"]: feature
-            for feature in self.capabilities().get("features", [])
+            for feature in self.capabilities(probe_cache=probe_cache).get(
+                "features", []
+            )
         }
 
     def _resolve_device(
@@ -112,12 +130,15 @@ class DeviceOperations:
         device: DeviceEntry,
         active_device_id: str,
         features: dict[str, dict[str, Any]],
+        probe_cache: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         active = device.id == active_device_id
-        binding = self._binding(device, active, active_device_id)
+        binding = self._binding(device, active, active_device_id, probe_cache)
         binding.setdefault("note", device.binding_note)
         functions = [
-            self._resolve_function(device, function, binding, active, features)
+            self._resolve_function(
+                device, function, binding, active, features, probe_cache
+            )
             for function in device.functions
         ]
         capability_status = self._capability_status(device, binding, active)
@@ -177,6 +198,7 @@ class DeviceOperations:
         device: DeviceEntry,
         active: bool,
         active_device_id: str,
+        probe_cache: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         kind = device.binding_kind
         if kind == "thor_monitor":
@@ -221,7 +243,7 @@ class DeviceOperations:
                 "detail": "Legacy 模式；legacy 运动默认禁用。",
             }
         if kind == "gateway_v1":
-            probe = self.gateway_v1_status()
+            probe = self._cached(probe_cache, "gateway_v1", self.gateway_v1_status)
             if not probe.get("configured"):
                 return {
                     "kind": kind,
@@ -275,9 +297,10 @@ class DeviceOperations:
         binding: dict[str, str],
         active: bool,
         features: dict[str, dict[str, Any]],
+        probe_cache: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         status, detail = self._function_status(
-            device, function, binding, active, features
+            device, function, binding, active, features, probe_cache
         )
         payload = function.to_public_dict()
         payload.update({"status": status, "detail": detail})
@@ -293,6 +316,7 @@ class DeviceOperations:
         binding: dict[str, str],
         active: bool,
         features: dict[str, dict[str, Any]],
+        probe_cache: dict[str, Any] | None = None,
     ) -> tuple[str, str]:
         if function.implementation == "planned":
             phase = f"（{function.phase}）" if function.phase else ""
@@ -333,7 +357,9 @@ class DeviceOperations:
                             NOT_CONFIGURED,
                             "PiPER 回放未启用；设置 ARMPI_PIPER_REPLAY=1 并配置 /v1 网关。",
                         )
-                    probe = self.gateway_v1_status()
+                    probe = self._cached(
+                        probe_cache, "gateway_v1", self.gateway_v1_status
+                    )
                     if not probe.get("configured"):
                         return (
                             NOT_CONFIGURED,

@@ -66,8 +66,10 @@ class TargetIn(BaseModel):
 class ProfileIn(BaseModel):
     """The fast task path: one dense S-curve instead of a single point."""
 
-    vmax_rad_s: float = Field(gt=0, le=4.0)
-    amax_rad_s2: float = Field(gt=0, le=20.0)
+    # Generous sanity bounds only; the takeover.yaml fast profile is the
+    # authoritative limit and is checked by the service.
+    vmax_rad_s: float = Field(gt=0, le=100.0)
+    amax_rad_s2: float = Field(gt=0, le=1000.0)
     dt_s: float = Field(default=0.05, ge=0.025, le=0.5)
 
 
@@ -160,12 +162,10 @@ def _service(request: Request) -> RobotService:
 
 
 def _require_legacy_motion(service: RobotService, operation: str) -> None:
-    """Refuse a deprecated legacy motion entry point unless explicitly enabled.
+    """Refuse a retired legacy motion entry point with HTTP 410 Gone.
 
-    The double switch (``ARMPI_MODE=legacy`` and
-    ``ARMPI_ENABLE_LEGACY_MOTION=1``) is derived into
-    ``settings.legacy_motion_enabled`` at startup. Everything else returns
-    HTTP 410 Gone with the migration hint.
+    T12-B removed the local dispatch path: no environment switch re-enables
+    these endpoints, and the migration hint points at the system intent path.
     """
     raise legacy_motion_error(operation)
 
@@ -903,10 +903,17 @@ def _capture_call(call: Any) -> dict[str, Any]:
         return call()
     except CaptureWebError as exc:
         status = exc.status or 502
+        if 400 <= status < 500:
+            # Preserve conflict/validation statuses that operators must
+            # distinguish; upstream 401/403 (capture token, not Studio auth)
+            # and legacy 404s stay a plain 400 with upstream_status in details.
+            mapped = status if status in {409, 422} else 400
+        else:
+            mapped = 502
         raise ServiceError(
             "CAPTURE_WEB_ERROR",
             str(exc),
-            status_code=400 if 400 <= status < 500 else 502,
+            status_code=mapped,
             details={"upstream_status": exc.status},
         ) from exc
 
@@ -998,10 +1005,15 @@ def capture_episode_delete(index: int, request: Request) -> dict[str, Any]:
 
 @capture_router.post("/episode/start")
 def capture_episode_start(body: CaptureEpisodeStartIn, request: Request) -> dict[str, Any]:
+    client = _capture_client(request)
     if body.dataset_kind is not None and request.query_params.get("target") != "titan-agx":
-        raise HTTPException(status_code=422, detail="Dataset kind is only configurable for Titan AGX")
+        raise ServiceError(
+            "CAPTURE_DATASET_KIND",
+            "Dataset kind is only configurable for Titan AGX",
+            status_code=422,
+        )
     options = {"dataset_kind": body.dataset_kind} if body.dataset_kind is not None else {}
-    return _capture_call(lambda: _capture_client(request).episode_start(body.task, **options))
+    return _capture_call(lambda: client.episode_start(body.task, **options))
 
 
 @capture_router.post("/connect")

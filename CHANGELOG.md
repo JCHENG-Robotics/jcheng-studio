@@ -20,8 +20,8 @@ All notable changes to this project are documented here. Format based on
 - **2026-12-12.** [Studio #63](https://github.com/JCHENG-Robotics/jcheng-studio/pull/63) merged to `codex/studio-unified-current` on 2026-12-12. The pinned December 12 commit contained an [Ubuntu 24.04 desktop launcher, loopback user service, and `jcheng` .deb builder](https://github.com/JCHENG-Robotics/jcheng-studio/tree/cb38bf2626f8f794fcf68151e183f8e410b9ab80/desktop). The package was unpublished. [Studio #64](https://github.com/JCHENG-Robotics/jcheng-studio/pull/64) removed the packaging entry points on 2026-12-13.
 
 - **2026-12-10.** Documentation and verification sync. No code change after the
-  2026-12-09 docs sync. Re-ran offline gates: repo gate, 15 root/contract tests,
-  366 backend tests, 14 frontend unit tests, production build and the
+  2026-12-09 docs sync. Re-ran offline gates: repo gate, the root contract/no-hardware tests,
+  the backend test suite, the frontend unit tests, production build and the
   consistency/build-secret/gate-logic checks pass. Mock browser E2E is
   inconclusive here (no Playwright Chromium; 13/16 specs aborted at launch).
   Replay remains refused (`REPLAY_CONTRACT_INVALID`, ST-23).
@@ -67,8 +67,8 @@ All notable changes to this project are documented here. Format based on
 
 #### Tests
 
-- 2026-12-11 offline gates: repository gate OK; 15 root/contract tests; 383
-  backend tests; 14 frontend unit tests; production build OK; consistency,
+- 2026-12-11 offline gates: repository gate OK; the root contract/no-hardware tests; 383
+  backend tests; the frontend unit tests; production build OK; consistency,
   build-secret and gate-logic checks OK; mock browser E2E 16/16 passed. No
   hardware, capture session, real gateway or workstation service was opened.
   Replay remains refused (`REPLAY_CONTRACT_INVALID`, ST-23).

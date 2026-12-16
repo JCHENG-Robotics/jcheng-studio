@@ -3,16 +3,19 @@
 #
 #   bash scripts/check_studio_offline.sh
 #
-# This is the single offline gate used by CI's final studio-gate. It refuses to
-# run when the environment looks like a hardware session, then runs:
+# Local offline verification entry. It refuses to run when the environment
+# looks like a hardware session, then runs the same checks CI runs as separate
+# jobs (keep the step list and .github/workflows/ci.yml in sync):
 #
-#   1. hardware-environment guard
+#   1. hardware-environment guard (not counted as a step)
 #   2. repository gate (documents, secrets, links, root tests)
 #   3. backend tests
-#   4. frontend unit tests
-#   5. frontend production build
-#   6. mock browser E2E (no device, no DDS, no real gateway)
-#   7. consistency checks (contract, terminology, build identity)
+#   4. gate-logic check (studio-gate aggregation)
+#   5. frontend unit tests
+#   6. frontend production build
+#   7. build-secret guard (secret-like VITE_* refused, dist clean)
+#   8. consistency checks (contract, terminology, build identity)
+#   9. mock browser E2E (no device, no DDS, no real gateway)
 #
 # Every step is logged under $STUDIO_TEST_ROOT/logs. A failing step stops the
 # run and is reported with its exit code; no step is skipped silently.
@@ -50,10 +53,8 @@ for name in \
   E2E_HARDWARE_PORT \
   ARMPI_HARDWARE_MOTION
 do
-  if [[ -n "${!name:-}" ]]; then
-    echo "ERROR: $name is set; the offline entry refuses a hardware-like environment." >&2
-    exit 2
-  fi
+  # Same rule as refuse_env: explicit 0/false values are harmless and allowed.
+  refuse_env "$name"
 done
 
 # Dedicated temporary root for DBs, trajectories, browser reports and logs.

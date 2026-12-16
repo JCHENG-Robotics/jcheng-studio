@@ -12,7 +12,8 @@ const inventory = z.object({
   loaded: z.object({ id: z.string(), elapsed_ms: z.number(), gpu_warning: z.boolean() }).nullable(),
 });
 const result = z.object({
-  ok: z.literal(true), confirmation: z.string().optional(), request_id: z.string().optional(),
+  ok: z.boolean(), detail: z.string().optional(),
+  confirmation: z.string().optional(), request_id: z.string().optional(),
   output: z.object({
     shape: z.array(z.number()), elapsed_ms: z.number(), min: z.number(), max: z.number(),
     first: z.array(z.number()).length(7),
@@ -44,7 +45,9 @@ export function vlaClient(device: string) {
       return data;
     },
     async send(action: VlaAction, model_id: string, task?: string, confirmation?: string, manual_idle?: boolean) {
-      return result.parse(await call({ action, model_id, task, confirmation, manual_idle }));
+      const parsed = result.parse(await call({ action, model_id, task, confirmation, manual_idle }));
+      if (!parsed.ok) throw new Error(parsed.detail || "推理主机拒绝了本次请求。");
+      return parsed;
     },
   };
 }

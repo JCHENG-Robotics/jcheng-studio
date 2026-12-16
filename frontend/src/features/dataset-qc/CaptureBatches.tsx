@@ -27,7 +27,7 @@ function useBatches() {
         const body = await response.json();
         if (!Array.isArray(body.batches) || !Array.isArray(body.invalid)) throw new Error();
         if (!controller.signal.aborted) setReport(body);
-      }).catch(() => { if (!controller.signal.aborted) { setError(true); setReport(undefined); } });
+      }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [attempt]);
   useEffect(() => {

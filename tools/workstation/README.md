@@ -41,9 +41,10 @@ service was installed (2026-12-14).
 
 ## Studio quirks worth remembering
 
-* Control POSTs are refused with `WORKSTATION_ORIGIN` unless the page is opened
-  on **127.0.0.1 / localhost** and the `Origin` header equals the page URL
-  (`app/workstation.py:77`). Use <http://127.0.0.1:18806/>.
+* Control POSTs are refused with `WORKSTATION_ORIGIN` unless the `Origin`
+  header matches the Studio page (normalised same-origin rules, including an
+  explicitly allowlisted proxy origin). Since 2026-12-14 the page also works
+  from the lab LAN addresses; the loopback-only rule was removed.
 * The running app is a release under `~/.local/opt/jcheng-studio/releases/…`;
   its `frontend/dist` is what gets served. A patched UI is rebuilt with
   `npx tsc -b && npx vite build` in a copy of that `frontend` (needs

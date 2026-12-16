@@ -4,11 +4,14 @@ import csv
 import hashlib
 import io
 import json
+import os
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import closing
 from datetime import datetime, timezone
+from pathlib import Path
 
 from .registration import inspect_groups, progress
 from . import archive_store, lifecycle
@@ -49,6 +52,11 @@ def required_text(body, key, limit):
 
 
 class Workflow:
+    # Schema creation is idempotent but should not run on every request: the
+    # file is shared by the LAN app, review sidecar and archive worker.
+    _schema_ready: set[tuple[str, int, int]] = set()
+    _schema_lock = threading.Lock()
+
     def __init__(self, path, groups, evidence=None):
         self.path = path
         self.groups = groups
@@ -57,46 +65,63 @@ class Workflow:
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS reviewer (
-                name TEXT PRIMARY KEY, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL DEFAULT 1
-            );
-            CREATE TABLE IF NOT EXISTS work (
-                id INTEGER PRIMARY KEY, dataset TEXT NOT NULL, episode INTEGER NOT NULL, fingerprint TEXT NOT NULL,
-                batch TEXT NOT NULL, version INTEGER NOT NULL, plan TEXT NOT NULL, status TEXT NOT NULL,
-                reviewer TEXT REFERENCES reviewer(name), holder TEXT, expires REAL,
-                previous INTEGER REFERENCES work(id), UNIQUE(dataset, episode, fingerprint, version)
-            );
-            CREATE UNIQUE INDEX IF NOT EXISTS work_live ON work(dataset, episode, fingerprint) WHERE status IN ('queued','assigned');
-            CREATE TABLE IF NOT EXISTS conclusion (
-                task INTEGER PRIMARY KEY REFERENCES work(id), actor TEXT NOT NULL, verdict TEXT NOT NULL,
-                reason TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS reconsideration (
-                id INTEGER PRIMARY KEY, task INTEGER NOT NULL REFERENCES conclusion(task), requester TEXT NOT NULL,
-                reason TEXT NOT NULL, at TEXT NOT NULL, status TEXT NOT NULL,
-                decided_by TEXT, decision_note TEXT, decided_at TEXT, next_task INTEGER REFERENCES work(id)
-            );
-            CREATE UNIQUE INDEX IF NOT EXISTS reconsideration_pending ON reconsideration(task) WHERE status='pending';
-            CREATE TABLE IF NOT EXISTS admission_note (
-                id INTEGER PRIMARY KEY, dataset TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL,
-                reference TEXT NOT NULL, note TEXT NOT NULL, action_source TEXT,
-                actor TEXT NOT NULL, at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS event (
-                id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS manifest (
-                id INTEGER PRIMARY KEY, actor TEXT NOT NULL, dataset TEXT NOT NULL, format TEXT NOT NULL,
-                entries INTEGER NOT NULL, payload TEXT NOT NULL, at TEXT NOT NULL, scope TEXT NOT NULL DEFAULT 'candidates'
-            );
-        """)
-        if "scope" not in {row["name"] for row in db.execute("PRAGMA table_info(manifest)")}:
-            try:
-                db.execute("ALTER TABLE manifest ADD COLUMN scope TEXT NOT NULL DEFAULT 'candidates'")
-            except sqlite3.OperationalError:
-                if "scope" not in {row["name"] for row in db.execute("PRAGMA table_info(manifest)")}:
-                    raise
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.OperationalError:
+            pass
+        db.execute("PRAGMA busy_timeout=10000")
+        try:
+            info = os.stat(self.path)
+            key: tuple[str, int, int] | None = (
+                str(Path(self.path).resolve()), info.st_dev, info.st_ino
+            )
+        except OSError:
+            key = None
+        if key is None or key not in self._schema_ready:
+            with self._schema_lock:
+                if key is None or key not in self._schema_ready:
+                    db.executescript("""
+                        CREATE TABLE IF NOT EXISTS reviewer (
+                            name TEXT PRIMARY KEY, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL DEFAULT 1
+                        );
+                        CREATE TABLE IF NOT EXISTS work (
+                            id INTEGER PRIMARY KEY, dataset TEXT NOT NULL, episode INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+                            batch TEXT NOT NULL, version INTEGER NOT NULL, plan TEXT NOT NULL, status TEXT NOT NULL,
+                            reviewer TEXT REFERENCES reviewer(name), holder TEXT, expires REAL,
+                            previous INTEGER REFERENCES work(id), UNIQUE(dataset, episode, fingerprint, version)
+                        );
+                        CREATE UNIQUE INDEX IF NOT EXISTS work_live ON work(dataset, episode, fingerprint) WHERE status IN ('queued','assigned');
+                        CREATE TABLE IF NOT EXISTS conclusion (
+                            task INTEGER PRIMARY KEY REFERENCES work(id), actor TEXT NOT NULL, verdict TEXT NOT NULL,
+                            reason TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL
+                        );
+                        CREATE TABLE IF NOT EXISTS reconsideration (
+                            id INTEGER PRIMARY KEY, task INTEGER NOT NULL REFERENCES conclusion(task), requester TEXT NOT NULL,
+                            reason TEXT NOT NULL, at TEXT NOT NULL, status TEXT NOT NULL,
+                            decided_by TEXT, decision_note TEXT, decided_at TEXT, next_task INTEGER REFERENCES work(id)
+                        );
+                        CREATE UNIQUE INDEX IF NOT EXISTS reconsideration_pending ON reconsideration(task) WHERE status='pending';
+                        CREATE TABLE IF NOT EXISTS admission_note (
+                            id INTEGER PRIMARY KEY, dataset TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL,
+                            reference TEXT NOT NULL, note TEXT NOT NULL, action_source TEXT,
+                            actor TEXT NOT NULL, at TEXT NOT NULL
+                        );
+                        CREATE TABLE IF NOT EXISTS event (
+                            id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, at TEXT NOT NULL
+                        );
+                        CREATE TABLE IF NOT EXISTS manifest (
+                            id INTEGER PRIMARY KEY, actor TEXT NOT NULL, dataset TEXT NOT NULL, format TEXT NOT NULL,
+                            entries INTEGER NOT NULL, payload TEXT NOT NULL, at TEXT NOT NULL, scope TEXT NOT NULL DEFAULT 'candidates'
+                        );
+                    """)
+                    if "scope" not in {row["name"] for row in db.execute("PRAGMA table_info(manifest)")}:
+                        try:
+                            db.execute("ALTER TABLE manifest ADD COLUMN scope TEXT NOT NULL DEFAULT 'candidates'")
+                        except sqlite3.OperationalError:
+                            if "scope" not in {row["name"] for row in db.execute("PRAGMA table_info(manifest)")}:
+                                raise
+                    if key is not None:
+                        self._schema_ready.add(key)
         db.execute("PRAGMA foreign_keys=ON")
         return db
 

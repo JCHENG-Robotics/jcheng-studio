@@ -168,7 +168,7 @@ export function SettingsPage() {
 
         <Card title="日志与导出" subtitle="只追加 SQLite；事件导出包含 schema 版本">
           <div className="kv-list">
-            <KeyValue label="事件存储">{String(diagnostics.environment.mapping_version ? "SQLite WAL" : "—")}</KeyValue>
+            <KeyValue label="事件存储">SQLite（Studio 后端）</KeyValue>
             <KeyValue label="保留期">30 天（设计值，清理任务未实现）</KeyValue>
             <KeyValue label="隐私">默认脱敏主机名与绝对路径</KeyValue>
             <KeyValue label="存储错误">

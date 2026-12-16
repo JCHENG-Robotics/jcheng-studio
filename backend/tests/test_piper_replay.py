@@ -175,6 +175,11 @@ class _GatewayHandler(BaseHTTPRequestHandler):
             self._send(200, {"released": released})
             return
         if path == "/v1/motion/validate":
+            validate_error = getattr(self.server, "validate_error", None)
+            if validate_error is not None:
+                status, payload = validate_error
+                self._send(status, payload)
+                return
             self._send(
                 200,
                 {"approved": True, "reason_code": "OK", "violations": [],
@@ -211,6 +216,7 @@ def gateway():
     server.requests = []  # type: ignore[attr-defined]
     server.outcome = "COMPLETED"  # type: ignore[attr-defined]
     server.lease_error = None  # type: ignore[attr-defined]
+    server.validate_error = None  # type: ignore[attr-defined]
     server.unreleased = set()  # type: ignore[attr-defined]
     server.contract = dict(CONTRACT)  # type: ignore[attr-defined]
     server.state = dict(STATE)  # type: ignore[attr-defined]
@@ -359,7 +365,9 @@ def test_registered_pose_plan_moves_from_the_measured_pose(
         service.close()
 
 
-def test_confirm_phrase_and_preview_reuse_are_refused(schema_valid_command, settings, mapping, clock, gateway) -> None:
+def test_confirm_phrase_mismatch_keeps_preview_then_reuse_is_refused(
+    schema_valid_command, settings, mapping, clock, gateway
+) -> None:
     service = _service(settings, mapping, clock, gateway)
     try:
         service.piper_replay_import(TRAJECTORY)
@@ -375,15 +383,90 @@ def test_confirm_phrase_and_preview_reuse_are_refused(schema_valid_command, sett
                 confirm="RUN smoke",
             )
         assert wrong.value.code == "REPLAY_CONFIRM_MISMATCH"
-        with pytest.raises(ServiceError) as reused:
+        # A confirmation typo refused before dispatch must not burn the token.
+        executed = service.piper_replay_execute(
+            trajectory_id="smoke",
+            lease_id="lease-1",
+            holder="tester",
+            preview_token=preview["preview_token"],
+            confirm="RUN smoke 2wp 2.0s",
+        )
+        assert executed["duplicate"] is False
+        reused = service.piper_replay_execute(
+            trajectory_id="smoke",
+            lease_id="lease-1",
+            holder="tester",
+            preview_token=preview["preview_token"],
+            confirm="RUN smoke 2wp 2.0s",
+        )
+        assert reused["duplicate"] is True
+        assert reused["operation_id"] == executed["operation_id"]
+    finally:
+        service.close()
+
+
+def test_validate_transport_failure_aborts_and_does_not_wedge_replay(
+    schema_valid_command, settings, mapping, clock, gateway
+) -> None:
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        preview = _preview(service)
+        gateway.validate_error = (
+            503,
+            {"error": {"code": "GATEWAY_BUSY", "message": "temporarily unavailable"}},
+        )
+        before = len(gateway.requests)
+        with pytest.raises(ServiceError) as failed:
             service.piper_replay_execute(
                 trajectory_id="smoke",
-                lease_id="lease-1",
-                holder="tester",
                 preview_token=preview["preview_token"],
-                confirm="RUN smoke 2wp 2.0s",
+                confirm=preview["confirm_phrase"],
             )
-        assert reused.value.code == "REPLAY_PREVIEW_REQUIRED"
+        assert failed.value.code == "PIPER_GATEWAY_ERROR"
+        operations = service.piper_replay_operations()
+        assert operations["unresolved_count"] == 0
+        assert operations["items"][0]["state"] == "ABORTED"
+        assert any(
+            item["method"] == "DELETE" and item["path"].startswith("/v1/leases/")
+            for item in gateway.requests[before:]
+        ), "the auto lease must have been released"
+        # Nothing was dispatched, so a retry validates and executes normally.
+        gateway.validate_error = None
+        status = service.piper_replay_status()
+        assert status["ready"] is True
+        retry = _preview(service)
+        executed = service.piper_replay_execute(
+            trajectory_id="smoke",
+            preview_token=retry["preview_token"],
+            confirm=retry["confirm_phrase"],
+        )
+        assert executed["result"]["outcome"] == "COMPLETED"
+    finally:
+        service.close()
+
+
+def test_timeout_outcome_keeps_the_auto_lease(
+    schema_valid_command, settings, mapping, clock, gateway
+) -> None:
+    gateway.outcome = "TIMEOUT"
+    service = _service(settings, mapping, clock, gateway)
+    try:
+        service.piper_replay_import(TRAJECTORY)
+        preview = _preview(service)
+        before = len(gateway.requests)
+        executed = service.piper_replay_execute(
+            trajectory_id="smoke",
+            preview_token=preview["preview_token"],
+            confirm=preview["confirm_phrase"],
+        )
+        assert executed["result"]["outcome"] == "TIMEOUT"
+        assert executed["state"] == "OUTCOME_UNKNOWN"
+        assert not any(
+            item["method"] == "DELETE" and item["path"].startswith("/v1/leases/")
+            for item in gateway.requests[before:]
+        ), "a non-terminal outcome must keep the Studio-requested lease"
+        assert service.piper_replay_status()["ready"] is False
     finally:
         service.close()
 
@@ -421,12 +504,12 @@ def test_active_piper_with_replay_enabled_is_available(settings, mapping, clock,
         # there is no separate execute function, and the panel readiness comes
         # from /api/piper/replay/status instead of the function status.
         assert "execute" not in functions
+        assert "teach" not in functions
         assert functions["joints"]["status"] in {"available", "read_only"}
         status = service.piper_replay_status()
         assert status["enabled"] is True
         assert status["reachable"] is True
         assert status["ready"] is True
-        assert functions["teach"]["status"] == "not_configured"
     finally:
         service.close()
 

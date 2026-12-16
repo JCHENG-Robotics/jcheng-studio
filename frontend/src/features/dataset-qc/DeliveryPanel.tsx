@@ -65,7 +65,10 @@ export function DeliveryPanel() {
         const data: Delivery = await response.json();
         if (!controller.signal.aborted) { setReport(data); setError(""); }
       } catch {
-        if (!controller.signal.aborted) { setReport(undefined); setError("交付记录暂不可用，请检查后台服务。"); }
+        if (!controller.signal.aborted) {
+          // Keep the last successful report; only surface the degraded state.
+          setError("交付记录暂不可用，请检查后台服务。");
+        }
       } finally {
         if (!controller.signal.aborted) timer = window.setTimeout(refresh, 8000);
       }

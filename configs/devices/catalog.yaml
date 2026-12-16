@@ -313,15 +313,6 @@ devices:
         capability: inference.vla
         access: offline
         description: 在 Orin · ti5robot 上管理本地权重并试推理。实机任务须经专用网关单独确认。
-      - id: teach
-        title: 示教捕获
-        route: "teach"
-        capability: arm.position_control
-        access: intent
-        implementation: available
-        description: >-
-          两路相机预览、逐集编辑/删除与训练集转换；经操作员侧采集服务
-          HTTP 中转，Studio 不碰 DDS、相机或 CAN。实机证据仍待补。
       - id: replay
         title: 离线回放
         route: "replay"
