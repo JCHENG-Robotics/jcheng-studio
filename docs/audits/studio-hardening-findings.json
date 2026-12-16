@@ -707,7 +707,7 @@
       "preconditions": "Replay validate/execute with the actual Studio command builder.",
       "reproduction": "The real command omits velocities/accelerations and includes holder; a loose hand-written check would accept it. The published v0.9.0 schema rejects it.",
       "root_cause": "No schema validation against the published contract was performed before dispatch.",
-      "fix_summary": "The exact jcheng-interfaces v0.9.0 messages schema is vendored with SHA-256 provenance and validated with jsonschema draft 2020-12 before any lease/dispatch. The real command is refused with REPLAY_CONTRACT_INVALID and specific errors; no zero filling or motion-semantic change. ST-23 remains the cross-repo/hardware blocker.",
+      "fix_summary": "The exact jcheng-interfaces v0.9.0 messages schema is vendored with SHA-256 provenance and validated with jsonschema draft 2020-12 before any lease/dispatch. The real command is refused with REPLAY_CONTRACT_INVALID and specific errors; no zero filling or motion-semantic change. ST-23 later moved to FIXED_VERIFIED after the 2026-12-16 supervised replay acceptance.",
       "tests": "backend/tests/test_contract_schema.py (3 cases); backend/tests/test_piper_replay.py::test_real_command_is_refused_before_any_lease_or_motion; ::test_execute_also_refuses_the_real_command_before_lease_or_motion",
       "test_run": "Round 3: refusal happens before any lease POST/DELETE or motion call; full backend 366 passed.",
       "commit": "2a68d75 + a5a12e7",

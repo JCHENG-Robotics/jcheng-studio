@@ -63,6 +63,35 @@ tests, the backend test suite, the frontend unit tests, production build OK (ind
 gate-logic checks OK, and the mock browser E2E suite passed 16/16. Replay
 execution stays refused under ST-23 (`REPLAY_CONTRACT_INVALID`).
 
+## 2026-12-16 0.12.0 release candidate and 0.13.0 release
+
+- **0.12.0 candidate (#78):** integrated LAN capture intake, shared review
+  and device views with receipt-based intake, pinned shared-source scanner
+  registration, review progress/delivery, read-only training-eligibility
+  audit and reproducible/reversible LAN release activation (#74); PiPER
+  capture evidence preserved in Studio review snapshots (#72).
+- **Navigation and entry unification (#67, #75, #76):** legacy Studio entry
+  points route through one signed-in workspace with stable task links and
+  consistent navigation spacing/typography.
+- **Bench workstation updates (#69, #70, #71):** the separate local PiPER X +
+  DexHand021 S bench service is added, the December 14 arm+hand bench record
+  is scoped to the tested bench, and a DexHand feedback re-arm watchdog
+  re-sends the non-motion auto-feedback frames when `0x281` stops. No bench
+  evidence bundle is checked in; production, other firmware and motion-
+  authority alignment remain unverified.
+- **Review remediation (#77)** fixed replay/auth/router/LAN/workstation/UI
+  defects and aligned the replay command with the published v0.9.0 schema.
+- **0.13.0 candidate and release (#79, #82):** scanner dependencies
+  `Pillow==13.0.0` / `pyarrow==23.0.1`, accessibility/resilience updates,
+  findings-ledger sync, supervised replay runbook and final `0.13.0` changelog
+  promotion; `VERSION` stays `0.13.0`, `jcheng-interfaces` v0.9.0 unchanged.
+
+All of the above are offline/mock verified only except the separately
+authorized replay acceptance below. Re-run on 2026-12-16: repository gate OK
+(17 root tests), backend 497 passed / 2 skipped, frontend 35 passed, build OK
+(index 430.38 kB / 136.13 kB gzip), consistency/build-secret/gate-logic OK,
+mock E2E 28/28, pose/task E2E 4/4, offline workstation tests 37 passed.
+
 ## 2026-12-16 review remediation
 
 Offline review-driven fixes: replay command aligned to the published v0.9.0 schema
@@ -153,6 +182,9 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | AGX and DexHand S-T workspaces unified | Complete, mock/offline (2026-12-11): AGX NRP/operator/workbench adapters, DexHand mock plant, dataset-quality preview, selectable capture host; no AGX unit or DexHand exercised | `backend/app/adapters/agx_*.py`; `backend/app/dexhand_sim.py`; `backend/app/api/agx_workbench.py` |
 | Playwright browser E2E (mock suite) | Verified (2026-12-11): 16/16 specs passed locally; no hardware or real gateway | `frontend/e2e/` |
 | Hardware acceptance | Complete (one supervised session, 2026-12-01) | `evidence/20261201_piper_m4/` |
+| 0.12.0 LAN capture intake, shared review, registration, audit and release validation | Complete, offline/mock (2026-12-16): no physical motion, new recording or ecosystem deployment claimed | `backend/app/lan/`; `backend/app/dataset_review/`; `backend/app/review_intake/`; `tools/studio/lan_release.py`; `tests/test_lan_release.py`; [`docs/LAN_WORKBENCH.md`](docs/LAN_WORKBENCH.md) |
+| PiPER X + DexHand021 S bench workstation service | Bench-scoped (2026-12-14 record in PR #69/#70; #71 feedback re-arm): 37 offline workstation tests pass; no evidence bundle in this repository; production/other firmware unverified | `tools/workstation/workstation_service.py`; `tools/workstation/test_workstation_offline.py` |
+| Supervised replay acceptance (ST-23) | Verified (L5, one supervised session on one follower arm, 2026-12-16): 8 s smoke `COMPLETED`/`bus_verified=true`; in-flight Studio stop `STOP_LATCHED` + `ABORTED`, sampled post-stop delta 0.0°, reset to `DISARMED`; software stop, not a physical e-stop | [`evidence/20261216_piper_replay_v013_hardware_acceptance/`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md); [`evidence/20261216_piper_replay_v013_acceptance/`](evidence/20261216_piper_replay_v013_acceptance/README.md) |
 
 ## Milestones
 
