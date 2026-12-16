@@ -179,7 +179,15 @@ export function EventTimeline() {
                     <tr
                       key={event.event_id}
                       className={`row-clickable${selected?.event_id === event.event_id ? " row-selected" : ""}`}
+                      tabIndex={0}
+                      aria-label={`查看事件 ${event.event_id}，阶段 ${event.stage}`}
                       onClick={() => setSelected(event)}
+                      onKeyDown={(keyEvent) => {
+                        if (keyEvent.key === "Enter" || keyEvent.key === " ") {
+                          keyEvent.preventDefault();
+                          setSelected(event);
+                        }
+                      }}
                     >
                       <td className="mono">{formatClock(event.wall_time, preferences.timeMode)}</td>
                       <td>

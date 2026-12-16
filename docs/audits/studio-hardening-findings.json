@@ -334,12 +334,13 @@
       "evidence_status": "audit_confirmed",
       "status": "OPEN",
       "affected_paths": [
-        "backend/app/application/piper_replay_ops.py"
+        "backend/app/application/piper_replay_ops.py",
+        "backend/app/application/piper_trajectory.py"
       ],
       "preconditions": "Maintain or test any single replay responsibility.",
       "reproduction": "The file carries document validation, trajectory storage, admission, lease reconciliation, preview binding, transport orchestration and audit.",
       "root_cause": "Responsibilities accumulated in one module as the replay surface grew.",
-      "fix_summary": "Operation persistence was extracted to the SQLite store and the replay path now has explicit admission/operation/recovery stages, but piper_replay_ops.py still carries document validation, planning and orchestration.",
+      "fix_summary": "Operation persistence was extracted to SQLite and trajectory document validation/envelope/hashing extracted to app/application/piper_trajectory.py (2026-12-16). piper_replay_ops.py still carries preview, lease, admission, recovery and orchestration (about 2000 lines).",
       "tests": "backend/tests/test_piper_replay.py; backend/tests/test_piper_persistence.py",
       "test_run": "bash scripts/check_studio_offline.sh -> 8 steps exit 0; backend 315 passed; frontend 14 passed; mock E2E 15 passed",
       "commit": "6b4517b",
@@ -457,7 +458,7 @@
       "preconditions": "A device surface throws during render.",
       "reproduction": "Throw from a surface component; the whole workspace, including device identity and stop, unmounts.",
       "root_cause": "No error boundary around the outlet; no accessibility/keyboard regression test.",
-      "fix_summary": "A device-surface ErrorBoundary keeps identity/stop visible and offers a retry; shared status chips carry text. A full keyboard/focus/contrast and layout audit was not completed.",
+      "fix_summary": "A device-surface ErrorBoundary keeps identity/stop visible and offers a retry; shared status chips carry text. 2026-12-16: keyboard-operable EventTimeline rows, modal Escape/focus-trapping with focus restoration, and a route-level ErrorBoundary whose retry remounts the failed subtree were added. A full keyboard/focus/contrast and layout audit is still open.",
       "tests": "frontend/src/components/ErrorBoundary.tsx; frontend/src/pages/devices/DeviceWorkspace.tsx",
       "test_run": "Frontend build and E2E pass; no dedicated accessibility audit.",
       "commit": "9e6b8cc",
@@ -468,20 +469,23 @@
       "id": "ST-23",
       "severity": "P2",
       "evidence_status": "source_visible",
-      "status": "BLOCKED_EXTERNAL",
+      "status": "PENDING_HARDWARE_ACCEPTANCE",
       "affected_paths": [
         "backend/app/adapters/piper_replay.py",
-        "jcheng-interfaces/schemas/messages.v1.schema.json"
+        "backend/app/application/piper_trajectory.py",
+        "backend/tests/test_contract_schema.py",
+        "docs/operations/ST-23-CONTRACT-DECISION.md",
+        "docs/operations/REPLAY-ACCEPTANCE-v0.13.md"
       ],
       "preconditions": "The system gateway strictly validates MotionCommand against the published schema.",
       "reproduction": "The Studio sends trajectory points with positions and time_from_start only; JointTrajectoryPoint requires velocities and accelerations.",
       "root_cause": "The command builder targets the deployed gateway's looser accepted shape, not the published schema.",
-      "fix_summary": "The Studio validates its actual MotionCommand against the vendored jcheng-interfaces v0.9.0 schema and refuses the current command. Read-only offline decision material now explains the schema/Studio/System drift for velocities, accelerations and holder, with a compatibility matrix, four options, migration impact and a minimal cross-repo test list. Replay remains refused; no contract or motion change was made.",
-      "tests": "backend/tests/test_contract_schema.py; backend/tests/test_piper_replay.py::test_real_command_is_refused_before_any_lease_or_motion; ::test_execute_also_refuses_the_real_command_before_lease_or_motion; docs/operations/ST-23-CONTRACT-DECISION.md",
-      "test_run": "Round 3: schema tests 3 passed; validate/execute refusal tests prove no lease POST/DELETE and no motion call; full backend 366 passed.",
+      "fix_summary": "Studio-side contract alignment implemented 2026-12-16: trajectory_command emits real per-point finite-difference velocities/accelerations and omits the non-contract holder field (the gateway binds the holder from lease_id); the real builder validates against the pinned jcheng-interfaces v0.9.0 schema and the mock-gateway validate/execute chain passes. Deployed gateway contract and supervised hardware acceptance remain pending.",
+      "tests": "backend/tests/test_contract_schema.py; backend/tests/test_piper_replay.py (real builder validate/execute); docs/operations/ST-23-CONTRACT-DECISION.md; docs/operations/REPLAY-ACCEPTANCE-v0.13.md",
+      "test_run": "2026-12-16: tests/test_contract_schema.py + tests/test_piper_replay.py 45 passed; full backend suite 497 passed / 2 skipped; Playwright mock E2E 28 + pose/task 4 passed.",
       "commit": "2a68d75 + a5a12e7",
-      "external_dependency": "jcheng-interfaces contract decision and a deployed System/gateway review; hardware acceptance separate.",
-      "remaining_risk": "Replay execution is intentionally unavailable until the contract and deployed gateway are reconciled; no hardware claim."
+      "external_dependency": "Deployed System/gateway contract v0.9.0 and a separately authorized supervised hardware replay/stop acceptance session.",
+      "remaining_risk": "Offline/mock verified only: the deployed gateway must report the pinned v0.9.0 contract (or a reviewed override) and one supervised hardware replay with stop/UNKNOWN recovery is still required. No hardware claim."
     },
     {
       "id": "ST-24",

@@ -6,6 +6,21 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### 0.13.0 candidate
+
+- **2026-12-16.** Dependency security: scanner requirements bumped to
+  `Pillow==13.0.0` and `pyarrow==23.0.1` (the open Dependabot alerts on the
+  scanner interpreter are resolved; reinstall the scanner requirements on the
+  scanner host).
+- Accessibility and resilience: keyboard-operable event timeline rows, modal
+  Escape/focus-trapping with focus restoration, and a route-level error
+  boundary whose retry remounts the failed subtree.
+- ST-23 Studio-side alignment recorded in the findings ledger as
+  `PENDING_HARDWARE_ACCEPTANCE`; added the supervised replay acceptance
+  runbook (`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`). Hardware acceptance
+  has not been run.
+- Version 0.13.0 candidate; `jcheng-interfaces` v0.9.0 pin unchanged.
+
 ## [0.12.0] — 2026-12-16
 
 - Integrated LAN capture, shared review and device views in Studio. Operators can request intake without copying originals. Managers confirm external receipts against current recording and shared revisions.

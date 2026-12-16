@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { integrated } from "./workbenchNavigation";
 import { AppShell } from "./components/AppShell";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AuthGate, useAuth } from "./components/AuthGate";
 import { DeviceCatalogProvider } from "./devices/DeviceCatalog";
 import { useRobotStream } from "./hooks/useRobotStream";
@@ -30,6 +31,7 @@ function StudioRoutes() {
   return (
     <DeviceCatalogProvider>
       {actor?.role !== "collector" && <RobotStream />}
+      <ErrorBoundary title="Studio 页面渲染失败">
       <Routes>
         <Route path="data-review" element={
           <Suspense fallback={<p className="page-loading" role="status">正在加载数据审查工作台…</p>}>
@@ -98,6 +100,7 @@ function StudioRoutes() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      </ErrorBoundary>
     </DeviceCatalogProvider>
   );
 }
