@@ -1,6 +1,6 @@
 # jcheng-studio roadmap
 
-> Status: **v0.13.0 release candidate** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-16. The v0.11.0 release notes below are historical. The
+> Status: **v0.13.0** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-16. The v0.11.0 release notes below are historical. The
 > frozen console is ported; the read-only `/v1` REST/WS clients, the M2a session
 > store, the M2b intent path, the M3 offline replay and the M5 teleop panel
 > (status + opt-in system stop) are verified against local/mock endpoints. The
@@ -96,8 +96,7 @@ an 8 s smoke replay completed `COMPLETED` / `bus_verified=true`
 [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
 ST-23 is `FIXED_VERIFIED`; scope is one follower arm and a software stop (not
 a physical e-stop; no gripper/payload; `UNKNOWN` recovery not triggered).
-0.13 remains an untagged candidate; LAN activation and stable release remain
-separate.
+0.13.0 is released; LAN activation and deployment remain separate.
 
 ## Progress through 2026-12-10
 

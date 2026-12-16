@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (historical; the product version is 0.13.0 release candidate as of 2026-12-16, its supervised replay acceptance passed at L5 on 2026-12-16, and its 0.12.0 LAN/review additions are offline/mock verified only) (console port + M1a REST +
+> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (historical; the product version is 0.13.0 as of 2026-12-16, its supervised replay acceptance passed at L5 on 2026-12-16, and its 0.12.0 LAN/review additions are offline/mock verified only) (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
@@ -507,7 +507,7 @@ Offline only; no robot, CAN, DDS or SSH.
   `docs/operations/ST-23-CONTRACT-DECISION.md`; replay execution remains
   refused pending the cross-repository decision and hardware acceptance.
 
-## 0.13.0 candidate (2026-12-16)
+## 0.13.0 (2026-12-16)
 
 Offline-only increments: scanner dependency pins bumped (`Pillow 13.0.0`,
 `pyarrow 23.0.1`), targeted accessibility/resilience fixes (keyboard event
@@ -554,5 +554,5 @@ hold; a software stop, not a physical e-stop). The latch was reset to
 were stopped afterwards. Evidence:
 [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
 Scope: one follower arm, low-speed smoke only, no gripper or payload; the
-`UNKNOWN` outcome/recovery path was not triggered. 0.13 remains an untagged
-candidate; LAN activation and stable release remain separate.
+`UNKNOWN` outcome/recovery path was not triggered. 0.13.0 is released; LAN
+activation and deployment remain separate.

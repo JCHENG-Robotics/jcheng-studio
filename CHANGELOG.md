@@ -6,7 +6,7 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
-### 0.13.0 candidate
+## [0.13.0] — 2026-12-16
 
 - **2026-12-16.** Dependency security: scanner requirements bumped to
   `Pillow==13.0.0` and `pyarrow==23.0.1` (the open Dependabot alerts on the
@@ -37,9 +37,9 @@ All notable changes to this project are documented here. Format based on
   [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
   ST-23 is `FIXED_VERIFIED`; scope is one follower arm and a controlled
   measured-pose software stop (no physical e-stop, no gripper/payload,
-  `UNKNOWN` recovery not triggered). 0.13 remains an untagged candidate; LAN
-  activation and stable release are separate.
-- Version 0.13.0 candidate; `jcheng-interfaces` v0.9.0 pin unchanged.
+  `UNKNOWN` recovery not triggered). 0.13.0 is released; LAN activation and
+  deployment remain separate.
+- Version 0.13.0; `jcheng-interfaces` v0.9.0 pin unchanged.
 
 ## [0.12.0] — 2026-12-16
 
