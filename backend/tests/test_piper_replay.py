@@ -35,23 +35,15 @@ TOKEN = "piper-replay-token"
 
 @pytest.fixture()
 def schema_valid_command(monkeypatch):
-    """Explicit schema-valid command double for state-machine tests.
+    """Validate that the production builder is schema-valid; never alter it.
 
-    The production builder currently omits the published velocities and
-    accelerations and carries a non-contract holder field, so the real schema
-    gate refuses it. Tests that exercise the transport, lease and operation
-    state machine request this fixture explicitly; tests that must exercise the
-    real builder (the contract-refusal test) do not. The wrapper still runs the
-    real validator, so the double cannot silently become invalid.
+    Kept as an explicit fixture for the state-machine tests so every one of
+    them proves the real command shape passes the published v0.9.0 schema.
     """
     real = replay_ops.trajectory_command
 
     def wrapper(*args, **kwargs):
         command = real(*args, **kwargs)
-        command.pop("holder", None)
-        for point in command["trajectory"]["points"]:
-            point["velocities"] = [0.0] * len(point["positions"])
-            point["accelerations"] = [0.0] * len(point["positions"])
         errors = validate_motion_command(command)
         assert not errors, errors
         return command
@@ -1284,83 +1276,58 @@ def test_unrecognized_capture_state_is_rejected(settings, mapping, clock, gatewa
         service.close()
 
 
-def test_real_command_is_refused_before_any_lease_or_motion(
+def test_real_command_is_schema_valid_and_reaches_validate(
     settings, mapping, clock, gateway
 ) -> None:
-    """The real builder is not replaced here: this is the published-contract case."""
+    """The real builder now satisfies the published v0.9.0 MotionCommand shape."""
     service = _service(settings, mapping, clock, gateway)
     try:
         service.piper_replay_import(TRAJECTORY)
-        with pytest.raises(ServiceError) as refused:
-            service.piper_replay_validate(trajectory_id="smoke")
-        assert refused.value.code == "REPLAY_CONTRACT_INVALID"
-        errors = " ".join(refused.value.details["errors"])
-        assert "holder" in errors
-        assert "velocities" in errors
-        assert "accelerations" in errors
+        preview = service.piper_replay_validate(trajectory_id="smoke")
+        assert preview["approved"] is True
         requests = list(gateway.requests)
-        # Only the read-only contract lookup may reach the gateway.
         assert any(
-            item["path"] == "/v1/contract" and item["method"] == "GET"
+            item["path"] == "/v1/motion/validate" and item["method"] == "POST"
             for item in requests
         )
-        assert not any(
-            item["path"] == "/v1/leases" and item["method"] == "POST"
+        command = next(
+            item["body"] for item in requests if item["path"] == "/v1/motion/validate"
+        )
+        assert validate_motion_command(command) == []
+        assert "holder" not in command
+        point = command["trajectory"]["points"][0]
+        assert point["velocities"] == [pytest.approx(0.0349 / 2.0)] + [0.0] * 5
+        assert point["accelerations"] == [0.0] * 6
+        # validate auto-acquires and releases its short-lived lease; execute is
+        # not called by a preview.
+        assert any(item["method"] == "POST" and item["path"] == "/v1/leases" for item in requests)
+        assert any(
+            item["method"] == "DELETE" and item["path"].startswith("/v1/leases/")
             for item in requests
         )
-        assert not any(
-            item["path"].startswith("/v1/leases/") and item["method"] == "DELETE"
-            for item in requests
-        )
-        assert not any(item["path"] == "/v1/motion/validate" for item in requests)
         assert not any(item["path"] == "/v1/motion/execute" for item in requests)
     finally:
         service.close()
 
 
-def test_execute_also_refuses_the_real_command_before_lease_or_motion(
+def test_execute_with_the_real_command_completes(
     settings, mapping, clock, gateway
 ) -> None:
-    """Preflight and execute share the same local contract gate."""
-    import time as time_module
-
     service = _service(settings, mapping, clock, gateway)
     try:
         service.piper_replay_import(TRAJECTORY)
-        trajectory = service._read_document("smoke")
-        token = "contract-refusal-preview-token"
-        with service._preview_lock():
-            service._previews()[token] = {
-                "device_id": "agilex.piper-x",
-                "trajectory_id": "smoke",
-                "points_sha256": trajectory["points_sha256"],
-                "contract_hash": EXPECTED_CONTRACT_HASH,
-                "profile_hash": "sha256:profile",
-                "lease_id": "",
-                "holder": "jcheng-studio",
-                "auto_lease": True,
-                "created_at": time_module.monotonic(),
-                "expires_monotonic": time_module.monotonic() + 300.0,
-                "expires_at": time_module.time() + 300.0,
-            }
-        with pytest.raises(ServiceError) as refused:
-            service.piper_replay_execute(
-                trajectory_id="smoke",
-                preview_token=token,
-                confirm="RUN smoke 2wp 2.0s",
-            )
-        assert refused.value.code == "REPLAY_CONTRACT_INVALID"
-        requests = list(gateway.requests)
-        assert not any(
-            item["path"] == "/v1/leases" and item["method"] == "POST"
-            for item in requests
+        preview = _preview(service)
+        executed = service.piper_replay_execute(
+            trajectory_id="smoke",
+            preview_token=preview["preview_token"],
+            confirm=preview["confirm_phrase"],
         )
-        assert not any(
-            item["path"].startswith("/v1/leases/") and item["method"] == "DELETE"
-            for item in requests
-        )
-        assert not any(item["path"] == "/v1/motion/validate" for item in requests)
-        assert not any(item["path"] == "/v1/motion/execute" for item in requests)
+        assert executed["result"]["outcome"] == "COMPLETED"
+        execute_calls = [
+            item for item in gateway.requests if item["path"] == "/v1/motion/execute"
+        ]
+        assert len(execute_calls) == 1
+        assert validate_motion_command(execute_calls[0]["body"]) == []
     finally:
         service.close()
 

@@ -63,6 +63,13 @@ tests, the backend test suite, the frontend unit tests, production build OK (ind
 gate-logic checks OK, and the mock browser E2E suite passed 16/16. Replay
 execution stays refused under ST-23 (`REPLAY_CONTRACT_INVALID`).
 
+## 2026-12-16 review remediation
+
+Offline review-driven fixes: replay command aligned to the published v0.9.0 schema
+(real derivatives, no holder), replay/auth/router/LAN/workstation/UI defects fixed,
+docs/pins/CI gates synced. Replay remains mock-verified only; hardware acceptance
+is separate. Details in CHANGELOG and the ST-23 decision record.
+
 ## Progress through 2026-12-10
 
 No commit after the 2026-12-09 docs sync. Offline gates re-ran 2026-12-10: repo

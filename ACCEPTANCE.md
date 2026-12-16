@@ -53,6 +53,13 @@ environment: **16/16 passed** (Chromium available this round, unlike the
 2026-12-10 inconclusive run). Replay execution remains refused
 (`REPLAY_CONTRACT_INVALID`, ST-23). No calibration or motion claim changes.
 
+## 2026-12-16 review remediation
+
+Offline review-driven fixes: replay command aligned to the published v0.9.0 schema
+(real derivatives, no holder), replay/auth/router/LAN/workstation/UI defects fixed,
+docs/pins/CI gates synced. Replay remains mock-verified only; hardware acceptance
+is separate. Details in CHANGELOG and the ST-23 decision record.
+
 ## PiPER X and DexHand bench evidence (2026-12-14)
 
 [Studio #69](https://github.com/JCHENG-Robotics/jcheng-studio/pull/69) added a separate local PiPER X and DexHand021 S bench workstation. The PR records arm and hand motion on the tested bench on 2026-12-14. The service requires separate deployment. Integration with the ecosystem motion-authority policy remains under review. Production deployment and other firmware remain unverified.

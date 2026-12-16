@@ -1,0 +1,73 @@
+{
+  "shared_source": {
+    "merged_batch": "20261209-20261212_实验室_放置托盘_两批合并",
+    "tasks": {
+      "tray": ["实验室", "放置托盘"],
+      "bottle": ["零售", "货架取饮料瓶"],
+      "carton": ["零售", "货架取盒装饮料"],
+      "handoff": ["零售", "桌面商品双臂交接"]
+    },
+    "verified_routes": {
+      "0813-120": "bottle",
+      "0815": "bottle",
+      "1119": "handoff",
+      "1123-50": "tray",
+      "1124-100": "tray",
+      "1127": "tray",
+      "1127-20": "tray",
+      "1127/1127-20": "tray",
+      "1209": "tray",
+      "1212": "tray",
+      "20261209-20261212_实验室_放置托盘_两批合并": "tray"
+    },
+    "carton_keyword": "carton",
+    "bottle_keyword": "bottle",
+    "tray_single_tag": "放置托盘",
+    "handoff_name_tokens": ["双手交接饼干", "双臂交接饼干", "桌面商品双臂交接", "桌面饼干盒双臂交接"],
+    "tray_name_hints": {
+      "scene": "实验室",
+      "tokens": ["单臂生物合成", "双臂生物合成", "放置托盘"]
+    },
+    "name_scenes": ["商超", "零售", "实验室", "矿区"],
+    "scene_alias": {"商超": "零售"},
+    "unverified_marker": "待复核",
+    "unclassified": ["待分类", "任务待复核"],
+    "notes": {
+      "0813-120": "可乐",
+      "0814-16": "可乐",
+      "0815": "可乐",
+      "0817": "可乐",
+      "0818": "可乐和雪碧",
+      "0819": "可乐和雪碧",
+      "0826": "多品种",
+      "0826-200": "透明水瓶",
+      "0827": "三种饮料",
+      "0831": "透明水瓶",
+      "1003": "四种饮料",
+      "1012": "四种饮料",
+      "1014": "四种饮料",
+      "1015": "四种饮料",
+      "1119": "饼干盒",
+      "1123-50": "双臂工位",
+      "1124-100": "双臂工位",
+      "1127": "主批次",
+      "1127-20": "补充批次",
+      "1127/1127-20": "嵌套批次",
+      "1209": "清洗批次",
+      "1212": "Thor采集",
+      "20261209-20261212_实验室_放置托盘_两批合并": "两批合并"
+    },
+    "notes_year": 2026,
+    "lemon_tea": {"batch": "0826", "task": "货架取盒装饮料", "label": "柠檬茶"},
+    "fold_same_verified": [["1127-20", "1127/1127-20"]],
+    "fold_merged": {"sources": ["1209", "1212"], "threshold": 179},
+    "new_batch_stability_s": 120
+  },
+  "thor": {
+    "default_source": "/home/ums-piper/piper_datasets/studio",
+    "moved_revision": "piper_20261212_153553",
+    "default_batch": "thor-tray-20261212",
+    "batch_pattern": "(?:thor-tray-20261212|thor-piper_[0-9]{8}_[0-9]{6})",
+    "default_remote_registry": "/home/ums-piper/.local/share/jcheng-studio-capture/review"
+  }
+}

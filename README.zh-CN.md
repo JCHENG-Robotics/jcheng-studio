@@ -363,4 +363,12 @@ tools/studio/start_studio.sh --demo
 > 保持可用。回放测试使用显式的合法命令替身验证状态机；真实构造器单独测试且仍被
 > 拒绝。ST-23 决策材料见
 > [`docs/operations/ST-23-CONTRACT-DECISION.md`](docs/operations/ST-23-CONTRACT-DECISION.md)。
+> 2026-12-16 审查修复：回放命令构造器现在满足已发布 `jcheng-interfaces` v0.9.0
+> MotionCommand 形状——逐点使用真实有限差分 `velocities`/`accelerations`（不补零），
+> 并去掉契约外的 `holder` 字段（网关从 `lease_id` 绑定租约持有者）。Studio 自己的
+> 轨迹不再触发 `REPLAY_CONTRACT_INVALID`；仍不满足固定 schema 的命令照旧被拒绝。
+> 该对齐仅离线/mock 验证，部署网关契约与实机验收另行进行。同时修复了回放
+> validate/TIMEOUT 租约处理、预览 token 消费、网关离线时控制台切换、遥操作停止
+> 上下文栅栏、非 ASCII token、LAN 账号强制、工作站短帧/停止、设备页懒加载和过时文档。
+>
 > English canonical; the Chinese README is a translation.

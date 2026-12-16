@@ -60,10 +60,10 @@
 > explicitly allowlisted proxy) Origin while header-authenticated scripts keep
 > working; preview TTL uses monotonic time. The actual replay command is
 > validated against the exact `jcheng-interfaces` v0.9.0 schema and is
-> **currently refused** (`REPLAY_CONTRACT_INVALID`) because it omits per-point
-> velocities/accelerations and carries a non-contract `holder` field. Replay
-> execution stays unavailable until the contract owners reconcile it (ST-23);
-> no zero filling or motion-semantic change was made. The 20 frontend
+> **refused at that time** (`REPLAY_CONTRACT_INVALID`) because it omitted
+> per-point velocities/accelerations and carried a non-contract `holder` field
+> (resolved on 2026-12-16 by supplying real finite differences and omitting
+> holder; see the ST-23 decision record). The 20 frontend
 > Dependabot alerts were resolved by PR #51 (merged as `2e6c8bb`); a post-merge
 > re-read shows 0 open Dependabot alerts and 0 npm audit vulnerabilities.
 >
@@ -79,10 +79,21 @@
 > `POST/DELETE /v1/leases` and no motion call. Origin comparison is a full
 > `(scheme, host, effective port)` check with default-port and WS/WSS
 > normalization; path/query/fragment/userinfo and cross-site metadata are
-> rejected, while header-token scripts remain supported. Replay tests use an
-> explicit contract-valid fixture for the state machine; the real builder is
-> tested separately and still refused. ST-23 decision material is in
+> rejected, while header-token scripts remain supported. Replay tests use the real schema-valid builder (the fixture only asserts validation). ST-23 decision material is in
 > [`docs/operations/ST-23-CONTRACT-DECISION.md`](docs/operations/ST-23-CONTRACT-DECISION.md).
+> 2026-12-16 review remediation: the replay command builder now emits the
+> published `jcheng-interfaces` v0.9.0 MotionCommand shape — real
+> finite-difference `velocities`/`accelerations` per point (no zeros) and no
+> non-contract `holder` field (the gateway binds the lease holder from
+> `lease_id`). `REPLAY_CONTRACT_INVALID` therefore no longer fires for the
+> Studio's own trajectory; a command that still fails the pinned schema is
+> refused as before. This is offline/mock verified only: the deployed gateway
+> contract and hardware acceptance remain separate. Also fixed: replay
+> validate/TIMEOUT lease handling, preview token consumption, provider
+> console switching when the gateway is unreachable, teleop stop context
+> fencing, non-ASCII token handling, LAN account requirement, workstation
+> short-frame/stop handling, lazy-loaded device surfaces and stale docs.
+>
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the

@@ -23,12 +23,12 @@
 #   tools/studio/start_capture.sh -- --demo       # args after -- go to start_studio.sh
 #
 # Configuration (environment):
-#   ORIN_HOST       default ckw@192.168.5.31 (legacy user@host:port accepted)
+#   ORIN_HOST       required: user@host (legacy user@host:port accepted)
 #   ORIN_SSH_PORT   default 22
-#   ORIN_SSH_KEY    default ~/ckw-ssh-key (if present)
-#   ORIN_SCRIPTS    default /home/ckw/Projects/piper-collection/lerobot_piper_local/scripts
+#   ORIN_SSH_KEY    optional identity file (no default; no IdentitiesOnly unless set)
+#   ORIN_SCRIPTS    required for start: absolute recorder scripts directory on the Orin
 #   ORIN_WEB        custom recorder launcher (optional)
-#   ORIN_PYTHON     default /opt/miniforge3/envs/lerobot/bin/python
+#   ORIN_PYTHON     recorder interpreter (optional; recorder default applies)
 #   CAPTURE_REMOTE_PORT / CAPTURE_LOCAL_PORT / STUDIO_PORT
 #   CAPTURE_TOKEN_FILE  default ~/.config/jcheng/capture-token (0600)
 #   CAPTURE_STATE_DIR   default ~/.local/state/jcheng-capture
@@ -37,12 +37,12 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 STATE_DIR="${CAPTURE_STATE_DIR:-$HOME/.local/state/jcheng-capture}"
 TOKEN_FILE="${CAPTURE_TOKEN_FILE:-$HOME/.config/jcheng/capture-token}"
-ORIN_HOST="${ORIN_HOST:-ckw@192.168.5.31}"
+ORIN_HOST="${ORIN_HOST:-}"
 ORIN_SSH_PORT="${ORIN_SSH_PORT:-22}"
-ORIN_SSH_KEY="${ORIN_SSH_KEY:-$HOME/ckw-ssh-key}"
-ORIN_SCRIPTS="${ORIN_SCRIPTS:-/home/ckw/Projects/piper-collection/lerobot_piper_local/scripts}"
+ORIN_SSH_KEY="${ORIN_SSH_KEY:-}"
+ORIN_SCRIPTS="${ORIN_SCRIPTS:-}"
 ORIN_WEB="${ORIN_WEB:-}"
-ORIN_PYTHON="${ORIN_PYTHON:-/opt/miniforge3/envs/lerobot/bin/python}"
+ORIN_PYTHON="${ORIN_PYTHON:-}"
 REMOTE_PORT="${CAPTURE_REMOTE_PORT:-8081}"
 LOCAL_PORT="${CAPTURE_LOCAL_PORT:-8081}"
 STUDIO_PORT="${STUDIO_PORT:-8000}"
@@ -77,12 +77,17 @@ done
 
 # Accept the legacy user@host:port form; ssh itself does not take the port in
 # the hostname (2026-11-30 session finding).
+if [[ -z "$ORIN_HOST" ]]; then
+    printf 'FAIL: set ORIN_HOST=user@host (or user@host:port) for the Orin recorder\n' >&2
+    exit 2
+fi
 if [[ "$ORIN_HOST" == *:* ]]; then
     ORIN_SSH_PORT="${ORIN_HOST##*:}"
     ORIN_HOST="${ORIN_HOST%:*}"
 fi
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new -p "$ORIN_SSH_PORT")
-if [[ -r "$ORIN_SSH_KEY" ]]; then
+if [[ -n "$ORIN_SSH_KEY" ]]; then
+    [[ -r "$ORIN_SSH_KEY" ]] || { printf 'FAIL: ORIN_SSH_KEY is not readable: %s\n' "$ORIN_SSH_KEY" >&2; exit 2; }
     SSH_OPTS+=(-i "$ORIN_SSH_KEY" -o IdentitiesOnly=yes)
 fi
 
@@ -111,11 +116,14 @@ local_status_code() {
 }
 
 start_remote() {
-    local code dry_arg="" launcher
+    local code dry_arg="" launcher launch_cmd
     code="$(remote_status_code)"
     if [[ "$code" == "200" || "$code" == "401" ]]; then
         echo "capture service already listening on $ORIN_HOST:$REMOTE_PORT (http $code)"
         return 0
+    fi
+    if [[ -z "$ORIN_WEB" && -z "$ORIN_SCRIPTS" ]]; then
+        fail "set ORIN_SCRIPTS to the absolute recorder scripts directory on $ORIN_HOST"
     fi
     if remote "ss -ltn 2>/dev/null | grep -q ':$REMOTE_PORT '"; then
         fail "port $REMOTE_PORT on $ORIN_HOST is already in use by another service; set CAPTURE_REMOTE_PORT (8080 is the llama-server)"
@@ -131,7 +139,23 @@ start_remote() {
         [[ "$trace_dir" =~ ^/tmp/studio-capture\.[A-Za-z0-9]+$ ]] || fail "unexpected remote recorder directory"
         printf -v launcher 'bash %q %q' "$trace_dir/piper_capture_trace_start.sh" "$ORIN_SCRIPTS"
     fi
-    remote "tmux kill-session -t piper-capture 2>/dev/null || true; tmux new-session -d -s piper-capture \"exec env PIPER_WEB_TOKEN='$TOKEN' $launcher $REMOTE_PORT $dry_arg > /tmp/piper_web.log 2>&1\"" \
+    [[ "$TOKEN" =~ ^[A-Za-z0-9_-]+$ ]] || fail "capture token contains unsupported characters"
+    # The token travels over ssh stdin into a 0600 remote file; the tmux
+    # command line carries only a launcher script path, never the token.
+    printf '%s' "$TOKEN" | remote "umask 077; cat > /tmp/piper-web.token" \
+        || fail "could not stage the capture token on $ORIN_HOST"
+    launch_cmd="$launcher $REMOTE_PORT $dry_arg"
+    {
+        printf '#!/bin/bash\n'
+        printf 'PIPER_WEB_TOKEN=$(cat /tmp/piper-web.token) || exit 1\n'
+        printf 'export PIPER_WEB_TOKEN\n'
+        printf 'rm -f /tmp/piper-web.token\n'
+        printf 'exec bash -c '
+        printf '%q' "$launch_cmd"
+        printf '\n'
+    } | remote "umask 077; cat > /tmp/piper-capture-launch.sh && chmod 700 /tmp/piper-capture-launch.sh" \
+        || fail "could not stage the capture launcher on $ORIN_HOST"
+    remote "tmux kill-session -t piper-capture 2>/dev/null || true; tmux new-session -d -s piper-capture 'bash /tmp/piper-capture-launch.sh > /tmp/piper_web.log 2>&1'" \
         || fail "could not start the capture service in tmux on $ORIN_HOST"
     echo "starting capture service on $ORIN_HOST:$REMOTE_PORT (log /tmp/piper_web.log)"
     for _ in $(seq 1 30); do
