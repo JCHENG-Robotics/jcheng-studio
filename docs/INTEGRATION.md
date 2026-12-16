@@ -1,6 +1,6 @@
 # Integration — jcheng-studio
 
-> Status: **Experimental** as of 2026-12-16. v0.12.0 builds on the ported console
+> Status: **Experimental** as of 2026-12-16. v0.13.0 builds on the ported console
 > backend and UI, implements the read-only `/v1` REST and `/v1/ws/state`
 > clients, the M2a operator-session store, the M2b joint/gripper intent path
 > and the M3 offline replay. The 2026-11-27 authority-hardening pass removes
@@ -10,7 +10,7 @@
 
 ## 1. Admission and discovery
 
-The system reads `capability.yaml` and checks the admission fields. For v0.12.0
+The system reads `capability.yaml` and checks the admission fields. For v0.13.0
 it finds:
 
 | Field | Value | Meaning |

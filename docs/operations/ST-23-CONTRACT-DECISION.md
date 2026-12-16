@@ -229,7 +229,7 @@ behavior. Record it as a separate cross-repository task:
 | Out of scope | Studio production command changes, zero filling, removing holder, real replay |
 | Entry condition | This document reviewed; rate/acceleration/holder decision recorded |
 | Exit criteria | New interfaces tag and manifest; System tests for `_check_rates` and holder; Studio pin update; separate hardware acceptance |
-| Current state | **Open / not started**; replay stays closed |
+| Current state | **Studio-side implemented 2026-12-16 (§9)**; contract/System review and supervised hardware acceptance pending (`PENDING_HARDWARE_ACCEPTANCE`) |
 
 No cross-repository issue or PR was opened from this Studio task; this table is
 the task record handed to normal review.

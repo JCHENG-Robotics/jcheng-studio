@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (historical; the product version is 0.12.0 release candidate as of 2026-12-16, and its 0.12.0 LAN/review additions are offline/mock verified only) (console port + M1a REST +
+> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (historical; the product version is 0.13.0 release candidate as of 2026-12-16, and its 0.12.0 LAN/review additions are offline/mock verified only) (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
@@ -506,3 +506,13 @@ Offline only; no robot, CAN, DDS or SSH.
 - ST-23 decision material is in
   `docs/operations/ST-23-CONTRACT-DECISION.md`; replay execution remains
   refused pending the cross-repository decision and hardware acceptance.
+
+## 0.13.0 candidate (2026-12-16)
+
+Offline-only increments: scanner dependency pins bumped (`Pillow 13.0.0`,
+`pyarrow 23.0.1`), targeted accessibility/resilience fixes (keyboard event
+rows, modal Escape/focus handling, route-level error boundary retry),
+findings-ledger sync (ST-23 `PENDING_HARDWARE_ACCEPTANCE`, ST-16 partial
+extraction note) and the supervised replay acceptance runbook
+(`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`). No hardware, real gateway or
+motion claim is added; the acceptance reviewer sign-off remains pending.

@@ -4,7 +4,7 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-12-16。候选版本 0.12.0（唯一来源 `VERSION`），契约采用
+> 状态：**实验性**，2026-12-16。候选版本 0.13.0（唯一来源 `VERSION`），契约采用
 > `jcheng-interfaces` v0.9.0（`sha256:e2688e93…`）。已部署网关可能仍报旧契约；
 > Studio 会校验实际 `/v1/contract` 哈希，不匹配时拒绝回放，除非显式设置
 > `ARMPI_GATEWAY_V1_CONTRACT_HASH` 指向已审查的部署哈希。本产品为 **JCHENG
