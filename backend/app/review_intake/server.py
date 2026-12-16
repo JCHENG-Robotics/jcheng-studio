@@ -3,12 +3,14 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 from app.dataset_review import review_source
+from app.dataset_review.entry import destination, endpoint
 from app.dataset_review.evidence import Evidence
 from app.dataset_review.registration import valid_view
 from tools.serve_shared_review import ReviewHandler
@@ -49,7 +51,40 @@ class Handler(ReviewHandler):
             return self.send_json({"error": "无当前版本的共享录像"}, 404)
         return self.clip(remote)
 
+    def studio_entry(self):
+        public = os.getenv("STUDIO_PUBLIC_ENDPOINT")
+        if not public:
+            return False
+        uri = urlsplit(self.path)
+        target = destination(uri.path, uri.query)
+        if target is None:
+            # Keep APIs, local catalog reads and immutable assets. Never let
+            # the standalone file handler resolve another copy of the UI.
+            path = uri.path.removeprefix("/review-workbench")
+            if (path.startswith("/api/") or path in ("/catalog.json", "/catalog-intake-5090.json")
+                    or re.fullmatch(r"/assets/[A-Za-z0-9_.-]+\.(?:js|css)", path)):
+                return False
+            self.send_error(404)
+            return True
+        if not self.local():
+            self.send_error(403)
+            return True
+        host, port = endpoint(public)
+        self.send_response(307)
+        self.send_header("Location", f"http://{host}:{port}{target}")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
+    def do_HEAD(self):
+        if not self.studio_entry():
+            super().do_HEAD()
+
     def do_GET(self):
+        if self.studio_entry():
+            return
         uri = urlsplit(self.path)
         path = uri.path.removeprefix("/review-workbench")
         if path.startswith("/api/shared-qc/"):

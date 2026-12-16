@@ -3,6 +3,7 @@ import argparse
 import gzip
 import hashlib
 import io
+from ipaddress import IPv4Address
 import json
 import os
 from pathlib import Path
@@ -114,12 +115,41 @@ def scanner_targets(units):
     return [units / f"jcheng-studio-review-scan.{ext}" for ext in ("service", "timer")]
 
 
+def watchdog_targets(units, admin):
+    return [admin / "legacy-entry/index.html",
+            units / "armpi-studio-watchdog.service.d/99-z-studio-entry.conf"]
+
+
+def watchdog_entry(public):
+    # This backend still serves local device APIs. Only replace its SPA root.
+    return ("""<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+<title>JCHENG Studio</title>
+<script>
+const studio = new URL("http://%s/");
+const path = location.pathname;
+if (location.hash.startsWith("#/")) {
+  studio.hash = location.hash;
+} else {
+  if (!path.startsWith("//") && !path.startsWith("/api/") && !path.startsWith("/_studio-lan/")) {
+    studio.pathname = path;
+  }
+  const query = new URLSearchParams(location.search);
+  for (const key of ["view","tab","dataset","revision","gallery","task","batch","episode","saved","verdict","target"]) {
+    if (query.has(key)) studio.searchParams.set(key, query.get(key));
+  }
+}
+location.replace(studio.href);
+</script>""" % public).encode()
+
+
 def restore(units, admin, backup):
     entries = json.loads((backup / "restore.json").read_text())
     changes = []
     paths = targets(units, admin)
-    if len(entries) == len(paths) + 2:
+    if len(entries) > len(paths):
         paths.extend(scanner_targets(units))
+    if len(entries) > len(paths):
+        paths.extend(watchdog_targets(units, admin))
     if len(entries) != len(paths):
         raise ValueError("invalid backup length")
     for i, path in enumerate(paths):
@@ -139,7 +169,8 @@ def restore(units, admin, backup):
 
 
 def activate(root, units, admin, backup, database, state, recorder_key,
-             review_host=None, review_root=None, frame_evidence=None, source_state=None, ffmpeg=None):
+             review_host=None, review_root=None, frame_evidence=None, source_state=None, ffmpeg=None,
+             studio_endpoint=None, redirect_watchdog=False):
     """Only call while the affected user services are stopped."""
     verify(root)
     for path in (root, database, state, recorder_key, frame_evidence, source_state, ffmpeg):
@@ -180,6 +211,14 @@ def activate(root, units, admin, backup, database, state, recorder_key,
                        for g in catalog["groups"]):
                 raise ValueError("diagnostic evidence is for a different dataset")
             common += f"Environment=STUDIO_FRAME_EVIDENCE={frame_evidence}\n"
+    if studio_endpoint:
+        host, _, port = studio_endpoint.partition(":")
+        if (not source_state or not re.fullmatch("[1-9][0-9]{0,4}", port) or int(port) > 65535
+                or str(IPv4Address(host)) != host):
+            raise ValueError("Studio endpoint needs a pinned deployment and IPv4:port")
+        common += f"Environment=STUDIO_PUBLIC_ENDPOINT={studio_endpoint}\n"
+    if redirect_watchdog and not studio_endpoint:
+        raise ValueError("watchdog redirect needs a Studio endpoint")
     backend = f"WorkingDirectory={root}/backend\n"
     review_command = "/usr/bin/python3 -m app.review_intake.server"
     if not source_state:
@@ -209,6 +248,12 @@ def activate(root, units, admin, backup, database, state, recorder_key,
             b"[Unit]\nDescription=Refresh Studio shared review catalog\n[Timer]\nOnCalendar=minutely\n"
             b"Persistent=true\nAccuracySec=5s\n[Install]\nWantedBy=timers.target\n",
         ])
+    if redirect_watchdog:
+        paths.extend(watchdog_targets(units, admin))
+        if not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(admin)) or (admin / "legacy-entry").is_symlink():
+            raise ValueError("invalid watchdog entry directory")
+        values.extend([watchdog_entry(studio_endpoint),
+                       f"[Service]\nEnvironment=FRONTEND_DIST={admin}/legacy-entry\n".encode()])
     for i, (path, data) in enumerate(zip(paths, values, strict=True)):
         if path.is_symlink():
             raise ValueError(f"unexpected link {path}")
@@ -256,6 +301,8 @@ def main():
     use.add_argument("--source-state", type=Path)
     use.add_argument("--ffmpeg", type=Path)
     use.add_argument("--recorder-key", type=Path)
+    use.add_argument("--studio-endpoint", metavar="IP:PORT")
+    use.add_argument("--redirect-watchdog", action="store_true")
     use.add_argument("--review-host")
     use.add_argument("--review-root")
     use.add_argument("--frame-evidence", type=Path)

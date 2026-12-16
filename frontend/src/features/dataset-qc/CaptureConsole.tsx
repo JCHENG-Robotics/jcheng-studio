@@ -262,7 +262,9 @@ export function CaptureConsole({
             <thead><tr>{["回合", "任务", "帧数", "时长", ...(readOnly ? [] : ["转换选择", "备注", "操作"])]
               .map((field) => <th key={field} scope="col">{field}</th>)}</tr></thead>
             <tbody>{episodes.map((episode) => <EpisodeRow key={JSON.stringify([status?.dataset, episode.index, episode.saved_at])}
-              episode={episode} reviewLink={handCamera && actions ? `/data-review/ckw?episode=${episode.index}` : undefined}
+              episode={episode} reviewLink={handCamera && actions ? "/data-review/ckw?" + new URLSearchParams({
+                episode: String(episode.index), ...(episode.saved_at ? { saved: episode.saved_at } : {}),
+              }) : undefined}
               onSave={canEdit ? actions?.saveEpisode : undefined} busy={busy} readOnly={readOnly} />)}</tbody>
           </table>
         </div> : <p className="qc-ops-note">{episodes ? "当前采集会话暂无回合。" : "暂无已连接的采集会话记录。"}</p>}

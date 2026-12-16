@@ -1,7 +1,7 @@
 """Expose only the shared review surface through Studio's LAN admission layer."""
 
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode
+from .entry import destination
 import re
 
 import httpx
@@ -40,12 +40,8 @@ async def serve_review(scope, receive, send, *, assets: Path | None = None):
         await JSONResponse({"error": "工作台路由不存在"}, status_code=404)(scope, receive, send)
         return True
     if assets is not None and path in (PREFIX, PREFIX + "shared.html"):
-        # Old LAN bookmarks open Studio. Do not forward arbitrary query parameters.
-        query = parse_qs(scope.get("query_string", b"").decode("ascii", "replace"))
-        params = {key: query[key][0] for key in ("view", "tab", "dataset", "revision", "gallery", "batch", "episode") if key in query}
-        if not {"view", "tab", "batch"}.intersection(params):
-            params["view"] = "home"
-        await RedirectResponse("/#/data-review?" + urlencode(params), status_code=307,
+        target = destination(path, scope.get("query_string", b"").decode("ascii", "replace"))
+        await RedirectResponse(target, status_code=307,
                                headers={"Cache-Control": "no-store"})(scope, receive, send)
         return True
     if assets is not None and ASSET.fullmatch(path):

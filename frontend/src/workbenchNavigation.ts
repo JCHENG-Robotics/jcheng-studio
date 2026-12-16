@@ -19,7 +19,9 @@ export function capturePath(target?: string | null) {
 
 export function reviewView(query: URLSearchParams) {
   const view = query.get("view") || query.get("tab");
-  return view === "database" ? "catalog" : view || "mine";
+  if (view === "database") return "catalog";
+  if (view === "settings") return "delivery";
+  return view || (query.has("task") ? "pool" : query.has("gallery") ? "catalog" : "mine");
 }
 
 export function reviewHref(view: string, params: Record<string, string> = {}) {

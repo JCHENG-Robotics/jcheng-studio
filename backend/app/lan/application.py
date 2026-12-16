@@ -6,9 +6,10 @@ import ipaddress
 import os
 from pathlib import Path
 
-from starlette.responses import FileResponse, HTMLResponse, JSONResponse
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
 from app.config import Settings
+from app.dataset_review.entry import destination, endpoint
 from app.dataset_review.lan_bridge import serve_review
 from app.router import create_router_app
 from .thor_links import ThorLinks
@@ -23,9 +24,8 @@ TOKEN = b"x-armpi-token"
 def listeners():
     loopback = ("127.0.0.1", int(os.environ.get("STUDIO_LAN_LOOPBACK_PORT", "18806")))
     addresses = [loopback]
-    for endpoint in os.environ["STUDIO_LAN_HOST"].split(","):
-        host, port = endpoint.strip().split(":")
-        addresses.append((str(ipaddress.IPv4Address(host)), int(port)))
+    for value in os.environ["STUDIO_LAN_HOST"].split(","):
+        addresses.append(endpoint(value.strip()))
     return tuple(dict.fromkeys(addresses))
 
 
@@ -38,6 +38,10 @@ def create_app():
     lab = ipaddress.ip_network(os.environ["STUDIO_LAN_SUBNET"])
     addresses = listeners()
     loopback_address = addresses[0]
+    primary = endpoint(os.environ["STUDIO_PUBLIC_ENDPOINT"]) if "STUDIO_PUBLIC_ENDPOINT" in os.environ else addresses[1]
+    if primary not in addresses[1:]:
+        raise ValueError("Studio public endpoint must be a configured LAN listener")
+    public = f"http://{primary[0]}:{primary[1]}"
     token = os.environ["JCHENG_STUDIO_BACKEND_TOKEN"].encode("ascii")
     if not token:
         raise ValueError("JCHENG_STUDIO_BACKEND_TOKEN must not be empty")
@@ -80,10 +84,19 @@ def create_app():
         except (KeyError, TypeError, ValueError):
             local_client = False
             allowed_host = b""
+        target = None
+        if scope["type"] == "http" and scope["method"] in ("GET", "HEAD"):
+            target = destination(scope["path"], scope.get("query_string", b"").decode("ascii", "replace"))
+        if local_client and loopback and target and headers.get(b"host") == f"localhost:{port}".encode():
+            allowed_host = headers[b"host"]
         origin = b"http://" + allowed_host
+        # A bookmark can arrive from another origin. Never exempt API calls,
+        # frames, writes or requests with a foreign Origin.
+        navigation = (target and headers.get(b"sec-fetch-mode") == b"navigate"
+                      and headers.get(b"sec-fetch-dest") == b"document")
         if (not local_client or headers.get(b"host") != allowed_host
                 or headers.get(b"origin", origin) != origin
-                or headers.get(b"sec-fetch-site") == b"cross-site"):
+                or (headers.get(b"sec-fetch-site") == b"cross-site" and not navigation)):
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
             else:
@@ -91,6 +104,9 @@ def create_app():
                     scope, receive, send
                 )
             return
+        if target and (loopback or scope["path"] != "/" or target != "/"):
+            return await RedirectResponse((public if loopback else "") + target,
+                                          headers={**no_cache, "Referrer-Policy": "no-referrer"})(scope, receive, send)
         if accounts and not loopback:
             return await accounts.admit(scope, receive, send, dispatch)
         return await dispatch(scope, receive, send)
@@ -113,7 +129,7 @@ def create_app():
         if scope["type"] == "http" and not loopback and await serve_review(scope, receive, send, assets=review_assets):
             return
         if scope["type"] == "http" and scope["method"] in ("GET", "HEAD"):
-            if scope["path"] in {"/", "/data-review", "/data-review/ckw", "/capture-workbench"}:
+            if scope["path"] == "/":
                 await HTMLResponse(index if scope["method"] == "GET" else "", headers=no_cache)(scope, receive, send)
                 return
             if scope["path"] == "/_studio-lan/browser.js":
