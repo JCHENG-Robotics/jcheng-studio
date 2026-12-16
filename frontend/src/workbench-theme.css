@@ -20,3 +20,9 @@
   --workbench-rail-active: #29463a;
   --workbench-mark: #b6e6c2;
 }
+
+@media (max-width: 1210px) {
+  .app-shell:has(> .qc-lan-sidebar), .qc-workspace, .qc-lan-shell {
+    --workbench-rail-width: 186px;
+  }
+}
