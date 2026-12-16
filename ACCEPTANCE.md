@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (historical; the product version is 0.13.0 release candidate as of 2026-12-16, and its 0.12.0 LAN/review additions are offline/mock verified only) (console port + M1a REST +
+> Status: **pass** as of 2026-12-11 for the v0.11.0 evidence set (historical; the product version is 0.13.0 release candidate as of 2026-12-16, its supervised replay acceptance passed at L5 on 2026-12-16, and its 0.12.0 LAN/review additions are offline/mock verified only) (console port + M1a REST +
 > M1b WebSocket + M2a sessions + M2b intent + M3 replay + M5 teleop panel +
 > device-first console + PiPER capture surface + PiPER replay relay + device
 > console router), with the additive 2026-11-30 PiPER X registered-pose,
@@ -512,8 +512,8 @@ Offline only; no robot, CAN, DDS or SSH.
 Offline-only increments: scanner dependency pins bumped (`Pillow 13.0.0`,
 `pyarrow 23.0.1`), targeted accessibility/resilience fixes (keyboard event
 rows, modal Escape/focus handling, route-level error boundary retry),
-findings-ledger sync (ST-23 `BLOCKED_EXTERNAL` after the failed hardware
-preflight below, ST-16 partial extraction note) and the supervised replay
+findings-ledger sync (ST-23 `FIXED_VERIFIED` after the supervised hardware
+acceptance below, ST-16 partial extraction note) and the supervised replay
 acceptance runbook (`docs/operations/REPLAY-ACCEPTANCE-v0.13.md`). The
 acceptance reviewer sign-off remains pending.
 
@@ -530,8 +530,29 @@ No operation was recorded, no execute was sent, `can_follower1` tx_packets
 were unchanged and the joint positions moved 0.0°. Root cause: the HTTP
 gateway requires `holder` (`require_holder=True`) while only the DDS runtime
 node binds it from `lease_id`; the published v0.9 `MotionCommand` schema
-forbids `holder`. Replay remains refused for production and 0.13 remains an
-untagged candidate with no stable release. Evidence:
+forbids `holder`. Replay was refused at that point, and no motion occurred.
+Evidence:
 [`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md).
-Follow-up: jcheng-system PR #168; gateway rebuild/deploy and a new supervised
-session are required before the acceptance can pass.
+Follow-up (completed the same day): jcheng-system PR #168 merged as `9011a28`;
+the gateway was rebuilt on v0.9.0 and the retry below passed.
+
+### Supervised replay acceptance retry — 2026-12-16 (passed)
+
+Result: **Verified (L5, one supervised session)**. After `jcheng-system` PR
+#168 merged as `9011a28` and the Orin gateway was rebuilt from main on the
+v0.9.0 contract (`sha256:e2688e93…`, standard handshake; no override), the
+Studio 0.13 candidate from merged main `f7cbe05` was armed by the operator and
+completed one 8 s 5-waypoint smoke trajectory: `COMPLETED`, `bus_verified=true`,
+message `bus verified final target`, operation `op_4534fc89a62ffd82`, automatic
+lease `holder=jcheng-studio` released. A second bounded smoke was stopped in
+flight through `POST /api/devices/agilex.piper-x/stop`: HTTP 200 in 0.546 s,
+`accepted=true`, safety `STOP_LATCHED` generation 2, execute `ABORTED` /
+`SAFETY_STOP_LATCHED`, operation `op_35cc9e69921f1653` `ABORTED`, no unresolved
+operations; sampled post-stop joint delta was `0.0°` (controlled measured-pose
+hold; a software stop, not a physical e-stop). The latch was reset to
+`DISARMED` generation 3 with positions unchanged, and the gateway and Studio
+were stopped afterwards. Evidence:
+[`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
+Scope: one follower arm, low-speed smoke only, no gripper or payload; the
+`UNKNOWN` outcome/recovery path was not triggered. 0.13 remains an untagged
+candidate; LAN activation and stable release remain separate.

@@ -1,0 +1,443 @@
+[
+  {
+    "t": 1797408166.0927253,
+    "state": {
+      "fresh": true,
+      "positions": [
+        -0.010925761117484502,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:46.090307+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "ARMED_IDLE",
+      "stop_latched": false,
+      "safety_generation": 1,
+      "violation_codes": [],
+      "violations": [],
+      "seq": 4539
+    }
+  },
+  {
+    "t": 1797408166.4232168,
+    "state": {
+      "fresh": true,
+      "positions": [
+        -0.010925761117484502,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:46.405326+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "ARMED_IDLE",
+      "stop_latched": false,
+      "safety_generation": 1,
+      "violation_codes": [],
+      "violations": [],
+      "seq": 4544
+    }
+  },
+  {
+    "t": 1797408166.630904,
+    "state": {
+      "fresh": true,
+      "positions": [
+        -0.010925761117484502,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:46.644535+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "MOTION_ACTIVE",
+      "stop_latched": false,
+      "safety_generation": 1,
+      "violation_codes": [],
+      "violations": [],
+      "seq": 4552
+    }
+  },
+  {
+    "t": 1797408166.9192054,
+    "state": {
+      "fresh": true,
+      "positions": [
+        -0.006719517620178169,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:46.946290+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "MOTION_ACTIVE",
+      "stop_latched": false,
+      "safety_generation": 1,
+      "violation_codes": [],
+      "violations": [],
+      "seq": 4563
+    }
+  },
+  {
+    "t": 1797408167.2082157,
+    "state": {
+      "fresh": true,
+      "positions": [
+        -0.0006457718232379018,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:47.228456+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "MOTION_ACTIVE",
+      "stop_latched": false,
+      "safety_generation": 1,
+      "violation_codes": [],
+      "violations": [],
+      "seq": 4576
+    }
+  },
+  {
+    "t": 1797408167.5372782,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00492182849062401,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:47.546057+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "MOTION_ACTIVE",
+      "stop_latched": false,
+      "safety_generation": 1,
+      "violation_codes": [],
+      "violations": [],
+      "seq": 4588
+    }
+  },
+  {
+    "t": 1797408167.8261878,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00747000919853573,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:47.844278+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "STOP_LATCHED",
+      "stop_latched": true,
+      "safety_generation": 2,
+      "violation_codes": [
+        "SAFETY_STOP_LATCHED"
+      ],
+      "violations": [
+        "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+      ],
+      "seq": 4600
+    }
+  },
+  {
+    "t": 1797408168.1572173,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00747000919853573,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:48.160943+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "STOP_LATCHED",
+      "stop_latched": true,
+      "safety_generation": 2,
+      "violation_codes": [
+        "SAFETY_STOP_LATCHED"
+      ],
+      "violations": [
+        "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+      ],
+      "seq": 4607
+    }
+  },
+  {
+    "t": 1797408168.405219,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00747000919853573,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:48.422144+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "STOP_LATCHED",
+      "stop_latched": true,
+      "safety_generation": 2,
+      "violation_codes": [
+        "SAFETY_STOP_LATCHED"
+      ],
+      "violations": [
+        "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+      ],
+      "seq": 4615
+    }
+  },
+  {
+    "t": 1797408168.6941872,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00747000919853573,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:48.684202+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "STOP_LATCHED",
+      "stop_latched": true,
+      "safety_generation": 2,
+      "violation_codes": [
+        "SAFETY_STOP_LATCHED"
+      ],
+      "violations": [
+        "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+      ],
+      "seq": 4620
+    }
+  },
+  {
+    "t": 1797408168.9822302,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00747000919853573,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:48.999353+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "STOP_LATCHED",
+      "stop_latched": true,
+      "safety_generation": 2,
+      "violation_codes": [
+        "SAFETY_STOP_LATCHED"
+      ],
+      "violations": [
+        "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+      ],
+      "seq": 4626
+    }
+  },
+  {
+    "t": 1797408169.3112283,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00747000919853573,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:49.314574+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "STOP_LATCHED",
+      "stop_latched": true,
+      "safety_generation": 2,
+      "violation_codes": [
+        "SAFETY_STOP_LATCHED"
+      ],
+      "violations": [
+        "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+      ],
+      "seq": 4632
+    }
+  },
+  {
+    "t": 1797408169.5593927,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00747000919853573,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:49.576984+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "STOP_LATCHED",
+      "stop_latched": true,
+      "safety_generation": 2,
+      "violation_codes": [
+        "SAFETY_STOP_LATCHED"
+      ],
+      "violations": [
+        "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+      ],
+      "seq": 4637
+    }
+  },
+  {
+    "t": 1797408169.8902853,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00747000919853573,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:49.893052+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "STOP_LATCHED",
+      "stop_latched": true,
+      "safety_generation": 2,
+      "violation_codes": [
+        "SAFETY_STOP_LATCHED"
+      ],
+      "violations": [
+        "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+      ],
+      "seq": 4643
+    }
+  },
+  {
+    "t": 1797408170.1792135,
+    "state": {
+      "fresh": true,
+      "positions": [
+        0.00747000919853573,
+        0.13793337078511186,
+        -0.03576179637336381,
+        0.059201568227647654,
+        0.0,
+        -0.0555887366760194
+      ],
+      "verification": "bus",
+      "header": {
+        "stamp": "2026-12-16T08:02:50.209075+00:00",
+        "frame_id": "base_link"
+      }
+    },
+    "safety": {
+      "state": "STOP_LATCHED",
+      "stop_latched": true,
+      "safety_generation": 2,
+      "violation_codes": [
+        "SAFETY_STOP_LATCHED"
+      ],
+      "violations": [
+        "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+      ],
+      "seq": 4648
+    }
+  }
+]

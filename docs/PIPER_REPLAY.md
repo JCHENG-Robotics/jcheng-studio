@@ -1,8 +1,10 @@
 # PiPER X replay (P3c)
 
-> Status: **Partially verified**, 2026-11-29 (updated 2026-12-16). The Studio
-> relay, local trajectory store, preview token and mock-gateway tests are
-> implemented.
+> Status: **Verified (L5, one supervised session, 2026-12-16)** for the v0.13
+> schema-valid replay and in-flight stop acceptance; the historical 2026-11-29
+> relay/mock records remain **Partially verified** as described below. The
+> Studio relay, local trajectory store, preview token and mock-gateway tests
+> are implemented.
 >
 > **2026-12-16 current behavior:** replay is **select → preflight → explicit
 > execute**, not one click. The command validates against the published
@@ -10,15 +12,23 @@
 > 2026-12-16 the builder emits real per-point finite-difference
 > `velocities`/`accelerations` and omits the non-contract `holder` field (the
 > DDS runtime node binds the holder from `lease_id`; the HTTP gateway's
-> missing-holder binding is fixed in jcheng-system PR #168); any command that
-> still fails the schema is refused with `REPLAY_CONTRACT_INVALID`. Capture
-> absence (`NOT_CONFIGURED`) still blocks by default; only an explicit
-> deployment sole-writer attestation may allow it. The 2026-12-16 supervised
-> hardware preflight failed before motion with `NOT_LEASE_HOLDER` because the
-> deployed HTTP gateway did not bind the missing holder; see
-> [`evidence/20261216_piper_replay_v013_acceptance/README.md`](../evidence/20261216_piper_replay_v013_acceptance/README.md).
-> Hardware acceptance remains unverified. The 2026-11-30 one-click
-> description below is **historical**.
+> missing-holder binding is fixed in jcheng-system PR #168, merged as
+> `9011a28`); any command that still fails the schema is refused with
+> `REPLAY_CONTRACT_INVALID`. Capture absence (`NOT_CONFIGURED`) still blocks by
+> default; only an explicit deployment sole-writer attestation may allow it.
+> The 2026-12-16 supervised preflight first failed before motion with
+> `NOT_LEASE_HOLDER` because the deployed HTTP gateway did not bind the missing
+> holder
+> ([failure evidence](../evidence/20261216_piper_replay_v013_acceptance/README.md));
+> after PR #168 merged and the gateway was rebuilt on v0.9.0, the retry passed:
+> an 8 s smoke replay completed `COMPLETED` / `bus_verified=true`, and an
+> in-flight Studio system stop returned `STOP_LATCHED`, execute `ABORTED` /
+> `SAFETY_STOP_LATCHED`, controlled measured-pose hold (sampled post-stop
+> delta `0.0°`, software stop, not an e-stop) and reset to `DISARMED`
+> ([acceptance evidence](../evidence/20261216_piper_replay_v013_hardware_acceptance/README.md)).
+> Scope: one follower arm, no gripper/payload, `UNKNOWN` recovery not
+> triggered; LAN activation and stable release remain separate. The 2026-11-30
+> one-click description below is **historical**.
 >
 > On 2026-11-30 the owner removed the historical operator-facing confirmation
 > phrase and checklist: one **执行回放** click ran `validate` and then
@@ -61,7 +71,7 @@ redirects there and keeps `?trajectory=`). It exposes a bounded
 motion entry (`POST /v1/motion/validate` + `POST /v1/motion/execute`). The Studio refuses any command that fails the pinned v0.9.0 schema. Since
 2026-12-16 the real builder satisfies it (real derivatives, no holder); the
 DDS runtime node binds the holder from the lease and the HTTP gateway binding
-fix is tracked in jcheng-system PR #168. The Studio is an intent forwarder: it holds no lease authority,
+fix is in jcheng-system PR #168 (merged as `9011a28`). The Studio is an intent forwarder: it holds no lease authority,
 never opens CAN or DDS, and never executes motion locally. Since 2026-11-30 it requests a **short-lived
 arm lease per validate/execute call** from the system gateway when the operator
 supplies none, and releases it immediately afterwards, so the surface is

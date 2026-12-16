@@ -24,9 +24,21 @@ All notable changes to this project are documented here. Format based on
   `lease_id` and the published v0.9 `MotionCommand` schema forbids `holder`.
   Evidence:
   [`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md).
-  ST-23 is `BLOCKED_EXTERNAL`; replay remains refused for production and
-  0.13 remains an untagged candidate pending jcheng-system PR #168, gateway
-  rebuild/deploy and a new supervised session.
+  This was resolved the same day (next bullet); the failure record remains in
+  the evidence directory.
+- **2026-12-16 supervised replay acceptance retry passed (L5, one session):**
+  after jcheng-system PR #168 merged as `9011a28` and the Orin gateway was
+  rebuilt on v0.9.0 (`sha256:e2688e93…`, standard handshake, no override),
+  Studio main `f7cbe05` completed an 8 s smoke replay (`COMPLETED`,
+  `bus_verified=true`, operation `op_4534fc89a62ffd82`) and exercised the
+  in-flight Studio system stop (`STOP_LATCHED`, execute `ABORTED` /
+  `SAFETY_STOP_LATCHED`, operation `op_35cc9e69921f1653`, sampled post-stop
+  delta `0.0°`, reset to `DISARMED`). Evidence:
+  [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
+  ST-23 is `FIXED_VERIFIED`; scope is one follower arm and a controlled
+  measured-pose software stop (no physical e-stop, no gripper/payload,
+  `UNKNOWN` recovery not triggered). 0.13 remains an untagged candidate; LAN
+  activation and stable release are separate.
 - Version 0.13.0 candidate; `jcheng-interfaces` v0.9.0 pin unchanged.
 
 ## [0.12.0] — 2026-12-16

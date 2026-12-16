@@ -1,13 +1,21 @@
 # ST-23 offline contract decision material (2026-12-08)
 
-Status: **decision material only**. This document does not modify the
-published contract, the Studio command builder, the System gateway or any
-motion semantics. Replay execution remains refused by the Studio.
+Status: **decision material (2026-12-08), updated 2026-12-16**. This document
+does not modify the published contract, the Studio command builder, the
+System gateway or any motion semantics. The initial 2026-12-16 hardware
+preflight failed at `NOT_LEASE_HOLDER` before any motion (§10); after
+jcheng-system PR #168 merged and the gateway was rebuilt on v0.9.0, the
+supervised retry passed (§11).
 
 > **2026-12-16 hardware preflight update:** the supervised replay preflight
 > against the deployed Orin HTTP gateway failed with `NOT_LEASE_HOLDER`
 > before any motion. See §10 and
 > [`evidence/20261216_piper_replay_v013_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_acceptance/README.md).
+>
+> **2026-12-16 retry update:** after jcheng-system PR #168 (`9011a28`) and the
+> v0.9.0 gateway rebuild, the supervised smoke + in-flight stop acceptance
+> passed (§11). Evidence:
+> [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
 
 The System behavior below was read from source, not executed as a System test.
 The one deliberate experiment is the Studio-side schema validation already in
@@ -238,7 +246,7 @@ behavior. Record it as a separate cross-repository task:
 | Out of scope | Studio production command changes, zero filling, removing holder, real replay |
 | Entry condition | This document reviewed; rate/acceleration/holder decision recorded |
 | Exit criteria | New interfaces tag and manifest; System tests for `_check_rates` and holder; Studio pin update; separate hardware acceptance |
-| Current state | **Studio-side implemented 2026-12-16 (§9); hardware preflight failed 2026-12-16 with `NOT_LEASE_HOLDER` before motion (§10); `BLOCKED_EXTERNAL`; jcheng-system PR #168 opened; gateway rebuild/deploy and a new supervised session pending** |
+| Current state | **`FIXED_VERIFIED` 2026-12-16 (§9–§11): Studio-side alignment implemented; failed preflight finding (§10) fixed by jcheng-system #168 merged as `9011a28`; v0.9.0 gateway deployed; supervised smoke + stop replay passed (§11)** |
 
 No cross-repository issue or PR was opened from this Studio task; this table is
 the task record handed to normal review.
@@ -248,8 +256,9 @@ the task record handed to normal review.
 - No published schema, gateway or System motion code was modified.
 - No velocity/acceleration zeros were added to production.
 - No `holder` field was removed from production to silence the schema.
-- Replay execution remains **refused** (`REPLAY_CONTRACT_INVALID`); this
-  document is input to the cross-repository decision, not an acceptance.
+- At the time of this decision replay execution remained **refused**
+  (`REPLAY_CONTRACT_INVALID`); this document is input to the cross-repository
+  decision, not an acceptance. Later resolution is recorded in §9–§11.
 
 
 ## 9. Studio implementation decision (2026-12-16)
@@ -271,7 +280,8 @@ Decision implemented in Studio:
   derives acceleration for index 0). No zero filling is used for motion
   segments.
 - The command omits `holder`. The DDS runtime node's `_bind_holder` fills it
-  from the lease id; the HTTP gateway requires the binding fix tracked in §10.
+  from the lease id; the HTTP gateway binding fix is jcheng-system PR #168
+  (merged as `9011a28`, §10–§11).
 - The local schema gate remains in force: any command that still does not
   validate against the pinned v0.9.0 schema is refused before any lease or
   motion call.
@@ -283,9 +293,9 @@ Decision implemented in Studio:
   the full mock-gateway validate/execute chain.
 
 Residual / separate: the deployed gateway must report the pinned v0.9.0
-contract hash (or the reviewed override); one supervised hardware replay is
-still required and is not claimed by this offline change. The first hardware
-preflight attempt on 2026-12-16 failed before motion (§10).
+contract hash (or the reviewed override); the first hardware preflight attempt
+on 2026-12-16 failed before motion (§10), then the retry passed after the
+gateway fix (§11).
 
 ## 10. 2026-12-16 supervised hardware preflight finding (FAILED, no motion)
 
@@ -309,10 +319,44 @@ not called on the HTTP paths, so a schema-valid v0.9 command (which forbids
 `stop_latched=false`). Evidence:
 [`evidence/20261216_piper_replay_v013_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_acceptance/README.md).
 
-Disposition: hardware acceptance remains **failed at preflight**; ST-23 status
-is `BLOCKED_EXTERNAL`; replay stays refused for production; no stable v0.13
-release. [`jcheng-system` PR #168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168)
-adds missing-holder binding from `lease_id` on the HTTP validate/execute
+Disposition at the time: hardware acceptance was **failed at preflight**;
+ST-23 status was `BLOCKED_EXTERNAL`; replay stayed refused for production; no
+stable v0.13 release. [`jcheng-system` PR #168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168)
+added missing-holder binding from `lease_id` on the HTTP validate/execute
 paths (keeping explicit mismatch rejection and `require_holder`) with
-MockStack and PiPERStack tests; after merge, gateway rebuild/deploy and a new
-supervised session are required.
+MockStack and PiPERStack tests. It merged as `9011a28`; the gateway rebuild
+and retry outcome are in §11.
+
+## 11. 2026-12-16 supervised replay acceptance retry (PASSED)
+
+After `jcheng-system` PR #168 merged to main as `9011a28` and the Orin gateway
+was switched (drop-in `40-gateway-9011a28.conf`) to a source bundle built from
+that main, the deployed gateway reported `jcheng-interfaces` v0.9.0
+(`sha256:e2688e93…`) and matched the Studio pin with no override. Studio main
+`f7cbe05` (release `studio-0.13.0-f7cbe05`, 318 files verified) was bound to
+it; the operator confirmed cell clear and physical cutoff reachable, and
+authorized arming, one 8 s smoke replay and an in-flight system stop test.
+
+- Smoke `smoke-20261216T080204Z` (5 waypoints / 8.0 s, `sha256:8e055caf…`)
+  validated `approved=true` (`lease.auto=true`, holder `jcheng-studio`) and
+  executed: HTTP 200 in 8.407 s, `outcome=COMPLETED`, `bus_verified=true`,
+  message `bus verified final target`, operation `op_4534fc89a62ffd82`, lease
+  released; gateway evidence `ev-838763fe074b`.
+- Stop test `smoke-20261216T080245Z` (5 / 8.0 s, `sha256:d8b739cc…`): after
+  `MOTION_ACTIVE` and 1.0 s of low-speed motion,
+  `POST /api/devices/agilex.piper-x/stop` returned HTTP 200 in 0.546 s,
+  `accepted=true`, message `measured pose hold sent`, safety `STOP_LATCHED`
+  (generation 2); the active execute returned `ABORTED` /
+  `SAFETY_STOP_LATCHED`, operation `op_35cc9e69921f1653` `ABORTED`, lease
+  released, operations 2 / unresolved 0; sampled max post-stop joint delta was
+  `0.0°` (controlled measured-pose hold, software stop, not an e-stop);
+  gateway evidence `ev-a938915700d5`.
+- `POST /v1/safety/reset` returned `DISARMED` (generation 3),
+  `stop_latched=false`, fresh measured state, positions unchanged.
+  `can_follower1` tx_packets: 338752 → 339245 (smoke) → 339372 (stop) → 339372
+  (reset). Gateway and Studio were stopped; the NRP bridge was left stopped.
+- Evidence:
+  [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_hardware_acceptance/README.md).
+  Scope limits: one follower arm, no gripper or payload, `UNKNOWN`
+  outcome/recovery not triggered; LAN activation and stable release remain
+  separate.

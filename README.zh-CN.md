@@ -372,10 +372,13 @@ tools/studio/start_studio.sh --demo
 > validate/TIMEOUT 租约处理、预览 token 消费、网关离线时控制台切换、遥操作停止
 > 上下文栅栏、非 ASCII token、LAN 账号强制、工作站短帧/停止、设备页懒加载和过时文档。
 >
-> 2026-12-16 实机预检：在单独操作员授权下，v0.13 候选的回放预检在未发生任何运动前
-> 以 `NOT_LEASE_HOLDER` 失败——已部署的 HTTP 网关要求 `holder`，而只有 DDS 运行时节点会
-> 从 `lease_id` 绑定它，且 v0.9 schema 禁止 `holder` 字段。回放仍保持生产拒绝，未创建
-> 稳定版发布。证据：[`evidence/20261216_piper_replay_v013_acceptance/README.md`](evidence/20261216_piper_replay_v013_acceptance/README.md)；
-> 后续修复：jcheng-system PR #168。
+> 2026-12-16 实机预检与重试：首次预检在未发生任何运动前以 `NOT_LEASE_HOLDER` 失败——
+> 已部署的 HTTP 网关要求 `holder`，而只有 DDS 运行时节点会从 `lease_id` 绑定它，且 v0.9
+> schema 禁止 `holder` 字段（[失败证据](evidence/20261216_piper_replay_v013_acceptance/README.md)）。
+> 在 jcheng-system PR #168 以 `9011a28` 合并、网关按 v0.9.0 重新构建后，受监督重试通过：
+> 8 秒烟测回放 `COMPLETED` / `bus_verified=true`；执行中的 Studio 系统停止锁存
+> `STOP_LATCHED`，execute `ABORTED` / `SAFETY_STOP_LATCHED`，停止后采样位移 `0.0°`，并复位
+> 到 `DISARMED`（[验收证据](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md)）。
+> 范围为单次受监督会话、单条从臂；停止是软件停止，不是物理急停。未创建稳定版发布。
 >
 > English canonical; the Chinese README is a translation.

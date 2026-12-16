@@ -1,0 +1,49 @@
+{
+  "t_request": 1797408167.7440238,
+  "elapsed_s": 0.546,
+  "http": 200,
+  "response": {
+    "requested": true,
+    "accepted": true,
+    "latency_ms": 527,
+    "status_code": 200,
+    "result": {
+      "accepted": true,
+      "safety": {
+        "header": {
+          "stamp": "2026-12-16T08:02:48.318245+00:00",
+          "frame_id": "base_link"
+        },
+        "seq": 4611,
+        "state": "STOP_LATCHED",
+        "stop_latched": true,
+        "safety_generation": 2,
+        "stop_kind": "CONTROLLED",
+        "violation_codes": [
+          "SAFETY_STOP_LATCHED"
+        ],
+        "violations": [
+          "software stop by JerichoCheng: v0.13 supervised acceptance stop test during bounded smoke move"
+        ],
+        "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367",
+        "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0",
+        "last_valid_state_at": "2026-12-16T08:02:48.318245+00:00"
+      },
+      "message": "measured pose hold sent",
+      "requested_at": "2026-12-16T08:02:47.795467+00:00",
+      "confirmation": "request_accepted",
+      "physical_stop": "unverified",
+      "stop_kind": "CONTROLLED"
+    },
+    "stop_requested": true,
+    "physical_confirmation": "unverified",
+    "layers": {
+      "requested": true,
+      "gateway_accepted": true,
+      "physical_validated": false
+    },
+    "storage_error": null,
+    "audit_incomplete": false,
+    "device_id": "agilex.piper-x"
+  }
+}

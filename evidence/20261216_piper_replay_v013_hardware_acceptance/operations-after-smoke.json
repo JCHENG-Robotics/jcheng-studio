@@ -1,0 +1,56 @@
+{
+  "items": [
+    {
+      "operation_id": "op_4534fc89a62ffd82",
+      "device_id": "agilex.piper-x",
+      "trajectory_id": "smoke-20261216T080204Z",
+      "points_sha256": "sha256:8e055caf90d342dc5038f724b07ef1027e7840fe30a4e2f0c29c008adb7c725e",
+      "contract_hash": "sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f",
+      "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0",
+      "state": "COMPLETED",
+      "unresolved": false,
+      "reason_code": "OK",
+      "message": "bus verified final target",
+      "result": {
+        "bus_verified": true,
+        "calibration_invalidated": false,
+        "completed_at": "2026-12-16T08:02:13.026943+00:00",
+        "evidence_id": "ev-838763fe074b",
+        "intent_id": "intent-115c1c32e86a",
+        "measured_positions": [
+          -0.010925761117484502,
+          0.13793337078511186,
+          -0.03576179637336381,
+          0.059201568227647654,
+          0.0,
+          -0.0555887366760194
+        ],
+        "message": "bus verified final target",
+        "outcome": "COMPLETED",
+        "reason_code": "OK",
+        "safety": {
+          "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367",
+          "header": {
+            "frame_id": "base_link",
+            "stamp": "2026-12-16T08:02:12.999085+00:00"
+          },
+          "last_valid_state_at": "2026-12-16T08:02:12.999085+00:00",
+          "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0",
+          "safety_generation": 1,
+          "seq": 3906,
+          "state": "ARMED_IDLE",
+          "stop_kind": "NONE",
+          "stop_latched": false,
+          "violation_codes": [],
+          "violations": []
+        }
+      },
+      "recovery": {},
+      "has_lease": true,
+      "created_at": "2026-12-16T08:02:04.898274+00:00",
+      "updated_at": "2026-12-16T08:02:13.125360Z"
+    }
+  ],
+  "count": 1,
+  "unresolved_count": 0
+}

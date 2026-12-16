@@ -468,25 +468,26 @@
     {
       "id": "ST-23",
       "severity": "P2",
-      "evidence_status": "source_visible",
-      "status": "BLOCKED_EXTERNAL",
+      "evidence_status": "reproduced",
+      "status": "FIXED_VERIFIED",
       "affected_paths": [
         "backend/app/adapters/piper_replay.py",
         "backend/app/application/piper_trajectory.py",
         "backend/tests/test_contract_schema.py",
         "docs/operations/ST-23-CONTRACT-DECISION.md",
         "docs/operations/REPLAY-ACCEPTANCE-v0.13.md",
-        "evidence/20261216_piper_replay_v013_acceptance/README.md"
+        "evidence/20261216_piper_replay_v013_acceptance/README.md",
+        "evidence/20261216_piper_replay_v013_hardware_acceptance/README.md"
       ],
       "preconditions": "The system gateway strictly validates MotionCommand against the published schema.",
       "reproduction": "The Studio sends trajectory points with positions and time_from_start only; JointTrajectoryPoint requires velocities and accelerations.",
       "root_cause": "The command builder targets the deployed gateway's looser accepted shape, not the published schema.",
-      "fix_summary": "Studio-side contract alignment implemented 2026-12-16: trajectory_command emits real per-point finite-difference velocities/accelerations and omits the non-contract holder field; the real builder validates against the pinned jcheng-interfaces v0.9.0 schema and the mock-gateway validate/execute chain passes. The 2026-12-16 supervised hardware preflight failed with NOT_LEASE_HOLDER before any motion because the HTTP gateway requires holder while only the DDS runtime node binds it from lease_id and the v0.9 MotionCommand schema forbids holder. Replay remains refused for production.",
-      "tests": "backend/tests/test_contract_schema.py; backend/tests/test_piper_replay.py (real builder validate/execute); docs/operations/ST-23-CONTRACT-DECISION.md; docs/operations/REPLAY-ACCEPTANCE-v0.13.md; evidence/20261216_piper_replay_v013_acceptance/README.md",
-      "test_run": "2026-12-16 offline: tests/test_contract_schema.py + tests/test_piper_replay.py 45 passed; full backend suite 497 passed / 2 skipped; Playwright mock E2E 28 + pose/task 4 passed. Hardware preflight: failed NOT_LEASE_HOLDER with no operation, tx 338752 unchanged, 0.0 deg delta.",
-      "commit": "2a68d75 + a5a12e7",
-      "external_dependency": "jcheng-system PR #168 (bind missing HTTP holder from lease_id; explicit mismatch still rejected, require_holder stays on); merge + gateway rebuild/deploy; then a new separately authorized supervised hardware replay/stop session.",
-      "remaining_risk": "Hardware acceptance failed at preflight on 2026-12-16 (NOT_LEASE_HOLDER, no motion). Replay stays refused for production until jcheng-system #168 is merged/deployed and a new supervised session passes. No hardware claim."
+      "fix_summary": "Studio-side contract alignment implemented 2026-12-16: trajectory_command emits real per-point finite-difference velocities/accelerations and omits the non-contract holder field; the real builder validates against the pinned jcheng-interfaces v0.9.0 schema and the mock-gateway chain passes. The 2026-12-16 supervised preflight then failed NOT_LEASE_HOLDER before motion because the HTTP gateway required holder while only the DDS runtime node binds it from lease_id; jcheng-system PR #168 merged as 9011a28 bound missing HTTP holders from lease_id while rejecting explicit mismatches. After rebuilding the Orin gateway on v0.9.0, the supervised retry passed: 8 s smoke COMPLETED bus-verified and in-flight Studio stop ABORTED/STOP_LATCHED with a controlled measured-pose hold and reset to DISARMED.",
+      "tests": "backend/tests/test_contract_schema.py; backend/tests/test_piper_replay.py (real builder validate/execute); docs/operations/ST-23-CONTRACT-DECISION.md; docs/operations/REPLAY-ACCEPTANCE-v0.13.md; evidence/20261216_piper_replay_v013_acceptance/README.md; evidence/20261216_piper_replay_v013_hardware_acceptance/README.md",
+      "test_run": "2026-12-16 offline: tests/test_contract_schema.py + tests/test_piper_replay.py 45 passed; full backend suite 497 passed / 2 skipped; Playwright mock E2E 28 + pose/task 4 passed. Hardware: first preflight failed NOT_LEASE_HOLDER with no motion; retry passed smoke COMPLETED bus_verified=true op_4534fc89a62ffd82 and in-flight stop ABORTED/SAFETY_STOP_LATCHED op_35cc9e69921f1653 with 0.0 deg post-stop sampled delta, reset to DISARMED; tx 338752->339245->339372.",
+      "commit": "2a68d75 + a5a12e7; jcheng-system #168 9011a28",
+      "external_dependency": "none for ST-23; physical e-stop remains separate and not installed/claimed",
+      "remaining_risk": "Scope: one supervised session on one follower arm, low-speed 8 s smoke plans, no gripper/payload; stop is a software controlled measured-pose hold, not a physical e-stop; UNKNOWN outcome/recovery was not triggered; LAN activation and stable release remain separate."
     },
     {
       "id": "ST-24",

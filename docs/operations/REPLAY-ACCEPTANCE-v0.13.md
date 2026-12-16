@@ -1,18 +1,27 @@
 # Supervised replay acceptance — v0.13
 
-Status: **executed 2026-12-16; failed at preflight (no motion).** The
-procedure below remains the checklist for a retry after the gateway holder
-fix is deployed. This procedure does not authorize motion by itself: a
-real-robot session needs separate, explicit, per-session operator
-authorization.
+Status: **executed 2026-12-16; passed on retry after the gateway holder
+fix.** This procedure does not authorize motion by itself: a real-robot
+session needs separate, explicit, per-session operator authorization.
 
-Result record:
-[`evidence/20261216_piper_replay_v013_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_acceptance/README.md)
-— HTTP 409 `INTENT_REJECTED` / `NOT_LEASE_HOLDER`, no execute, no operation,
-unchanged bus tx and 0.0° joint delta. The precondition relied on a recorded
-v0.8.0 contract override (messages schema byte-identical to v0.9.0); the
-failure exposed that the HTTP gateway does not bind the missing holder from
-`lease_id` (ST-23 decision §10, jcheng-system PR #168).
+Result records (same day):
+
+- First attempt failed at preflight (no motion):
+  [`evidence/20261216_piper_replay_v013_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_acceptance/README.md)
+  — HTTP 409 `INTENT_REJECTED` / `NOT_LEASE_HOLDER`, no execute, no
+  operation, unchanged bus tx and 0.0° joint delta. It used a recorded v0.8.0
+  contract override (messages schema byte-identical to v0.9.0) and exposed
+  that the HTTP gateway did not bind the missing holder from `lease_id`
+  (ST-23 decision §10, jcheng-system PR #168).
+- Retry passed:
+  [`evidence/20261216_piper_replay_v013_hardware_acceptance/README.md`](../../evidence/20261216_piper_replay_v013_hardware_acceptance/README.md)
+  — after PR #168 merged as `9011a28` and the gateway was rebuilt on v0.9.0
+  (`sha256:e2688e93…`, no override), an 8 s smoke replay completed
+  `COMPLETED` / `bus_verified=true` and an in-flight Studio system stop
+  returned `STOP_LATCHED`, execute `ABORTED` / `SAFETY_STOP_LATCHED`, sampled
+  post-stop delta 0.0°, then reset to `DISARMED`. Scope: one follower arm, one
+  supervised session, software stop (not an e-stop), no gripper/payload,
+  `UNKNOWN` recovery not triggered.
 
 ## Preconditions
 
