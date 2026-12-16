@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from app.dataset_review.entry import destination
-from app.lan import application
+from app.lan import application, thor_review
 from app.review_intake.server import Handler
 
 
@@ -55,6 +55,10 @@ def test_sidecar_only_redirects_local_ui(tmp_path, monkeypatch):
 
 
 def test_lan_bookmark_login_and_cross_site_checks(tmp_path, monkeypatch):
+    monkeypatch.setattr(application, "ROOT", tmp_path)
+    monkeypatch.setattr(thor_review, "REGISTRY", tmp_path / "registry")
+    monkeypatch.setattr(thor_review, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(thor_review, "SNAPSHOT", tmp_path / "snapshot.json")
     monkeypatch.setenv("STUDIO_LAN_HOST", "127.0.0.3:8021,127.0.0.2:8021")
     monkeypatch.setenv("STUDIO_LAN_SUBNET", "127.0.0.0/8")
     monkeypatch.setenv("STUDIO_LAN_ACCOUNTS", str(tmp_path / "test.db"))
