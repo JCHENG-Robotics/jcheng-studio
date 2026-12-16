@@ -6,7 +6,7 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
-### 0.12.0 candidate
+## [0.12.0] — 2026-12-16
 
 - Integrated LAN capture, shared review and device views in Studio. Operators can request intake without copying originals. Managers confirm external receipts against current recording and shared revisions.
 - Added the pinned shared scanner, image and mask registration, review progress and version-bound frame and training views. Pinned deployments disable automatic raw archiving.

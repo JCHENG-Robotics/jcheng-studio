@@ -1,6 +1,6 @@
 # jcheng-studio roadmap
 
-> Status: **v0.12.0 candidate** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-16. The v0.11.0 release notes below are historical. The
+> Status: **v0.12.0 release candidate** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-16. The v0.11.0 release notes below are historical. The
 > frozen console is ported; the read-only `/v1` REST/WS clients, the M2a session
 > store, the M2b intent path, the M3 offline replay and the M5 teleop panel
 > (status + opt-in system stop) are verified against local/mock endpoints. The

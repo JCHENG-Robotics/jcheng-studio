@@ -4,7 +4,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-12-16. Candidate version 0.12.0 (the
+> Status: **Experimental** as of 2026-12-16. Version 0.12.0 release candidate (the
 > single source is `VERSION`), on `jcheng-interfaces` v0.9.0
 > (`sha256:e2688e93…`). A deployed PiPER gateway may still report an older
 > contract; the Studio verifies the actual `/v1/contract` hash and refuses
