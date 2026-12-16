@@ -170,4 +170,4 @@ elapsed.
   [can-follower1-tx-after-reset.txt](can-follower1-tx-after-reset.txt),
   [cleanup-on-orin.txt](cleanup-on-orin.txt),
   [cleanup-local.txt](cleanup-local.txt)
-- Gateway evidence: [gateway-evidence-9011a28.jsonl](gateway-evidence-9011a28.jsonl)
+- Gateway evidence (JSONL): [gateway-evidence-9011a28.txt](gateway-evidence-9011a28.txt)
