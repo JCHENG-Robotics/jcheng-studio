@@ -334,3 +334,42 @@ test("Task F bookmark opens the local importer without showing a sample batch", 
   await page.getByRole("link", { name: "返回数据总库" }).click();
   await expect(page.getByRole("heading", { name: "数据总库", exact: true })).toBeVisible();
 });
+
+test("shared sidebar keeps its layout when switching between batches, capture and devices", async ({ page }) => {
+  await lab(page);
+  await page.route("**/api/auth/status", route => route.fulfill({ json: {
+    required: true, authenticated: true, unified: true, actor: { name: "QA", role: "manager" },
+  } }));
+  const sidebar = page.getByRole("complementary", { name: "Studio 工作区" });
+  const nav = sidebar.getByRole("navigation", { name: "Studio 导航" });
+  const layout = () => sidebar.evaluate(rail => {
+    const nav = rail.querySelector("nav")!;
+    const origin = rail.getBoundingClientRect();
+    return Array.from(rail.querySelectorAll(".qc-lan-brand, nav h2, nav a, .qc-account button"), node => {
+      const rect = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      if (style.display === "none") return [node.textContent, "hidden"];
+      // A scrolled navigation list still has the same layout within its content.
+      return [node.textContent, rect.left - origin.left + (nav.contains(node) ? nav.scrollLeft : 0),
+        rect.top - origin.top + (nav.contains(node) ? nav.scrollTop : 0),
+        rect.width, rect.height, style.fontSize, style.lineHeight];
+    });
+  });
+  await page.goto("/#/data-review?view=batches");
+  for (const width of [1440, 1050, 390]) {
+    await page.setViewportSize({ width, height: 1040 });
+    const batches = nav.getByRole("link", { name: "采集批次", exact: true });
+    await batches.click();
+    await expect(batches).toHaveAttribute("aria-current", "page");
+    const heading = nav.getByRole("heading", { name: "数据工作区", includeHidden: true });
+    if (width > 820) await expect(heading).toHaveCSS("margin-left", "10px");
+    else await expect(heading).toBeHidden();
+    const expected = await layout();
+    for (const name of ["数据采集", "设备选择", "数据总库"]) {
+      const link = nav.getByRole("link", { name, exact: true });
+      await link.click();
+      await expect(link).toHaveAttribute("aria-current", "page");
+      expect(await layout(), name + " at " + width).toEqual(expected);
+    }
+  }
+});
