@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { integrated } from "./workbenchNavigation";
 import { AppShell } from "./components/AppShell";
 import { AuthGate, useAuth } from "./components/AuthGate";
@@ -18,11 +18,6 @@ const DataCapture = lazy(() => import("./pages/DataCapture").then(({ DataCapture
 
 const ARMPI = "hiwonder.armpi-ultra";
 
-function LegacyDataAnalysis() {
-  const [search] = useSearchParams();
-  return <Navigate to={search.get("view") === "collection" ? "/capture-workbench" : "/data-review"} replace />;
-}
-
 function RobotStream() {
   useRobotStream();
   return null;
@@ -30,6 +25,7 @@ function RobotStream() {
 
 function StudioRoutes() {
   const { actor } = useAuth();
+  const { search } = useLocation();
   const [reviewSnapshot, setReviewSnapshot] = useState<QcSnapshot>();
   return (
     <DeviceCatalogProvider>
@@ -50,8 +46,6 @@ function StudioRoutes() {
             <DataCapture />
           </Suspense>
         } />
-        <Route path="data-analysis" element={<LegacyDataAnalysis />} />
-        <Route path="data-collection" element={<Navigate to="/data-review" replace />} />
         <Route element={<AppShell />}>
           <Route index element={<DevicePicker />} />
           <Route path="devices/:deviceId" element={<DeviceWorkspace />}>
@@ -74,7 +68,7 @@ function StudioRoutes() {
           />
           <Route
             path="task"
-            element={<Navigate to={`/devices/${ARMPI}/task`} replace />}
+            element={<Navigate to={`/devices/${ARMPI}/task${search}`} replace />}
           />
           <Route
             path="diagnostics"
@@ -111,13 +105,25 @@ function StudioRoutes() {
 function WorkspaceRoutes() {
   const location = useLocation();
   const { actor } = useAuth();
+  const query = new URLSearchParams(location.search);
+  const path = location.pathname.replace(/\/+$/, "");
+  // Resolve old fragments before applying role checks to the destination.
+  const reviewAlias = ["/data-analysis", "/dataset-qc", "/review-workbench", "/review-workbench/shared.html",
+    "/review-workbench/index.html", "/qc-preview.html", "/shared.html"].includes(path);
+  if (["/data-collection", "/capture-preview.html", "/review-workbench/capture-preview.html"].includes(path) ||
+      ((reviewAlias || path === "/data-review") && (query.get("view") || query.get("tab")) === "collection")) {
+    query.delete("view");
+    query.delete("tab");
+    return <Navigate to={{ pathname: "/capture-workbench", search: query.toString() }} replace />;
+  }
+  if (reviewAlias) return <Navigate to={{ pathname: "/data-review", search: location.search }} replace />;
   if (actor && actor.role !== "manager" && (
-    location.pathname !== "/data-review" || new URLSearchParams(location.search).has("batch")
+    path !== "/data-review" || query.has("batch")
   )) {
-    const capture = ["/capture-workbench", "/data-review/ckw", "/data-review"].includes(location.pathname);
+    const capture = ["/capture-workbench", "/data-review/ckw", "/data-review"].includes(path) && query.get("batch") !== "task-f";
     if (actor.role !== "collector" || !capture) return <Navigate to="/data-review?view=home" replace />;
   }
-  if (integrated() && location.pathname === "/data-review" && !new URLSearchParams(location.search).has("batch")) {
+  if (integrated() && path === "/data-review" && !query.has("batch")) {
     return <Suspense fallback={<p role="status">正在加载工作区…</p>}>
       <ReviewWorkspace search={location.search} />
     </Suspense>;

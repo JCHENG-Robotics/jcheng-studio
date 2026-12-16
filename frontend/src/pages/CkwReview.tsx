@@ -212,7 +212,7 @@ export function CkwReview() {
   const requested = params.get("episode");
   const saved = params.get("saved");
   const filtered = episodes?.filter((episode) => filter === "all" || episode.review?.verdict === "pass");
-  const selected = requested === null ? filtered?.[0]?.index : Number(requested);
+  const selected = requested === null ? filtered?.[0]?.index : /^\d+$/.test(requested) ? Number(requested) : undefined;
   const current = filtered?.find(row => row.index === selected && (saved === null || saved === row.saved_at));
   useEffect(() => {
     const request = new AbortController();
@@ -246,8 +246,10 @@ export function CkwReview() {
           }}>
             <option value="all">全部回合</option><option value="pass">仅看通过</option>
           </select></label>
-          {filtered?.length ? <label>已保存回合<select value={current?.index ?? ""} onChange={(event) =>
-            setParams(filter === "pass" ? { verdict: "pass", episode: event.target.value } : { episode: event.target.value })}>
+          {filtered?.length ? <label>已保存回合<select value={current?.index ?? ""} onChange={(event) => {
+            const row = filtered.find(item => String(item.index) === event.target.value);
+            if (row) setParams({ episode: String(row.index), saved: row.saved_at, ...(filter === "pass" ? { verdict: "pass" } : {}) });
+          }}>
             {!current && <option value="" disabled>请重新选择回合</option>}
             {filtered.map((episode) => <option key={episode.index} value={episode.index}>
               回合 {episode.index} · {episode.task} · {verdictLabels[episode.review?.verdict ?? "pending"]}

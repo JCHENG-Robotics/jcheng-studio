@@ -287,3 +287,50 @@ test("request and receipt keep the source and shared revisions pinned", async ({
     .toHaveAttribute("href", new RegExp("revision=" + version));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("legacy links preserve recorder and review task across reload and browser history", async ({ page }) => {
+  await lab(page);
+  await page.goto("/#/data-analysis?view=collection&target=thor");
+  await expect(page.getByRole("combobox", { name: "采集主机" })).toHaveValue("thor");
+  await expect(page).toHaveURL(/#\/capture-workbench\?target=thor/);
+  await page.goto("/#/data-collection?target=orin-ckw");
+  await expect(page.getByRole("combobox", { name: "采集主机" })).toHaveValue("orin-ckw");
+
+  const task = { id: 42, version: 2, episode: 7, current: true, status: "assigned", reviewer: "QA" };
+  await page.route("**/review-workbench/api/shared-qc/state?*", route => route.fulfill({ json: {
+    actor: { name: "QA", role: "reviewer" }, datasets: catalog, tasks: [task], requests: [],
+    registration: { revision: "r1", issues: [] }, learning: { status: "missing" }, frameEpisodes: [],
+  }}));
+  const details: string[] = [];
+  await page.route("**/review-workbench/api/shared-qc/detail?*", route => {
+    details.push(route.request().url());
+    return route.fulfill({ json: { current: false, issues: [], note: "", views: {}, history: [] } });
+  });
+  const query = new URLSearchParams({ view: "mine", dataset, revision: "r1" });
+  await page.goto("/#/review-workbench/shared.html?" + query);
+  await page.getByRole("button", { name: "查看回合" }).click();
+  await expect(page).toHaveURL("/#/data-review?" + query + "&task=42");
+  await expect(page.getByText(/当前目录中没有这个回合版本/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/当前目录中没有这个回合版本/)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "查看回合" })).toBeVisible();
+  await page.goto("/#/data-review?" + query + "&task=43");
+  await expect(page.getByText(/该任务不在当前数据集/)).toBeVisible();
+  await page.goto("/#/data-review?view=pool&task=42");
+  await expect(page.getByText(/此链接缺少数据集/)).toBeVisible();
+  query.set("revision", "old");
+  await page.goto("/#/data-review?" + query + "&task=42");
+  await expect(page.getByText(/登记版本已变化/)).toBeVisible();
+  expect(details).toHaveLength(2);
+  expect(details.every(value => new URL(value).searchParams.get("dataset") === dataset)).toBe(true);
+});
+
+test("Task F bookmark opens the local importer without showing a sample batch", async ({ page }) => {
+  await lab(page);
+  await page.goto("/#/data-review?batch=task-f");
+  await expect(page.getByLabel("导入质检快照")).toBeAttached();
+  await expect(page.getByText("示例数据")).toHaveCount(0);
+  await page.getByRole("link", { name: "返回数据总库" }).click();
+  await expect(page.getByRole("heading", { name: "数据总库", exact: true })).toBeVisible();
+});

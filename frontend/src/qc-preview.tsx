@@ -31,7 +31,7 @@ if (isSharedMount(window.location.pathname)) {
   try {
     const view = new URLSearchParams(window.location.search).get("view");
     const reviewPage = window.location.pathname.endsWith(".review.html");
-    root.render(<QcWorkspace homeHref={window.location.pathname.startsWith("/review-workbench/") ? "http://127.0.0.1:18806/#/" : undefined} snapshot={loadSnapshot()} sharedReview={window.location.pathname.startsWith("/review-workbench/") && new URLSearchParams(window.location.search).get("mode") !== "offline"} initialPage={view === "settings" ? "settings" : view === "training" ? "training" : reviewPage ? "episodes" : view === "database" ? "database" : "overview"}
+    root.render(<QcWorkspace homeHref={window.location.pathname.startsWith("/review-workbench/") ? "/#/data-review?view=home" : undefined} snapshot={loadSnapshot()} sharedReview={window.location.pathname.startsWith("/review-workbench/") && new URLSearchParams(window.location.search).get("mode") !== "offline"} initialPage={view === "settings" ? "settings" : view === "training" ? "training" : reviewPage ? "episodes" : view === "database" ? "database" : "overview"}
       captureLink={reviewPage ? <a className="qc-button" href="./index.html?view=database">返回数据总库</a> :
         <a className="qc-button" href="./capture-preview.html">数据采集工作台</a>} />);
   } catch {

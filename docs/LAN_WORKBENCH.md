@@ -9,7 +9,15 @@ The LAN application uses Studio's hash router for devices, recording, batch play
 - Open **采集批次** for recorder inventory, Thor playback, ckw initial review and shared dataset checks. LAN Thor playback is read-only. Browser history can be exported. ckw initial reviews remain keyed by episode and save time in the existing recorder database.
 - `GET /_studio-lan/capture-batches` returns the latest scan of local snapshots and the intake catalog. A unique match requires the same source episode IDs, frame counts, and both cameras' relative file paths and exact start and end times. Renaming a parent directory is supported. Missing, ambiguous, malformed or partial matches provide no shared task link. An index match only suggests a destination. It does not verify media bytes, copy decisions, create tasks or grant training approval.
 - A manager can use **批次派发** to plan work on the selected shared dataset. The task pool only contains tasks available to the current reviewer. An explicit dataset ID that has disappeared must be resolved in **数据总库**. No alternative dataset is selected implicitly for that link.
-- The LAN frontend calls `/review-workbench/api/shared-qc/` on the same origin, including media and downloads. The dedicated loopback review UI remains available to local operators. Keep the LAN launcher script, frontend assets and bridge from the same release. Restore the previous release as a unit for rollback. No database migration is needed.
+- The LAN frontend calls `/review-workbench/api/shared-qc/` on the same origin, including media and downloads. In a unified deployment the sidecar serves the review API. Browser bookmarks open the authenticated Studio application. Keep the LAN launcher script, frontend assets and bridge from the same release. Restore the previous release as a unit for rollback. No database migration is needed.
+
+### Consolidating old entry points
+
+For a pinned shared source, add `--studio-endpoint IP:PORT` to `lan_release.py activate`. Choose an existing LAN listener. This sends old loopback review and Studio pages to the same login and workspace. The local review API remains available for operator recovery. Use **数据来源与交付** for scanner status and **账号管理** for account administration. Other LAN listeners use the same shell and keep their own origin for cookies.
+
+If the host also runs the legacy ArmPi watchdog, add `--redirect-watchdog`. Stop that user service along with Studio during the switch. The drop-in changes only its frontend directory to a small redirect page. Device APIs and the watchdog health check stay local. Restore the same backup, reload the user service manager and restart the affected services to roll back.
+
+Review links use `/#/data-review?view=pool&dataset=DATASET&revision=REVISION&task=ID`. Opening a link checks the signed-in account, dataset, revision and visible task list before requesting evidence. Legacy capture links keep their recorder target. Local ckw links include the episode index and save time. The `batch=task-f` link opens a local snapshot file picker for managers and never registers that file as a shared dataset.
 
 ## Registration and review progress
 
@@ -95,7 +103,7 @@ python -m tools.serve_shared_review \
   --database /path/to/shared-review.sqlite3
 ```
 
-The sidecar listens on loopback. Apply subnet, Host and Origin checks before dispatching requests to `app.dataset_review.lan_bridge.serve_review`. Load `tools/studio/lan_navigation.js` synchronously in the Studio shell. The standalone sidecar still serves `shared.html` for direct loopback clients. An existing catalog service may mount `app.dataset_review.http.serve` in its loopback handler to keep its own intake and preview integration.
+The sidecar listens on loopback. Apply subnet, Host and Origin checks before dispatching requests to `app.dataset_review.lan_bridge.serve_review`. Load `tools/studio/lan_navigation.js` synchronously in the Studio shell. The standalone development sidecar can serve `shared.html` when the public endpoint is unset. An existing catalog service may mount `app.dataset_review.http.serve` in its loopback handler to keep its own intake and preview integration.
 
 ## Access and training export
 

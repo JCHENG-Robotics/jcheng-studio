@@ -225,12 +225,20 @@ function FrameEvidence({ dataset, id, episode }: { dataset: string; id?: number;
   return data ? <FrameReview data={data} mediaQuery={query} /> : <p role="status">正在加载视频和遥测索引…</p>;
 }
 
-function Frames({ dataset, state }: { dataset: string; state: ReviewState }) {
-  const [episode, setEpisode] = useState(state.frameEpisodes[0]?.episode);
+function Frames({ dataset, state, requested }: { dataset: string; state: ReviewState; requested: string | null }) {
+  const [local, setLocal] = useState<number>();
+  const episode = requested === null ? local ?? state.frameEpisodes[0]?.episode :
+    state.frameEpisodes.find(row => String(row.episode) === requested)?.episode;
+  function selectEpisode(value: string) {
+    if (!integrated()) return setLocal(Number(value));
+    const revision = state.registration?.revision;
+    window.location.assign(reviewHref("frames", { dataset, episode: value, ...(revision ? { revision } : {}) }));
+  }
   return <Panel title="视频与遥测">
     <div className="qc-ops-body qc-ops-form">
       {state.frameEpisodes.length ? <>
-        <label>诊断回合<select aria-label="诊断回合" value={episode} onChange={event => setEpisode(Number(event.target.value))}>
+        <label>诊断回合<select aria-label="诊断回合" value={episode ?? ""} onChange={event => selectEpisode(event.target.value)}>
+          {episode === undefined && <option value="" disabled>指定回合已变化，请重新选择</option>}
           {state.frameEpisodes.map(row => <option value={row.episode} key={row.episode}>
             {episodeLabel(row.episode)} · {row.frames} 帧 · {row.flags} 段提示
           </option>)}
@@ -590,6 +598,8 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
 }) {
   const requested = query.get("dataset");
   const revision = query.get("revision");
+  const linkedTask = integrated() && ["mine", "pool", "dispatch"].includes(page) ? query.get("task") : null;
+  const needsDataset = linkedTask !== null || (page === "frames" && query.has("episode"));
   const stateDataset = useRef("");
   const [dataset, setDataset] = useState(() => requested ?? (sessionStorage.getItem("studio-shared-dataset") || preferredDataset));
   const [state, setState] = useState<ReviewState>();
@@ -602,6 +612,11 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
   const [filter, setFilter] = useState("open");
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
+      if (needsDataset && !requested) {
+        setStatus("error");
+        setLoadError("此链接缺少数据集，请从数据总库重新进入。");
+        return;
+      }
       const value = await request<ReviewState>(`state?${new URLSearchParams({ dataset })}`, undefined, signal);
       if (signal?.aborted) return;
       const episodeDatasets = value.datasets.filter(row => row.kind !== "images");
@@ -643,7 +658,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
       setStatus("error");
       setLoadError(err instanceof Error ? err.message : "无法连接质检服务");
     }
-  }, [dataset, preferredDataset, requested, page, revision]);
+  }, [dataset, preferredDataset, requested, page, revision, needsDataset]);
   useEffect(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
@@ -679,7 +694,16 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
     finally { setBusy(false); }
   }
   const currentDataset = state?.datasets.find(item => item.id === dataset);
-  const chosen = state?.tasks.find(task => task.id === selected);
+  function openTask(id?: number) {
+    if (!integrated()) return setSelected(id);
+    const version = state?.registration?.revision;
+    window.location.assign(reviewHref(page, {
+      dataset, ...(version ? { revision: version } : {}), ...(id !== undefined ? { task: String(id) } : {}),
+    }));
+  }
+  const chosen = state && state.tasks.find(task =>
+    (linkedTask === null ? task.id === selected : String(task.id) === linkedTask) &&
+    (page !== "mine" || task.reviewer === state.actor.name));
   const manager = state?.actor.role === "manager";
   const managerOnly = page === "dispatch" || page === "accounts" || page === "training" || page === "exports" || page === "history" || page === "frames";
   return <div className="qc-shared-workflow">
@@ -732,13 +756,16 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
         <p className="qc-alert" role="alert">索引检查未通过，已暂停派发与审核。{state.registration.issues.join("、")}</p> :
       managerOnly && !manager ? <Panel title="此页面需要质检主管权限">
         <p className="qc-ops-note">审核员可以在个人看板处理派发任务，并在复审审批查看自己的申请。</p>
+      </Panel> : linkedTask !== null && !chosen ? <Panel title="无法打开指定任务">
+        <p className="qc-alert" role="alert">该任务不在当前数据集或账号的可见范围内。</p>
+        <button type="button" className="qc-button" onClick={() => openTask()}>返回任务列表</button>
       </Panel> : chosen ? <ReviewDetail key={chosen.id} task={chosen} dataset={dataset} state={state} mutate={mutate}
-        busy={busy} close={() => setSelected(undefined)} /> : <>
+        busy={busy} close={() => openTask()} /> : <>
         {manager && ["pool", "dispatch", "approvals", "frames", "training", "exports"].includes(page) &&
           <ReviewProgress state={state} dataset={dataset} page={page} />}
         {page === "catalog" && <WorkspaceCatalog datasets={state.datasets} gallery={query.get("gallery")} />}
-        {page === "frames" && <Frames key={dataset} dataset={dataset} state={state} />}
-        {page === "dispatch" && <Dispatch key={dataset} state={state} mutate={mutate} busy={busy} open={setSelected} />}
+        {page === "frames" && <Frames key={dataset} dataset={dataset} state={state} requested={query.get("episode")} />}
+        {page === "dispatch" && <Dispatch key={dataset} state={state} mutate={mutate} busy={busy} open={openTask} />}
         {(page === "mine" || page === "pool") && <Panel title={page === "mine" ? "我的审核任务" : "人工质检任务池"}>
           <div className="qc-ops-toolbar qc-ops-fields">
             <label>任务范围<select aria-label="任务范围" value={filter} onChange={event => setFilter(event.target.value)}>
@@ -755,7 +782,7 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
               (filter === "all" || (filter === "done" ? task.status === "done" : task.status !== "done" && task.current))).map(task => ({
               key: task.id, cells: [`${episodeLabel(task.episode)} · v${task.version}`, task.batch, task.reviewer ?? "—", taskStatus(task),
                 task.verdict ? verdicts[task.verdict] : "—",
-                <button type="button" className="qc-ops-link" onClick={() => setSelected(task.id)}>查看回合</button>],
+                <button type="button" className="qc-ops-link" onClick={() => openTask(task.id)}>查看回合</button>],
             }))} />
         </Panel>}
         {page === "approvals" && <Panel title="复审审批">

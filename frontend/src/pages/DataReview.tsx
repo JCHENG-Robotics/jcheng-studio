@@ -7,7 +7,7 @@ import { QcWorkspace } from "../features/dataset-qc/QcWorkspace";
 import { sampleSnapshot } from "../features/dataset-qc/fixture";
 import { snapshotSchema, type QcSnapshot } from "../features/dataset-qc/model";
 
-export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
+export function DataReview({ snapshot, onSnapshotChange }: {
   snapshot?: QcSnapshot;
   onSnapshotChange: (snapshot: QcSnapshot) => void;
 }) {
@@ -55,7 +55,15 @@ export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
       setError("无法读取质检快照。请选择兼容的 JSON 文件。");
     }
   }
-  if (search.has("batch") && !showThor) return <main className="qc-main">
+  const localImport = batch === "task-f" && !collector;
+  if (localImport && !snapshot) return <main className="qc-main">
+    <h1>Task F · 导入质检快照</h1>
+    <p>选择本地 JSON 文件进行只读回放。快照不会写入共享总库或创建审核任务。</p>
+    <input aria-label="导入质检快照" type="file" accept="application/json,.json" onChange={event => void importSnapshot(event)} />
+    {error && <p className="qc-alert" role="alert">{error}</p>}
+    <Link to={back}>{label}</Link>
+  </main>;
+  if (search.has("batch") && !showThor && !localImport) return <main className="qc-main">
     <p role="alert">无法识别此采集批次。请核对批次编号。</p>
     <Link to={back}>{label}</Link>
   </main>;
@@ -63,17 +71,18 @@ export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
     <Link to={back}>{label}</Link>
     <p role="status">{thorError || "正在读取 Thor 批次…"}</p>
   </main>;
-  const initialEpisode = showThor && thor?.episodes.some((episode) => episode.id === requestedEpisode)
+  const source = showThor ? thor : snapshot;
+  const initialEpisode = (showThor || localImport) && source?.episodes.some((episode) => episode.id === requestedEpisode)
     ? requestedEpisode : undefined;
-  if (showThor && episodeParam !== null && initialEpisode === undefined) return <main className="qc-main">
+  if ((showThor || localImport) && episodeParam !== null && initialEpisode === undefined) return <main className="qc-main">
     <p role="alert">该批次没有指定的回合。</p>
     <Link to={`/data-review?batch=${batch}`}>返回该批次</Link>
   </main>;
-  const archive = integrated() && showThor;
-  return <QcWorkspace archive={archive} snapshot={showThor && thor ? thor : snapshot} homeTo="/" initialEpisode={initialEpisode}
+  const archive = integrated() && (showThor || localImport);
+  return <QcWorkspace archive={archive} snapshot={source ?? sampleSnapshot} homeTo="/" initialEpisode={initialEpisode}
     initialPage={archive || initialEpisode !== undefined ? "episodes" : (search.get("tab") === "database" || search.get("view") === "catalog") ? "database" : undefined}
     captureLink={<>
-      {showThor && <Link className="qc-button" to={back}>{label}</Link>}
+      {(showThor || localImport) && <Link className="qc-button" to={back}>{label}</Link>}
       <Link className="qc-button" to="/data-review/ckw">本机 ckw 回合审核</Link>
       <Link className="qc-button" to={showThor ? "/capture-workbench?target=thor" : "/capture-workbench"}>数据采集工作台</Link>
     </>}
@@ -83,6 +92,6 @@ export function DataReview({ snapshot = sampleSnapshot, onSnapshotChange }: {
       </label>}
       {!collector && <Link className="qc-button" to="/">设备选择</Link>}
     </>}
-    banner={archive && thor ? <BatchDestination batch={thor.dataset.id} revision={thor.dataset.revision} /> : error ? <p className="qc-alert" role="alert">{error}</p> : null}
+    banner={archive && showThor && thor ? <BatchDestination batch={thor.dataset.id} revision={thor.dataset.revision} /> : error ? <p className="qc-alert" role="alert">{error}</p> : null}
   />;
 }

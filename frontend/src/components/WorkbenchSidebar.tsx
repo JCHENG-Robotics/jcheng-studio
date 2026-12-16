@@ -47,10 +47,8 @@ export function accessibleGroups(actor?: StudioActor) {
 }
 
 export function workbenchHref(destination: WorkbenchDestination, query = new URLSearchParams(), target?: string) {
-  const workbenchIsSeparate = window.location.port === "4178";
-  const studio = workbenchIsSeparate ? "http://127.0.0.1:18806" : "";
-  if (destination === "devices") return studio + "/#/?view=devices";
-  if (destination === "capture") return studio + "/#" + capturePath(target);
+  if (destination === "devices") return "/#/?view=devices";
+  if (destination === "capture") return "/#" + capturePath(target);
   if (integrated()) {
     const dataset = query.get("dataset");
     const revision = query.get("revision");
@@ -59,7 +57,7 @@ export function workbenchHref(destination: WorkbenchDestination, query = new URL
   }
   const params = new URLSearchParams(query);
   params.set("view", destination);
-  return (window.location.port === "18806" ? "http://127.0.0.1:4178" : "") + `/review-workbench/shared.html?${params}`;
+  return `/review-workbench/shared.html?${params}`;
 }
 
 export function WorkbenchSidebar({ page, href, deviceItems }: {

@@ -62,14 +62,23 @@ def test_reproducible_package_and_reversible_activation(tmp_path, monkeypatch):
     for name in ("ffmpeg", "ffprobe"):
         (source / name).touch()
     backup = tmp_path / "backup-scanner"
+    with pytest.raises(ValueError, match="Studio endpoint"):
+        release.activate(root, units, admin, backup, db, None, None, "server", "/data",
+                         source_state=source, ffmpeg=source / "ffmpeg", studio_endpoint="127.0.0.1:81/evil")
     release.activate(root, units, admin, backup, db, None, None, "server", "/data",
-                     source_state=source, ffmpeg=source / "ffmpeg")
+                     source_state=source, ffmpeg=source / "ffmpeg",
+                     studio_endpoint="127.0.0.2:8021", redirect_watchdog=True)
+    entry, dropin = release.watchdog_targets(units, admin)
+    assert "http://127.0.0.2:8021/" in entry.read_text()
+    assert f"FRONTEND_DIST={entry.parent}" in dropin.read_text()
+    assert all("STUDIO_PUBLIC_ENDPOINT=127.0.0.2:8021" in path.read_text() for path in changes[:2])
     assert "app.review_intake.server" in changes[1].read_text()
     assert "ExecCondition=/usr/bin/false" in changes[2].read_text()
     service, timer = release.scanner_targets(units)
     assert "app.review_intake.scan" in service.read_text() and "minutely" in timer.read_text()
     assert "catalog-intake-5090" not in changes[0].read_text()
     release.restore(units, admin, backup)
+    assert not entry.exists() and not dropin.exists()
     assert not service.exists() and not timer.exists()
     (root / asset).write_text("tampered")
     with pytest.raises(ValueError, match="integrity mismatch"):
