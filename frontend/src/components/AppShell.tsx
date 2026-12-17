@@ -127,8 +127,17 @@ export function AppShell() {
   const ready = diagnostics?.safety.ready ?? false;
 
   const sharedWorkbench = document.documentElement.hasAttribute("data-studio-shared-review");
+  const hasNotices =
+    versionMismatch ||
+    Boolean(contextError) ||
+    (!independentWorkspace &&
+      (!wsConnected || Boolean(error) || Boolean(stopError) || Boolean(stopResult)));
   return (
     <div className={`app-shell density-${preferences.density}`}>
+      <a className="skip-link" href="#studio-main" onClick={(event) => {
+        event.preventDefault();
+        document.getElementById("studio-main")?.focus();
+      }}>跳到主要内容</a>
       {sharedWorkbench ? <WorkbenchSidebar page="devices" href={page => workbenchHref(page, undefined, captureTarget)}
         deviceItems={currentDevice ? <div className="qc-lan-device-links"><DeviceSidebar device={currentDevice} /></div> : undefined} /> :
       <aside className="studio-rail">
@@ -303,58 +312,62 @@ export function AppShell() {
           </div>
         </header>
 
-        {!independentWorkspace && !wsConnected && (
-          <div className="ws-banner">
-            状态 WebSocket 未连接；页面会使用 HTTP 轮询回退。请检查后端是否运行。
-          </div>
-        )}
-        {versionMismatch && (
-          <div className="ws-banner">
-            前后端构建版本不一致：界面 {__STUDIO_UI_VERSION__}，后端{" "}
-            {buildInfo?.product_version}。请确认部署的是同一构建。
-          </div>
-        )}
-        {!independentWorkspace && error && <div className="global-error">{error}</div>}
-        {contextError && (
-          <div className="error-banner">
-            <span>{contextError}</span>
-            <button type="button" className="link-button" onClick={dismissContextError}>
-              关闭
-            </button>
-          </div>
-        )}
-        {!independentWorkspace && stopError && (
-          <div className="error-banner">
-            <span>停止请求失败：{stopError}</span>
-            <button type="button" className="link-button" onClick={() => setStopError(null)}>
-              关闭
-            </button>
-          </div>
-        )}
-        {!independentWorkspace && stopResult && (
-          <div className="stop-banner">
-            <StatusChip
-              tone={stopResult.accepted ? "warning" : "fault"}
-              label={
-                stopResult.accepted
-                  ? "STOP_REQUESTED · 网关已接受"
-                  : "STOP_REQUESTED · 网关未接受"
-              }
-              detail={stopResult.device_id}
-            />
-            <span>
-              目标 {stopResult.device_id ?? catalog?.active_device_id ?? "—"}；
-              物理停止未确认（{stopResult.physical_confirmation ?? "unverified"}）。
-              HTTP 成功不等于物理停止；Studio 不是硬件急停。
-            </span>
-            <button type="button" className="link-button" onClick={() => setStopResult(null)}>
-              关闭
-            </button>
-          </div>
+        {hasNotices && (
+          <section className="shell-notices" aria-label="系统通知">
+            {!independentWorkspace && !wsConnected && (
+              <div className="ws-banner">
+                状态 WebSocket 未连接；页面会使用 HTTP 轮询回退。请检查后端是否运行。
+              </div>
+            )}
+            {versionMismatch && (
+              <div className="ws-banner">
+                前后端构建版本不一致：界面 {__STUDIO_UI_VERSION__}，后端{" "}
+                {buildInfo?.product_version}。请确认部署的是同一构建。
+              </div>
+            )}
+            {!independentWorkspace && error && <div className="global-error">{error}</div>}
+            {contextError && (
+              <div className="error-banner">
+                <span>{contextError}</span>
+                <button type="button" className="link-button" onClick={dismissContextError}>
+                  关闭
+                </button>
+              </div>
+            )}
+            {!independentWorkspace && stopError && (
+              <div className="error-banner">
+                <span>停止请求失败：{stopError}</span>
+                <button type="button" className="link-button" onClick={() => setStopError(null)}>
+                  关闭
+                </button>
+              </div>
+            )}
+            {!independentWorkspace && stopResult && (
+              <div className="stop-banner">
+                <StatusChip
+                  tone={stopResult.accepted ? "warning" : "fault"}
+                  label={
+                    stopResult.accepted
+                      ? "STOP_REQUESTED · 网关已接受"
+                      : "STOP_REQUESTED · 网关未接受"
+                  }
+                  detail={stopResult.device_id}
+                />
+                <span>
+                  目标 {stopResult.device_id ?? catalog?.active_device_id ?? "—"}；
+                  物理停止未确认（{stopResult.physical_confirmation ?? "unverified"}）。
+                  HTTP 成功不等于物理停止；Studio 不是硬件急停。
+                </span>
+                <button type="button" className="link-button" onClick={() => setStopResult(null)}>
+                  关闭
+                </button>
+              </div>
+            )}
+          </section>
         )}
 
         <div className="layout device-layout">
-          <main className="page-content">
+          <main className="page-content" id="studio-main" tabIndex={-1}>
             <Outlet />
           </main>
         </div>

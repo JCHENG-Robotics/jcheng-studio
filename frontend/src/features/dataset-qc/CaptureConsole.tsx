@@ -47,6 +47,12 @@ interface Props {
   notice?: string;
 }
 
+export function episodeQualityLabel(episode: CaptureEpisode): string {
+  if (typeof episode.quality === "string") return episode.quality.trim() || "未评估";
+  const status = episode.quality?.status?.trim();
+  return status || "未评估";
+}
+
 function EpisodeRow({ episode, onSave, busy, readOnly, reviewLink }: {
   episode: CaptureEpisode;
   onSave?: CaptureActions["saveEpisode"];
@@ -67,7 +73,9 @@ function EpisodeRow({ episode, onSave, busy, readOnly, reviewLink }: {
       <th scope="row">回合 {episode.index}</th><td>{reviewLink ? <Link to={reviewLink}>{episode.task} · {integrated() ? "采集初审" : "审核"}</Link> : episode.task}{episode.dataset_kind === "dual" && <div className="qc-form-note">
         {episode.accepted_teleop_events == null ? "动作未核验" :
           episode.accepted_teleop_events === 0 ? "无已接收的遥操作动作" : `已接收遥操作动作 · ${episode.accepted_teleop_events} 条`}
-      </div>}</td><td>{episode.frames}</td>
+      </div>}
+        <div className="qc-form-note">质量 · {episodeQualityLabel(episode)}{episode.export_manifest ? ` · 导出清单 ${episode.export_manifest}` : ""}</div>
+      </td><td>{episode.frames}</td>
       <td>{episode.duration_s != null ? `${episode.duration_s.toFixed(1)} 秒` : "—"}</td>
       {!readOnly && <>
         <td>{episode.excluded ? "已排除" : "保留"}</td><td>{episode.note || "—"}</td>

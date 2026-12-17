@@ -6,6 +6,47 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-17
+
+Tag `v1.0.0`; `jcheng-interfaces` v0.9.0 contract pin unchanged
+(`sha256:e2688e93…`).
+
+### Added
+
+- CycloneDX 1.5 SBOM (`release/1.0.0/sbom.cdx.json`), release lock snapshot
+  (`release/1.0.0/lock-snapshot.yaml`) and SHA-256 checksums
+  (`release/1.0.0/SHA256SUMS`), generated and verified by
+  `tools/studio/release_artifacts.py`.
+- Automated accessibility audit
+  (`frontend/e2e/accessibility.spec.ts`): axe-core WCAG A/AA scans on 15
+  pages, keyboard skip-link and event-row checks, 1280px/390px overflow
+  checks; audit record in `docs/audits/ACCESSIBILITY-AUDIT-20261217.md` and
+  evidence in `evidence/20261217_accessibility_audit/`.
+- MIT `LICENSE` (copyright `Kewei (Jericho) Cheng`, 2026) and
+  `THIRD_PARTY_NOTICES.md` covering the Python/npm inventory and the
+  manufacturer-thumbnail carve-out.
+- Reviewer sign-off (`JerichoSwaine`) and License approval record in
+  `ACCEPTANCE.md` and `LICENSE-REVIEW.md`.
+
+### Changed
+
+- Capture episode rows carry a canonical sha256 `revision`; `PATCH`/`DELETE`
+  require `If-Match` and reject missing (428) or stale (409) revisions before
+  forwarding, closing the list-renumbering race. Episode rows show upstream
+  quality or `未评估` and an optional `export_manifest` reference.
+- `piper_replay_ops.py` split into policy, preview, capture-guard, admission,
+  planning, status, recovery and trajectory-store modules; replay behaviour
+  unchanged.
+- Brand and device-sidebar links expose their visible text/status as the
+  accessible name; added a skip link to the main region and shared textarea
+  focus styling.
+
+### Fixed
+
+- ST-15, ST-16 and ST-22 closed (`FIXED_VERIFIED`) in the hardening findings
+  ledger; ST-15's upstream capture-service identity/quality limit remains
+  recorded as an external dependency.
+
 ## [0.13.0] — 2026-12-16
 
 - **2026-12-16.** Dependency security: scanner requirements bumped to

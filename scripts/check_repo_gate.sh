@@ -3,7 +3,7 @@
 #
 #   bash scripts/check_repo_gate.sh
 #
-# It checks the required document set, the absence of a LICENSE file, secrets,
+# It checks the required document set, the approved LICENSE and notices, secrets,
 # session databases, operator env files, model weights and recordings, oversized
 # files, relative links and the tests. It touches no robot, opens no device and
 # joins no DDS domain.
@@ -27,6 +27,8 @@ for f in \
   CHANGELOG.md \
   ACCEPTANCE.md \
   LICENSE-REVIEW.md \
+  LICENSE \
+  THIRD_PARTY_NOTICES.md \
   VERSION \
   .gitignore \
   capability.yaml \
@@ -64,9 +66,14 @@ do
   require_file "$f"
 done
 
-# The organization license review is open: no LICENSE file yet.
-if [[ -e LICENSE ]]; then
-  echo "ERROR: LICENSE must not exist before the license review is approved." >&2
+# The license review was approved on 2026-12-17: the MIT license and notices
+# are required, and the copyright line must stay explicit.
+if ! grep -q '^MIT License$' LICENSE 2>/dev/null; then
+  echo "ERROR: LICENSE must contain the approved MIT License text." >&2
+  fail=1
+fi
+if ! grep -q '^Copyright (c) 2026 Kewei (Jericho) Cheng$' LICENSE 2>/dev/null; then
+  echo "ERROR: LICENSE copyright line does not match the approved record." >&2
   fail=1
 fi
 
@@ -154,4 +161,4 @@ fi
 echo "== tests"
 python3 -m pytest -q tests
 
-echo "Repository gate OK: document set, manifest, no LICENSE, no secrets, no weights, no session data, links resolve"
+echo "Repository gate OK: document set, manifest, approved LICENSE, no secrets, no weights, no session data, links resolve"

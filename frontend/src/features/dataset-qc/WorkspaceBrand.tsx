@@ -10,10 +10,10 @@ export function WorkspaceBrand({ homeTo, homeHref }: { homeTo?: string; homeHref
   );
 
   if (homeHref) {
-    return <a href={homeHref} className="qc-brand" aria-label="返回 Studio 首页">{brand}</a>;
+    return <a href={homeHref} className="qc-brand" title="返回 Studio 首页">{brand}</a>;
   }
   return homeTo ? (
-    <Link to={homeTo} className="qc-brand" aria-label="返回 Studio 首页">
+    <Link to={homeTo} className="qc-brand" title="返回 Studio 首页">
       {brand}
     </Link>
   ) : (

@@ -27,7 +27,6 @@ export function DeviceSidebar({ device }: { device: DeviceEntry }) {
               : `/devices/${device.id}`
           }
           end={item.route === ""}
-          aria-label={item.title}
           className={({ isActive }) =>
             `nav-link device-nav-link${isActive ? " nav-link-active" : ""}`
           }

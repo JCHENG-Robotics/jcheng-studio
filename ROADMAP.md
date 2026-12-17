@@ -1,6 +1,6 @@
 # jcheng-studio roadmap
 
-> Status: **v0.13.0** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-16. The v0.11.0 release notes below are historical. The
+> Status: **v1.0.0** (main pins `jcheng-interfaces` v0.9.0) as of 2026-12-17. The v0.11.0 release notes below are historical. The
 > frozen console is ported; the read-only `/v1` REST/WS clients, the M2a session
 > store, the M2b intent path, the M3 offline replay and the M5 teleop panel
 > (status + opt-in system stop) are verified against local/mock endpoints. The
@@ -143,6 +143,26 @@ for this repository.
 
 Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.yaml](capability.yaml) ([#48](https://github.com/JCHENG-Robotics/jcheng-studio/pull/48), 2026-12-07). Existing release and hardware evidence keeps its original scope. The read-only `/data-collection` page and `GET /api/data-collection` expose the learning-side inventory ([#47](https://github.com/JCHENG-Robotics/jcheng-studio/pull/47)).
 
+## 2026-12-17 1.0.0 release
+
+- ST-15 closed: capture episode revision (`sha256`) + `If-Match` protection on
+  `PATCH`/`DELETE` (428 missing, 409 stale before upstream mutation), quality
+  display (`未评估` when absent) and optional export-manifest display.
+- ST-16 closed: `piper_replay_ops.py` reduced from ~2005 to ~1050 lines via
+  policy, preview, capture-guard, admission, planning, status, recovery and
+  trajectory-store modules; behavior unchanged.
+- ST-22 closed: axe-core WCAG A/AA audit on 15 pages, skip link, keyboard
+  event-row check, version-mismatch notice landmark and 1280px/390px layout checks (19 passed); accessible-name
+  and textarea focus fixes.
+- Release integrity: `release/1.0.0/sbom.cdx.json` (CycloneDX 1.5, 196
+  components), `release/1.0.0/lock-snapshot.yaml`, `SHA256SUMS`, generated and
+  verified by `tools/studio/release_artifacts.py`.
+- Governance: MIT license approved (`Kewei (Jericho) Cheng`, 2026),
+  `THIRD_PARTY_NOTICES.md` added, Reviewer `JerichoSwaine` sign-off recorded;
+  stable release built from immutable tag `v1.0.0`.
+- Offline verification: backend 498 passed / 2 skipped; frontend unit 35;
+  accessibility 19; mock E2E 47/47 plus pose/task 4/4; repository gate 19; SBOM/lock check OK.
+
 ## Current state
 
 | Item | State | Evidence |
@@ -185,6 +205,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | 0.12.0 LAN capture intake, shared review, registration, audit and release validation | Complete, offline/mock (2026-12-16): no physical motion, new recording or ecosystem deployment claimed | `backend/app/lan/`; `backend/app/dataset_review/`; `backend/app/review_intake/`; `tools/studio/lan_release.py`; `tests/test_lan_release.py`; [`docs/LAN_WORKBENCH.md`](docs/LAN_WORKBENCH.md) |
 | PiPER X + DexHand021 S bench workstation service | Bench-scoped (2026-12-14 record in PR #69/#70; #71 feedback re-arm): 37 offline workstation tests pass; no evidence bundle in this repository; production/other firmware unverified | `tools/workstation/workstation_service.py`; `tools/workstation/test_workstation_offline.py` |
 | Supervised replay acceptance (ST-23) | Verified (L5, one supervised session on one follower arm, 2026-12-16): 8 s smoke `COMPLETED`/`bus_verified=true`; in-flight Studio stop `STOP_LATCHED` + `ABORTED`, sampled post-stop delta 0.0°, reset to `DISARMED`; software stop, not a physical e-stop | [`evidence/20261216_piper_replay_v013_hardware_acceptance/`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md); [`evidence/20261216_piper_replay_v013_acceptance/`](evidence/20261216_piper_replay_v013_acceptance/README.md) |
+| 1.0.0 accessibility, ST-15/ST-16/ST-22 closure and release artifacts | Complete, offline/mock (2026-12-17): accessibility 19 passed; backend 498 passed / 2 skipped; mock E2E 47/47 plus pose/task 4/4; SBOM/lock snapshot/checksums verified; license approved and Reviewer signed | [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md); [`evidence/20261217_accessibility_audit/README.md`](evidence/20261217_accessibility_audit/README.md); [`release/1.0.0/SHA256SUMS`](release/1.0.0/SHA256SUMS); [`ACCEPTANCE.md`](ACCEPTANCE.md) |
 
 ## Milestones
 
@@ -202,6 +223,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | 0.10 | Device console router and PiPER capture surface | Complete, mock + first real capture session (2026-11-30) | `configs/consoles.yaml`, one logical backend per device, a single SPA, `/api/consoles` and a guarded `/api/active-device`; capture teach surface and writer guard; no device, lease or motion authority. `start_capture.sh` ran the real stack (host-port fix) | `backend/tests/test_console_router.py`, `test_capture_web.py`; `docs/DEVICE_WORKSPACES.md`, `docs/CAPTURE.md`; `evidence/20261130_piper_capture_session/` |
 | 0.11 (unreleased) | PiPER X one-click replay, registered poses, teach-episode export, stop measurement, Studio-requested lease, M2b timeout sizing and capture session | Partially verified (supervised runs, 2026-11-29/30) | One **执行回放** click requests a short-lived system lease, runs validate then execute (the system-issued phrase is passed internally) and releases the lease; the lease path ran on the real Orin gateway with one supervised 8 s smoke (`COMPLETED`, bus verified); the M2b intent path also requests an arm/gripper lease per intent and releases it, and its execute timeout is `max(timeout_s, duration_s + 10 s)` after the fixed 2 s timeout aborted the first real 3.0 s step mid-motion; the replay panel lives on `/devices/agilex.piper-x/joints`; registered poses plan a measured-to-pose trajectory and refuse to command on their own; an exported EP50 segment replayed to `COMPLETED` and a registered-pose arrival ran to `COMPLETED` with a bus-confirmed final target; a supervised stop latched `STOP_LATCHED`, aborted the replay and measured the unbraked post-stop motion outside the envelope; the first real capture session connected both cameras, recorded/edited/excluded episodes and converted with the expected kept set. The stop is not a hold; the system-side `measured_positions` defect remains, and the gateway-evidence defect is fixed in `jcheng-system` #69 | `backend/tests/test_piper_replay.py`, `test_devices.py`, `test_gateway_v1_intent.py`; `docs/PIPER_REPLAY.md`, `docs/CAPTURE.md`; `evidence/20261129_piper_teach_replay/`, `evidence/20261130_piper_pose_arrival/`, `evidence/20261130_piper_stop_measurement/`, `evidence/20261130_piper_auto_lease/`, `evidence/20261130_piper_capture_session/` |
 | M4 | Supervised hardware acceptance | Complete (one supervised session, 2026-12-01) | Every motion session is separately authorized; the system layer applies the lease, limits and stop latch; L5 evidence is recorded alongside the system layer's own. One authorized `joint1` step (Studio auto-lease, `COMPLETED`, bus verified) plus one system `motion` evidence record; the stop latch stayed armed but was not triggered | `evidence/20261201_piper_m4/` |
+| 1.0 | 1.0.0 release: hardening closure, accessibility audit, SBOM/lock snapshot, license and reviewer sign-off | Complete (2026-12-17) | ST-15/ST-16/ST-22 `FIXED_VERIFIED`; accessibility 19 passed; SBOM/lock snapshot/SHA256SUMS verified; MIT license + notices; Reviewer `JerichoSwaine` signed; stable build from immutable tag `v1.0.0` | [`ACCEPTANCE.md`](ACCEPTANCE.md); [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md); [`release/1.0.0/SHA256SUMS`](release/1.0.0/SHA256SUMS); [`LICENSE-REVIEW.md`](LICENSE-REVIEW.md) |
 
 ## Next
 

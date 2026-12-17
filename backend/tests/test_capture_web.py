@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
-from app.adapters.capture_web import CaptureWebClient, CaptureWebError
+from app.adapters.capture_web import CaptureWebClient, CaptureWebError, episode_revision
 from app.config import Settings
 from app.main import create_app
 
@@ -86,16 +86,11 @@ class _CaptureHandler(BaseHTTPRequestHandler):
             if self.server.legacy:  # type: ignore[attr-defined]
                 self._send(404, {"error": "No separate episode API"})
                 return
-            self._send(
-                200,
-                {
-                    "ok": True,
-                    "episodes": [
-                        {"index": 0, "task": "矿石分拣", "frames": 600, "excluded": False},
-                        {"index": 1, "task": "矿石分拣", "frames": 600, "excluded": True},
-                    ],
-                },
-            )
+            episodes = getattr(self.server, "episodes", None) or [
+                {"index": 0, "task": "矿石分拣", "frames": 600, "excluded": False},
+                {"index": 1, "task": "矿石分拣", "frames": 600, "excluded": True},
+            ]
+            self._send(200, {"ok": True, "episodes": episodes})
             return
         if method == "PATCH" and path.startswith("/api/episodes/"):
             index = int(path.rsplit("/", 1)[-1])
@@ -157,6 +152,7 @@ def capture_server():
     server.requests = []  # type: ignore[attr-defined]
     server.mode = "recording"  # type: ignore[attr-defined]
     server.legacy = False  # type: ignore[attr-defined]
+    server.episodes = None  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -209,19 +205,22 @@ def test_routes_relay_and_require_configuration(capture_server) -> None:
         assert status.status_code == 200
         assert status.json()["mode"] == "recording"
         assert client.get("/api/capture/tasks").json()["tasks"]
-        assert len(client.get("/api/capture/episodes").json()["episodes"]) == 2
+        episodes = client.get("/api/capture/episodes").json()["episodes"]
+        assert len(episodes) == 2
+        revision = episodes[1]["revision"]
+        assert revision.startswith("sha256:")
         patched = client.patch(
             "/api/capture/episodes/1", json={"task": "整理桌面", "excluded": True},
-            headers={"If-Match": '"edit-revision"'},
+            headers={"If-Match": revision},
         )
         assert patched.status_code == 200
         deleted = client.delete(
-            "/api/capture/episodes/1", headers={"If-Match": '"delete-revision"'}
+            "/api/capture/episodes/1", headers={"If-Match": revision}
         )
         assert deleted.json()["deleted"] == 1
         assert [request["revision"] for request in capture_server.requests
                 if request["method"] in {"PATCH", "DELETE"}] == [
-            '"edit-revision"', '"delete-revision"',
+            revision, revision,
         ]
         assert client.post("/api/capture/convert").status_code == 200
         started = client.post(
@@ -238,6 +237,48 @@ def test_routes_relay_and_require_configuration(capture_server) -> None:
         response = client.get("/api/capture/status")
         assert response.status_code == 503
         assert "JCHENG_CAPTURE_URL" in response.json()["error"]["message"]
+
+
+def test_episode_mutations_require_the_current_revision(capture_server) -> None:
+    app = create_app(settings=_settings(capture_server))
+    with TestClient(app) as client:
+        episodes = client.get("/api/capture/episodes").json()["episodes"]
+        revision = episodes[1]["revision"]
+
+        missing = client.patch(
+            "/api/capture/episodes/1", json={"note": "missing revision"}
+        )
+        assert missing.status_code == 428
+        assert missing.json()["error"]["code"] == "CAPTURE_EPISODE_REVISION_REQUIRED"
+
+        stale = client.patch(
+            "/api/capture/episodes/1",
+            json={"note": "stale"},
+            headers={"If-Match": "sha256:" + "0" * 64},
+        )
+        assert stale.status_code == 409
+        assert stale.json()["error"]["code"] == "CAPTURE_EPISODE_CHANGED"
+        assert not any(r["method"] == "PATCH" for r in capture_server.requests)
+
+        # A list renumbering/change between selection and save is refused
+        # before any upstream write.
+        capture_server.episodes = [  # type: ignore[attr-defined]
+            {"index": 0, "task": "矿石分拣", "frames": 600, "excluded": False},
+            {"index": 1, "task": "其他任务", "frames": 601, "excluded": True},
+        ]
+        changed = client.delete("/api/capture/episodes/1", headers={"If-Match": revision})
+        assert changed.status_code == 409
+        assert changed.json()["error"]["code"] == "CAPTURE_EPISODE_CHANGED"
+        assert not any(r["method"] == "DELETE" for r in capture_server.requests)
+
+        fresh = client.get("/api/capture/episodes").json()["episodes"][1]["revision"]
+        assert fresh != revision
+        saved = client.patch(
+            "/api/capture/episodes/1",
+            json={"note": "current"},
+            headers={"If-Match": fresh},
+        )
+        assert saved.status_code == 200
 
 
 def test_route_streams_upstream_bytes(capture_server) -> None:
@@ -280,7 +321,17 @@ def test_legacy_status_and_episode_read_only_fallback(capture_server) -> None:
         assert client.get("/api/capture/episodes?allow_legacy_status=true").json() == {
             "ok": True,
             "editable": False,
-            "episodes": [{"index": 0, "task": "托盘插入", "frames": 45, "duration_s": 1.5}],
+            "episodes": [
+                {
+                    "index": 0,
+                    "task": "托盘插入",
+                    "frames": 45,
+                    "duration_s": 1.5,
+                    "revision": episode_revision(
+                        {"index": 0, "task": "托盘插入", "frames": 45, "duration_s": 1.5}
+                    ),
+                }
+            ],
         }
 
 

@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-17",
+  "operator": "JerichoCheng",
+  "reviewer": "JerichoSwaine",
+  "lockfile": "release/1.0.0/lock-snapshot.yaml",
+  "scenarios": [
+    {
+      "id": "repository-gate",
+      "level": "L0",
+      "result": "pass",
+      "evidence": "scripts/check_repo_gate.sh"
+    },
+    {
+      "id": "backend-suite",
+      "level": "L1",
+      "result": "pass",
+      "evidence": "backend/tests"
+    },
+    {
+      "id": "frontend-unit",
+      "level": "L1",
+      "result": "pass",
+      "evidence": "frontend/src"
+    },
+    {
+      "id": "production-build",
+      "level": "L0",
+      "result": "pass",
+      "evidence": "frontend/package.json"
+    },
+    {
+      "id": "mock-browser-e2e",
+      "level": "L2",
+      "result": "pass",
+      "evidence": "frontend/e2e"
+    },
+    {
+      "id": "accessibility-audit",
+      "level": "L2",
+      "result": "pass",
+      "evidence": "evidence/20261217_accessibility_audit/README.md"
+    },
+    {
+      "id": "sbom-lock-snapshot",
+      "level": "L0",
+      "result": "pass",
+      "evidence": "release/1.0.0/SHA256SUMS"
+    },
+    {
+      "id": "supervised-replay-hardware-2026-12-16",
+      "level": "L5",
+      "result": "pass",
+      "evidence": "evidence/20261216_piper_replay_v013_hardware_acceptance/README.md",
+      "notes": "One supervised session on one follower arm; software stop, not a physical e-stop; no gripper or payload."
+    }
+  ],
+  "metrics": {
+    "backend_tests_passed": 498,
+    "backend_tests_skipped": 2,
+    "frontend_unit_tests_passed": 35,
+    "accessibility_tests_passed": 19,
+    "sbom_components": 196,
+    "contract_hash": "sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f",
+    "mock_e2e_tests_passed": 47,
+    "pose_task_tests_passed": 4
+  },
+  "result": "pass",
+  "limitations": [
+    "1.0.0 adds no new hardware session; the latest L5 evidence is the 2026-12-16 supervised replay on one follower arm and one bounded 8 s smoke trajectory plus an in-flight software stop.",
+    "Software stop is a controlled measured-pose hold, not a certified physical e-stop, brake or self-collision model.",
+    "The capture service API still identifies episodes by list index and has no upstream quality or export-manifest report; Studio-side revision checks close the renumbering race, not the external gap.",
+    "Accessibility is an automated axe-core WCAG A/AA scan plus keyboard and layout checks in Chromium, not a manual screen-reader certification or VPAT.",
+    "Third-party dependencies retain their own licenses; the two manufacturer device thumbnails are excluded from the MIT license as recorded in THIRD_PARTY_NOTICES.md.",
+    "The organization-wide license review file in the separate .github repository was not edited; this is the repository-level sign-off."
+  ]
+}

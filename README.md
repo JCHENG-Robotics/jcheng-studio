@@ -4,7 +4,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-12-16. Version 0.13.0 (the
+> Status: **Experimental** as of 2026-12-17. Version 1.0.0 (the
 > single source is `VERSION`), on `jcheng-interfaces` v0.9.0
 > (`sha256:e2688e93…`). A deployed PiPER gateway may still report an older
 > contract; the Studio verifies the actual `/v1/contract` hash and refuses
@@ -111,6 +111,16 @@
 > 0.13.0 release (#82) are prepared from this tree; LAN activation and
 > deployment remain separate.
 >
+> 2026-12-17 1.0.0 release: ST-15 capture episode revision/If-Match guard and
+> quality/export display; ST-16 replay module split; ST-22 automated
+> accessibility and large-page layout audit (axe-core on 15 pages, keyboard
+> skip/event-row checks, 1280px/390px overflow, version-mismatch notice landmark; 19 tests passed); CycloneDX
+> SBOM, lock snapshot and SHA-256 checksums in [`release/1.0.0/`](release/1.0.0/SHA256SUMS);
+> MIT license approved (`Kewei (Jericho) Cheng`, 2026) with
+> [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); Reviewer sign-off
+> `JerichoSwaine` recorded in [`ACCEPTANCE.md`](ACCEPTANCE.md). Stable release
+> is built from the immutable `v1.0.0` tag.
+>
 > English canonical; the Chinese README is a translation.
 
 `jcheng-studio` is the L4 operator console of the JCHENG ecosystem — the
@@ -124,6 +134,35 @@ executed — or rejected — by the system layer.
 ## Offline PiPER X diagnostics (2026-12-08)
 
 The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) opens an operator-selected KIC diagnostic export and displays the supplied blockers, model status and calibration evidence. It can run with an unconfigured gateway.
+
+## Progress through 2026-12-17 — 1.0.0 release
+
+- **ST-15 closed (`FIXED_VERIFIED`).** Capture episode lists now carry a
+  canonical sha256 `revision`; `PATCH`/`DELETE` require `If-Match` and refuse a
+  missing (428) or stale (409) revision before reaching the operator-side
+  service, closing the list-renumbering race. Missing upstream quality is
+  shown as `未评估`; optional `quality` and `export_manifest` fields are shown
+  when the capture service supplies them. The upstream index-only API and
+  absent quality report remain an explicit external dependency.
+- **ST-16 closed (`FIXED_VERIFIED`).** `piper_replay_ops.py` was reduced from
+  ~2005 to ~1050 lines by extracting policy, preview tokens, capture guard,
+  admission, planning, status, recovery and trajectory storage modules while
+  keeping behavior and all replay tests unchanged.
+- **ST-22 closed (`FIXED_VERIFIED`).** Added `frontend/e2e/accessibility.spec.ts`
+  (axe-core WCAG A/AA on 15 pages, skip link, keyboard event-row selection,
+  1280px/390px overflow), fixed brand/sidebar accessible names and textarea
+  focus styling; audit record in
+  [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md)
+  and [`evidence/20261217_accessibility_audit/README.md`](evidence/20261217_accessibility_audit/README.md).
+- **1.0 release integrity.** Generated `release/1.0.0/sbom.cdx.json`
+  (CycloneDX 1.5), `release/1.0.0/lock-snapshot.yaml` and `SHA256SUMS`, with
+  `tools/studio/release_artifacts.py` generating and verifying them.
+- **License and Reviewer sign-off.** MIT license approved (`Kewei (Jericho)
+  Cheng`, 2026), `THIRD_PARTY_NOTICES.md` records the dependency inventory and
+  the manufacturer-thumbnail carve-out; ACCEPTANCE.md records Reviewer
+  `JerichoSwaine` and Operator `JerichoCheng` on 2026-12-17.
+- Offline verification: backend 498 passed / 2 skipped; frontend unit 35
+  passed; accessibility 19 passed; full mock E2E 47/47 plus pose/task 4/4; repository gate OK; SBOM/lock check OK.
 
 ## Progress through 2026-12-16
 
@@ -381,8 +420,9 @@ jcheng-studio/
 │   ├── src/                     # React console pages and typed API client
 │   └── e2e/                     # Playwright specs; mock suite only in CI
 ├── tools/
-│   ├── studio/                  # launcher and operator runners (G7/G8)
+│   ├── studio/                  # launcher, operator runners and release artifact generator
 │   └── ...                      # TF snapshot helper and S-curve reference
+├── release/1.0.0/               # CycloneDX SBOM, lock snapshot, checksums and acceptance report
 ├── docs/
 │   ├── ARCHITECTURE.md          # console, backend, session and gateway planes
 │   ├── DEVICE_WORKSPACES.md     # device catalog, picker, binding and status rules
@@ -483,7 +523,7 @@ domain.
 | Claim | Status | Evidence |
 |---|---|---|
 | Repository gate, manifest and document set pass | Verified (L0, 2026-11-26) | [`evidence/20261126_replay/`](evidence/20261126_replay/README.md) |
-| Backend suite | Verified (L1, 2026-12-16: 497 passed, 2 skipped; 2026-12-11: 383 passed) | `backend/tests/`; local run with the backend venv |
+| Backend suite | Verified (L1, 2026-12-17: 498 passed, 2 skipped; 2026-12-16: 497 passed, 2 skipped; 2026-12-11: 383 passed) | `backend/tests/`; local run with the backend venv |
 | Capability registry keeps all 19 rows visible in hardware read-only and demo | Verified (L2, hardware read-only + demo, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [evidence](evidence/20261127_capabilities/README.md) |
 | Offline demo mode requires mock, is labelled DEMO and never executes motion | Verified (L1, 2026-11-27) | [`backend/tests/test_capabilities.py`](backend/tests/test_capabilities.py); [demo payload](evidence/20261127_capabilities/demo-capabilities.json) |
 | Read-only `/v1` REST client (health, contract, state, safety) | Verified (L2, mock gateway, 2026-11-26) | [`backend/tests/test_gateway_v1.py`](backend/tests/test_gateway_v1.py); [evidence](evidence/20261126_gateway_v1/README.md) |
@@ -519,7 +559,7 @@ domain.
 | 0.12.0 LAN capture intake, shared review, registration, audit and release validation (#74) | Verified (L1/L2, mock/offline, 2026-12-16); no physical motion, new recording or ecosystem deployment claimed | `backend/app/lan/`; `backend/app/dataset_review/`; `backend/app/review_intake/`; `tools/studio/lan_release.py`; `tests/test_lan_release.py`; [`docs/LAN_WORKBENCH.md`](docs/LAN_WORKBENCH.md) |
 | Studio navigation and entry unification (#67, #75, #76) | Verified (L0/L1, mock/offline, 2026-12-16); no hardware | `frontend/src/workbenchNavigation.ts`; `frontend/e2e/workbench.spec.ts`; `backend/tests/test_studio_entry.py` |
 | Supervised replay acceptance (ST-23) | Verified (L5, one supervised session on one follower arm, 2026-12-16): 8 s smoke `COMPLETED` / `bus_verified=true`; in-flight Studio stop `STOP_LATCHED` + `ABORTED`, sampled post-stop delta 0.0°, reset to `DISARMED`; software stop, not an e-stop | [`evidence/20261216_piper_replay_v013_hardware_acceptance/`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md); [`evidence/20261216_piper_replay_v013_acceptance/`](evidence/20261216_piper_replay_v013_acceptance/README.md) |
-| Playwright browser E2E (mock suite) | Verified (L2, mock, 2026-12-16): 28/28 mock specs plus 4/4 pose/task specs passed locally; 2026-12-11: 16/16; no hardware or real gateway | `frontend/e2e/`; local `npx playwright test` |
+| Playwright browser E2E (mock suite) | Verified (L2, mock, 2026-12-17): 47/47 mock specs plus 4/4 pose/task specs passed locally, including 19/19 accessibility/layout tests; no hardware or real gateway | `frontend/e2e/`; local `npx playwright test` |
 | Legacy gateway integration (read-only or motion) | Unverified | The legacy adapter is not exercised here |
 | Hardware acceptance (M4) | Verified (L5, one supervised session, 2026-12-01); the stop latch was armed but not triggered | [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md) |
 | Hardware motion | Partially verified (supervised replay + stop test 2026-11-29; real EP50 teach replay 2026-11-29; registered-pose arrival 2026-11-30; physical stop measurement 2026-11-30; M2b joint step 2026-12-01; M4 acceptance 2026-12-01; 2026-12-16 supervised replay acceptance: one follower arm, smoke + in-flight software stop) | `jcheng-system/e2e/reports/20261129_piper_replay/`; [`evidence/20261129_piper_teach_replay/`](evidence/20261129_piper_teach_replay/README.md); [`evidence/20261130_piper_pose_arrival/`](evidence/20261130_piper_pose_arrival/README.md); [`evidence/20261130_piper_stop_measurement/`](evidence/20261130_piper_stop_measurement/README.md); [`evidence/20261201_piper_m4/`](evidence/20261201_piper_m4/README.md); the stop is not a hold or physical e-stop; the 2026-11-30 post-stop pose left the firmware envelope (j2/j3) |
@@ -537,8 +577,11 @@ Full report: [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## License
 
-Pending third-party and copyright review; no `LICENSE` file has been added.
-The ported console originates in the MIT-licensed frozen baseline; the
-vendor-derived model assets were not copied. Session records and exported
-evidence carry their own handling rules and are never covered by this
-repository's eventual license. See [LICENSE-REVIEW.md](LICENSE-REVIEW.md).
+MIT License — Copyright (c) 2026 Kewei (Jericho) Cheng. See
+[`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Third-party dependencies remain under their own licenses listed in the release
+[SBOM](release/1.0.0/sbom.cdx.json); the two manufacturer device thumbnails
+(HiWonder ArmPi Ultra and AgileX PiPER X) are excluded from the MIT license as
+recorded in the notices. Session records, datasets, model weights and exported
+operator evidence live outside this repository and are not covered by this
+license. The review record is [LICENSE-REVIEW.md](LICENSE-REVIEW.md).

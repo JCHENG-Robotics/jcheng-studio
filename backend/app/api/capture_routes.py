@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
@@ -9,7 +10,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StrictBool
 
 from ..adapters.capture_targets import TARGETS
-from ..adapters.capture_web import CaptureWebClient, CaptureWebError
+from ..adapters.capture_web import (
+    CaptureWebClient,
+    CaptureWebError,
+    episode_revision,
+)
 from ..errors import ServiceError
 from .deps import _service
 
@@ -52,6 +57,46 @@ def _capture_client(request: Request) -> CaptureWebClient:
             status_code=503,
         )
     return client
+
+
+def _episode_revision(request: Request) -> str:
+    value = (request.headers.get("if-match") or "").strip()
+    if value.startswith("W/"):
+        value = value[2:].strip()
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        value = value[1:-1]
+    if not value:
+        raise ServiceError(
+            "CAPTURE_EPISODE_REVISION_REQUIRED",
+            "If-Match with the current episode revision is required; refresh the list",
+            status_code=428,
+        )
+    return value
+
+
+def _verify_episode(client: CaptureWebClient, index: int, expected: str) -> dict[str, Any]:
+    """Check the selected episode still has the revision the operator saw."""
+    payload = _capture_call(client.episodes)
+    episodes = payload.get("episodes") if isinstance(payload, dict) else None
+    row = next(
+        (item for item in episodes or [] if isinstance(item, dict) and item.get("index") == index),
+        None,
+    )
+    if row is None:
+        raise ServiceError(
+            "CAPTURE_EPISODE_NOT_FOUND",
+            f"episode {index} is no longer in the capture list",
+            status_code=404,
+        )
+    current = episode_revision(row)
+    if not hmac.compare_digest(current, expected):
+        raise ServiceError(
+            "CAPTURE_EPISODE_CHANGED",
+            "the capture episode list changed; refresh and select the episode again",
+            status_code=409,
+            details={"index": index},
+        )
+    return row
 
 
 def _capture_call(call: Any) -> dict[str, Any]:
@@ -107,6 +152,8 @@ def capture_episode_patch(
 ) -> dict[str, Any]:
     """Edit the task label, note or exclusion flag of one episode."""
     client = _capture_client(request)
+    expected = _episode_revision(request)
+    _verify_episode(client, index, expected)
     return _capture_call(
         lambda: client.patch_episode(
             index,
@@ -122,6 +169,8 @@ def capture_episode_patch(
 def capture_episode_delete(index: int, request: Request) -> dict[str, Any]:
     """Mark one episode deleted (excluded from the next training export)."""
     client = _capture_client(request)
+    expected = _episode_revision(request)
+    _verify_episode(client, index, expected)
     return _capture_call(
         lambda: client.delete_episode(index, revision=request.headers.get("if-match"))
     )

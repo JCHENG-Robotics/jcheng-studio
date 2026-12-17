@@ -776,14 +776,19 @@ export function captureApi(target?: string) {
     async capturePatchEpisode(
       index: number,
       payload: { task?: string; note?: string; excluded?: boolean },
+      revision: string,
     ): Promise<CaptureEpisodePayload> {
       return captureRequest<CaptureEpisodePayload>(`/api/capture/episodes/${index}`, {
         method: "PATCH",
+        headers: { "If-Match": revision },
         body: JSON.stringify(payload),
       });
     },
-    async captureDeleteEpisode(index: number): Promise<Record<string, unknown>> {
-      return captureRequest(`/api/capture/episodes/${index}`, { method: "DELETE" });
+    async captureDeleteEpisode(index: number, revision: string): Promise<Record<string, unknown>> {
+      return captureRequest(`/api/capture/episodes/${index}`, {
+        method: "DELETE",
+        headers: { "If-Match": revision },
+      });
     },
     async captureStartEpisode(task: string, datasetKind?: CaptureDatasetKind): Promise<Record<string, unknown>> {
       return captureRequest("/api/capture/episode/start", {
