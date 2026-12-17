@@ -85,6 +85,11 @@ export interface CaptureStatus {
   next_batch_ready?: boolean;
 }
 
+export interface CaptureEpisodeQuality {
+  status?: string;
+  note?: string | null;
+}
+
 export interface CaptureEpisode {
   dataset_kind?: CaptureDatasetKind;
   accepted_teleop_events?: number | null;
@@ -95,6 +100,10 @@ export interface CaptureEpisode {
   excluded?: boolean;
   note?: string | null;
   saved_at?: string | null;
+  episode_id?: string | null;
+  revision?: string;
+  quality?: CaptureEpisodeQuality | string | null;
+  export_manifest?: string | null;
 }
 
 export interface CaptureTasks {

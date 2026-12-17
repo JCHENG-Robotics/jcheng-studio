@@ -23,6 +23,7 @@ Endpoints (capture service v1):
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from typing import Any
@@ -31,6 +32,29 @@ from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
 from .loopback import require_loopback
+
+
+def episode_revision(episode: dict[str, Any]) -> str:
+    """Stable optimistic-concurrency token for one upstream episode row.
+
+    The capture API v1 has no dedicated revision field; prefer an upstream
+    ``episode_id``/``saved_at`` when present and include the observable fields
+    so a renumbered or edited list never matches the previous selection.
+    """
+    identity = {
+        "episode_id": episode.get("episode_id"),
+        "saved_at": episode.get("saved_at"),
+        "index": episode.get("index"),
+        "task": episode.get("task"),
+        "frames": episode.get("frames"),
+        "duration_s": episode.get("duration_s"),
+        "excluded": bool(episode.get("excluded")) if "excluded" in episode else None,
+        "note": episode.get("note"),
+    }
+    canonical = json.dumps(
+        identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class CaptureWebError(RuntimeError):
@@ -135,7 +159,13 @@ class CaptureWebClient:
 
     def episodes(self, *, allow_legacy_status: bool = False) -> dict[str, Any]:
         try:
-            return self._request("GET", "/api/episodes")
+            payload = self._request("GET", "/api/episodes")
+            episodes = payload.get("episodes")
+            if isinstance(episodes, list):
+                for item in episodes:
+                    if isinstance(item, dict):
+                        item["revision"] = episode_revision(item)
+            return payload
         except CaptureWebError as exc:
             if not allow_legacy_status or exc.status != 404:
                 raise
@@ -144,19 +174,22 @@ class CaptureWebClient:
         rows = status.get("episodes")
         if status.get("ok") is not True or not isinstance(rows, list):
             raise CaptureWebError("legacy capture status has no episode list")
+        episodes = [
+            {
+                "index": row["index"],
+                "task": row["task"],
+                "frames": row["frames"],
+                "duration_s": row.get("seconds"),
+            }
+            for row in rows
+            if isinstance(row, dict) and {"index", "task", "frames"} <= row.keys()
+        ]
+        for item in episodes:
+            item["revision"] = episode_revision(item)
         return {
             "ok": True,
             "editable": False,
-            "episodes": [
-                {
-                    "index": row["index"],
-                    "task": row["task"],
-                    "frames": row["frames"],
-                    "duration_s": row.get("seconds"),
-                }
-                for row in rows
-                if isinstance(row, dict) and {"index", "task", "frames"} <= row.keys()
-            ],
+            "episodes": episodes,
         }
 
     def probe(self) -> dict[str, Any]:

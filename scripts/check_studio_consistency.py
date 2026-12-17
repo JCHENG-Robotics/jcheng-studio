@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -207,6 +208,21 @@ def check_findings_ledger() -> None:
                 fail(f"{identifier}: missing ledger field {key}")
 
 
+def check_release_artifacts() -> None:
+    script = ROOT / "tools" / "studio" / "release_artifacts.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        fail(
+            "release artifacts check failed: "
+            + (result.stderr or result.stdout).strip().replace("\n", "; ")
+        )
+
+
 def main() -> int:
     check_versions()
     check_contract()
@@ -214,12 +230,16 @@ def main() -> int:
     check_secrets_and_brand()
     check_current_docs()
     check_findings_ledger()
+    check_release_artifacts()
     if FAILURES:
         print("CONSISTENCY CHECK FAILED", file=sys.stderr)
         for item in FAILURES:
             print(f"- {item}", file=sys.stderr)
         return 1
-    print("Consistency check OK: versions, contract, brand, secrets, docs, ledger")
+    print(
+        "Consistency check OK: versions, contract, brand, secrets, docs, ledger, "
+        "release artifacts"
+    )
     return 0
 
 

@@ -17,7 +17,8 @@ import tempfile
 FILES = ("backend/app", "backend/tools", "configs", "packages/jcheng_core",
          "frontend/dist", "frontend/src", "frontend/package.json", "frontend/package-lock.json",
          "backend/pyproject.toml", "backend/constraints.txt", "backend/tests/fixtures",
-         "frontend/e2e/consoles.mock.yaml", "tools/studio", "docs/LAN_WORKBENCH.md", "VERSION")
+         "frontend/e2e/consoles.mock.yaml", "tools/studio", "docs/LAN_WORKBENCH.md", "VERSION",
+         "LICENSE", "THIRD_PARTY_NOTICES.md", "release/1.0.0")
 REQUIRED = ("backend/app/lan/accounts.py", "backend/tools/archive_capture.py",
             "frontend/dist/index.html", "frontend/dist/qc-preview/shared.html", "backend/app/review_intake/server.py",
             "backend/app/review_intake/scan.py", "backend/app/review_intake/images.py",

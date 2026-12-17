@@ -4,7 +4,7 @@
 
 **简体中文** | [English](README.md)
 
-> 状态：**实验性**，2026-12-16。版本 0.13.0（唯一来源 `VERSION`），契约采用
+> 状态：**实验性**，2026-12-17。版本 1.0.0（唯一来源 `VERSION`），契约采用
 > `jcheng-interfaces` v0.9.0（`sha256:e2688e93…`）。已部署网关可能仍报旧契约；
 > Studio 会校验实际 `/v1/contract` 哈希，不匹配时拒绝回放，除非显式设置
 > `ARMPI_GATEWAY_V1_CONTRACT_HASH` 指向已审查的部署哈希。本产品为 **JCHENG
@@ -60,6 +60,32 @@
 ## PiPER X 离线诊断 (2026-12-08)
 
 [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) 可读取操作员选择的 KIC 诊断导出，并显示其中的阻塞项、模型状态与标定证据。网关未配置时也可使用。
+
+## 进展（截至 2026-12-17）— 1.0.0 发布
+
+- **ST-15 关闭（`FIXED_VERIFIED`）。** 采集回合列表为每行附带基于可观察字段的
+  规范 sha256 `revision`；`PATCH`/`DELETE` 要求 `If-Match`，缺失（428）或过期
+  （409）的 revision 在到达操作侧服务前即被拒绝，封住列表重排竞态。上游未提供
+  质量时显示 `未评估`；上游提供 `quality`/`export_manifest` 时如实显示。上游按
+  列表索引且无质量报告仍作为明确的外部依赖记录。
+- **ST-16 关闭（`FIXED_VERIFIED`）。** 将 `piper_replay_ops.py` 从约 2005 行降至
+  约 1050 行，拆出策略、预览令牌、采集守卫、准入、规划、状态、恢复与轨迹存储
+  模块，行为与全部回放测试保持不变。
+- **ST-22 关闭（`FIXED_VERIFIED`）。** 新增
+  `frontend/e2e/accessibility.spec.ts`（axe-core 扫描 15 个页面的 WCAG A/AA、
+  skip link、事件行键盘选择、1280px/390px 溢出），修复品牌/侧栏可访问名称与
+  textarea 焦点样式；审计记录见
+  [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md)
+  与 [`evidence/20261217_accessibility_audit/README.md`](evidence/20261217_accessibility_audit/README.md)。
+- **1.0 发布完整性。** 生成 `release/1.0.0/sbom.cdx.json`（CycloneDX 1.5）、
+  `release/1.0.0/lock-snapshot.yaml` 与 `SHA256SUMS`，由
+  `tools/studio/release_artifacts.py` 生成并校验。
+- **许可证与 Reviewer 签署。** MIT 许可证获批（版权 `Kewei (Jericho) Cheng`，
+  2026）；`THIRD_PARTY_NOTICES.md` 记录依赖清单与厂商缩略图排除项；
+  `ACCEPTANCE.md` 记录 Reviewer `JerichoSwaine` 与 Operator `JerichoCheng`，
+  日期 2026-12-17。
+- 离线验证：后端 498 通过 / 2 跳过；前端单测 35 通过；无障碍 19 通过；
+  mock E2E 47/47、pose/task 4/4 通过；仓库门禁通过；SBOM/锁快照校验通过。
 
 ## 进展（截至 2026-12-16）
 
@@ -389,9 +415,12 @@ tools/studio/start_studio.sh --demo
 
 ## 许可证
 
-第三方与版权审查仍在进行；尚未添加 `LICENSE` 文件。迁移的控制台来自 MIT 许可
-的冻结基线；厂商派生模型资产未复制。会话记录与导出证据有自己的处理规则，不受
-本仓库最终许可证覆盖。见 [LICENSE-REVIEW.md](LICENSE-REVIEW.md)。
+MIT 许可证 — 版权 (c) 2026 Kewei (Jericho) Cheng。见 [`LICENSE`](LICENSE) 与
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。第三方依赖保留各自许可证，
+完整清单见发布 [SBOM](release/1.0.0/sbom.cdx.json)；两张厂商设备缩略图（HiWonder
+ArmPi Ultra 与 AgileX PiPER X）按声明不包含在 MIT 许可内。会话记录、数据集、模型
+权重与导出操作证据存放在仓库之外，不受本许可证覆盖。审查记录见
+[LICENSE-REVIEW.md](LICENSE-REVIEW.md)。
 
 > 2026-12-08 加固：采集/契约/安全态不确定时回放 fail-closed；UNKNOWN 结果持久化并
 > 需显式恢复；写请求绑定设备上下文；离线门禁汇总仓库、后端、前端、构建、mock E2E

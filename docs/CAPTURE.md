@@ -131,25 +131,33 @@ asked to quit; `--no-auto-convert` keeps only the raw dataset.
   a legacy `user@host:port` is split into `ORIN_SSH_PORT` (default 22), because
   ssh rejects `192.168.5.31:22` as a hostname.
 
-## Episode identity, quality and export linkage (current limit)
+## Episode identity, quality and export linkage
 
-The capture service API v1 identifies an episode by its **list index** and
-does not publish a stable episode id, a quality report or an export manifest
-to the Studio. The Studio therefore:
+The capture service API v1 still identifies an episode by its **list index**
+and the deployed operator-side `piper_web.py` does not publish a stable
+`episode_id`, `saved_at`, quality report or export manifest. Studio now makes
+that index safe to edit without treating it as a permanent identity:
 
-- labels the index as a list position, not a permanent identity, and warns
-  that a refreshed list can renumber episodes;
-- never invents a quality score: a missing upstream report is shown as
-  “未评估”, not as a passing score;
-- treats “排除” as exclusion from the next training export, not a physical
-  deletion;
-- relays only the conversion output and progress it actually receives.
+- `GET /api/capture/episodes` attaches a `revision` to every row. It is
+  `sha256:` over the canonical observable episode fields (`episode_id`,
+  `saved_at`, `index`, `task`, `frames`, `duration_s`, `excluded`, `note`), so
+  a renumbered, reordered or edited list never reuses the previous revision.
+- `PATCH` and `DELETE` require the caller's `If-Match` revision. A missing
+  header is refused with HTTP 428 `CAPTURE_EPISODE_REVISION_REQUIRED`; a stale
+  revision after a refresh, renumber or concurrent edit is refused with HTTP
+  409 `CAPTURE_EPISODE_CHANGED` before any upstream mutation. The browser
+  resends the revision it selected, so a refresh between selection and save
+  cannot edit a different episode.
+- The episode table shows the upstream quality value when supplied and shows
+  “未评估” when it is absent (`quality: null` is not a passing score). It also
+  shows an `export_manifest` reference when the upstream supplies one.
+- “排除” remains exclusion from the next training export, not a physical
+  deletion; conversion output and progress are relayed only as received.
 
-A stable episode id, a quality schema and an export-manifest reference are an
-external integration dependency on the operator-side capture service. Until
-that API exists, Studio-side editing by index remains the supported path and
-must be re-checked after a refresh. This is recorded as an external gap, not
-as verified quality linkage.
+Stable upstream episode ids, quality assessment and export-manifest generation
+remain an operator-side capture-service integration dependency. Studio-side
+revision checks close the index-renumbering race and never invent quality; the
+external gap is recorded in `ST-15` and remains explicit.
 
 ## Boundaries and honesty
 

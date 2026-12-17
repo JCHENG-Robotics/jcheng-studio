@@ -36,7 +36,7 @@ test.describe("Pose Takeover (mock pose scope)", () => {
     ).toBeDisabled();
 
     // Release the lease so the next run starts clean.
-    await page.getByRole("link", { name: "总览", exact: true }).click();
+    await page.getByRole("navigation", { name: /功能$/ }).getByRole("link", { name: /(?:^|\s)总览$/ }).click();
     await page.getByRole("button", { name: "释放控制权" }).click();
     await expect(page.getByText("当前没有控制权")).toBeVisible();
   });

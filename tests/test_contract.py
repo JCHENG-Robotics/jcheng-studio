@@ -6,6 +6,7 @@ and the README structure required by the organization documentation standard.
 """
 
 from pathlib import Path
+import json
 import re
 
 import yaml
@@ -85,6 +86,12 @@ def test_document_set_exists():
         "CHANGELOG.md",
         "ACCEPTANCE.md",
         "LICENSE-REVIEW.md",
+        "LICENSE",
+        "THIRD_PARTY_NOTICES.md",
+        "release/1.0.0/sbom.cdx.json",
+        "release/1.0.0/lock-snapshot.yaml",
+        "release/1.0.0/SHA256SUMS",
+        "release/1.0.0/acceptance-report.json",
         "docs/ARCHITECTURE.md",
         "docs/INTEGRATION.md",
         "docs/SESSIONS.md",
@@ -139,3 +146,34 @@ def test_status_vocabulary():
     for name in ("README.md", "ROADMAP.md", "ACCEPTANCE.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
         assert not re.search(r"\b(Done|Finished|WIP|TODO|TBD)\b", text), name
+
+
+def test_license_approved_with_notices():
+    license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert license_text.startswith("MIT License\n")
+    assert "Copyright (c) 2026 Kewei (Jericho) Cheng" in license_text
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    assert "excluded from the MIT license" in notices
+    assert "armpi-ultra.jpg" in notices and "piper-x.jpg" in notices
+    review = (ROOT / "LICENSE-REVIEW.md").read_text(encoding="utf-8")
+    assert "Status: **approved**" in review
+
+
+def test_release_artifacts_verify():
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "studio" / "release_artifacts.py"), "check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    report = (ROOT / "release" / "1.0.0" / "acceptance-report.json")
+    payload = json.loads(report.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 1
+    assert payload["operator"] == "JerichoCheng"
+    assert payload["reviewer"] == "JerichoSwaine"
+    assert payload["result"] == "pass"
+    assert payload["lockfile"] == "release/1.0.0/lock-snapshot.yaml"

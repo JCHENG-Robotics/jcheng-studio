@@ -235,10 +235,11 @@ export function OrinCaptureSession({ target, label }: { target?: string; label?:
       },
       saveEpisode: (original, patch) => send(async () => {
         const latest = await api.captureEpisodes();
-        if (!latest?.ok || latest.editable === false || !latest.episodes.some((episode) => sameEpisode(original, episode))) {
+        const current = latest?.episodes?.find((episode) => sameEpisode(original, episode));
+        if (!latest?.ok || latest.editable === false || !current?.revision) {
           throw new Error("回合列表已变化，请核对最新记录后重试。");
         }
-        return api.capturePatchEpisode(original.index, patch);
+        return api.capturePatchEpisode(original.index, patch, current.revision);
       }, "回合已更新。", (state) => canEditCapture(state) && state.dataset === status?.dataset, undefined,
       () => void loadLists()),
       convert: () => {

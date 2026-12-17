@@ -1,0 +1,79 @@
+schema_version: 1
+release: 1.0.0
+version: 1.0.0
+channel: stable
+created_at: '2026-12-17T02:32:48Z'
+source:
+  repository: https://github.com/JCHENG-Robotics/jcheng-studio
+  tag: v1.0.0
+  commit: null
+  commit_note: Resolved from the release tag; a committed snapshot cannot contain the hash of the commit
+    that contains it.
+contract:
+  interfaces: '>=0.9,<0.10'
+  version: 0.9.0
+  interface_commit: 0dc7f730924fd0a92d8033868240e20337dced95
+  contract_hash: sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f
+  system_api: '>=0.1,<0.2'
+  vendored_schema:
+    path: backend/app/contracts/messages.v1.schema.json
+    sha256: sha256:1f222557aefda83756de5fa96433f8f48846bac954d16812757b1d1d2529125b
+toolchain:
+  python: '3.12'
+  node: '20'
+  npm_lockfile_version: 3
+  os: ubuntu-latest
+dependency_locks:
+  capability:
+    path: capability.yaml
+    sha256: sha256:6fca840e92e81429523ce78984c387b061e9c550a0f6aa2ecc7744f4c5cd57bc
+  backend_pyproject:
+    path: backend/pyproject.toml
+    sha256: sha256:6f6ed0835449e39d0ea2d9226f8e9bcd07df67c0b355f3b87f4098a5b7cf18e0
+  backend_constraints:
+    path: backend/constraints.txt
+    sha256: sha256:10b272ca279e6839c2cef77034be7b9549bd2a2ccfb6a0bc6399ce47f6875a15
+    components: 34
+  scanner_requirements:
+    path: backend/app/review_intake/scanner-requirements.txt
+    sha256: sha256:d872031d3f21d467c01cc20fb7f057cea6b7049ad00be11cee797e6ecd65b04a
+    components: 3
+  vendored_contract_schema:
+    path: backend/app/contracts/messages.v1.schema.json
+    sha256: sha256:1f222557aefda83756de5fa96433f8f48846bac954d16812757b1d1d2529125b
+  frontend_package_json:
+    path: frontend/package.json
+    sha256: sha256:64d1d4e50e6dbe6db45ce0a3a3abe24fe40fdf41875ceeaddb2ea066742a9485
+  frontend_package_lock:
+    path: frontend/package-lock.json
+    sha256: sha256:d83a9e0b8f2ecadc47918ad750408b41c706969bdb282f109fd751c6113d9c15
+    components: 159
+  configs:
+    device_catalog:
+      path: configs/devices/catalog.yaml
+      sha256: sha256:78a9f11ee4f7b01e50d44c3621f9584db37419affb418fe955bbbddefda79276
+    consoles:
+      path: configs/consoles.yaml
+      sha256: sha256:7eb7d083221e2a1a532265e0c9f54a0e5aefc3046ea49c267d624a131366b47b
+  local_packages:
+    jcheng-core: 0.1.0
+robot:
+  profile_owner: jcheng-system
+  reference_device: agilex.piper-x
+  reference_profile_hash: sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0
+  device_catalog:
+    path: configs/devices/catalog.yaml
+    sha256: sha256:78a9f11ee4f7b01e50d44c3621f9584db37419affb418fe955bbbddefda79276
+  note: Studio is an HTTP/WS L4 console and owns no robot profile; the runtime profile_hash is reported
+    by the system gateway. The reference hash is the supervised 2026-12-16 PiPER X session.
+sbom:
+  path: sbom.cdx.json
+  format: CycloneDX
+  spec_version: '1.5'
+  sha256: sha256:32ef9556d25a40e5e373fe905d38aa7d8983b04a5642eff809b4f38abd181e07
+  components: 196
+verification:
+  ci: .github/workflows/ci.yml (studio-ci, six required jobs)
+  offline_entry: bash scripts/check_studio_offline.sh
+  hardware_evidence: evidence/20261216_piper_replay_v013_hardware_acceptance/README.md
+  accessibility_audit: docs/audits/ACCESSIBILITY-AUDIT-20261217.md
