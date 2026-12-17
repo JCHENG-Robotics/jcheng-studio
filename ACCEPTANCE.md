@@ -1,12 +1,17 @@
 # Acceptance report — jcheng-studio
 
-> Status: **pass** as of 2026-12-17 for the 1.0.0 evidence set.
+> Status: **pass** as of 2026-12-17 for the 1.0.0 evidence set (repository-level,
+> offline/mock except the scoped 2026-12-16 L5 session).
 > Product version is 1.0.0 as of 2026-12-17. ST-15, ST-16 and ST-22 are closed
-> (`FIXED_VERIFIED`), the accessibility/large-page layout audit passed, and the
-> release SBOM, lock snapshot and SHA-256 checksums are verified. The supervised
-> replay acceptance passed at L5 on 2026-12-16 (one follower arm, one supervised
-> session); the 2026-12-16 hardware claim remains scoped and the 0.12.0 LAN/
-> review/navigation additions are offline/mock verified only.
+> (`FIXED_VERIFIED`) within the scope recorded in the findings ledger: ST-15 on
+> the Studio side while the upstream capture service still exposes list indices
+> only and no quality/export manifest; ST-16 by a test-verified refactor; ST-22
+> by the automated axe-core WCAG A/AA audit and layout checks (no manual
+> screen-reader pass or VPAT). The release SBOM, lock snapshot and SHA-256
+> checksums are verified. The supervised replay acceptance passed at L5 on
+> 2026-12-16 (one follower arm, one supervised session); the 2026-12-16
+> hardware claim remains scoped and the 0.12.0 LAN/review/navigation additions
+> are offline/mock verified only.
 > The historical 2026-12-11 pass covered the v0.11.0 evidence set (listed
 > below); the 1.0.0 additions are recorded under `1.0.0 (2026-12-17)`.
 > The 2026-12-11 pass covered: console port + M1a REST +
@@ -19,7 +24,8 @@
 > hardware-acceptance record, and the 2026-12-03 T12-A simulation-only path,
 > T12-B legacy-motion retirement, PiPER overview consolidation and
 > camera-preview removal (all offline/mock).
-> Operator: JerichoCheng. Reviewer: JerichoSwaine (non-author, 2026-12-17).
+> Operator: JerichoCheng. Reviewer: JerichoSwaine (non-author, 2026-12-17;
+> sign-off recorded as a declaration, not independently verifiable in git).
 > Scope: the ported backend and UI, the read-only `/v1` REST and WebSocket
 > clients, the M2a session store, the M2b intent path (per-intent short-lived
 > lease and duration-sized execute timeout), the M3 offline replay,
@@ -64,15 +70,17 @@ environment: **16/16 passed** (Chromium available this round, unlike the
 
 ## Verification re-run (2026-12-17, 1.0.0)
 
-The 1.0.0 release candidate adds ST-15/ST-16/ST-22 closure, the automated
-accessibility/layout audit, the CycloneDX SBOM/lock snapshot/checksums, the
-approved MIT license and notices, and the Reviewer sign-off. Locally re-run on
-2026-12-17 against this tree (offline/mock only): repository gate OK (17 root
-tests); backend suite **498 passed, 2 skipped**; frontend unit tests **35
-passed**; accessibility audit **19 passed**; full mock E2E **47/47 passed** plus pose/task **4/4 passed**; release artifact check OK
-(196 components); production build succeeded. No new hardware session was run
-for 1.0.0; the 2026-12-16 L5 supervised replay acceptance below remains the
-latest hardware evidence and is scoped to one follower arm.
+The 1.0.0 release candidate adds ST-15/ST-16/ST-22 Studio-side closure, the
+automated accessibility/layout audit, the CycloneDX SBOM/lock snapshot/checksums,
+the approved MIT license and notices, and the Reviewer sign-off (recorded as a
+declaration). Locally re-run on 2026-12-17 against this tree (offline/mock
+only): repository gate OK (**19 root tests**); backend suite **498 passed,
+2 skipped**; frontend unit tests **35 passed**; accessibility audit **19
+passed**; full mock E2E **47/47 passed** plus pose/task **4/4 passed**; release
+artifact check OK (196 components); production build succeeded (index 430.75 kB
+/ 136.26 kB gzip). No new hardware session was run for 1.0.0; the 2026-12-16 L5
+supervised replay acceptance below remains the latest hardware evidence and is
+scoped to one follower arm.
 
 ## Verification re-run (2026-12-16)
 
@@ -115,8 +123,9 @@ or ecosystem deployment is claimed.
   documented non-motion configuration frames when no `0x281` feedback arrives
   for 3 s (at most once every 5 s, never while moving). The bench behavior it
   addresses is scoped to the PR #69/#70 bench record. [Studio #71](https://github.com/JCHENG-Robotics/jcheng-studio/pull/71)
-  records manual feedback restoration on the affected bench. Automatic
-  recovery was verified offline.
+  records manual feedback restoration on the affected bench as a declared
+  operator observation (no bench evidence bundle is committed here);
+  automatic recovery was verified offline.
 - **#67, #75, #76 navigation and entry unification:** legacy Studio entry
   points route through one signed-in workspace with stable task links and
   consistent navigation spacing/typography.
@@ -505,18 +514,19 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
   just because the robot is unreachable.
 - Synthetic or mock results are never reported as hardware validation.
 - Reviewer sign-off is recorded for 1.0.0 (non-author JerichoSwaine,
-  2026-12-17); this report remains repository-level and is not an
-  organization-wide acceptance.
+  2026-12-17) as a repository-level declaration; it is not independently
+  verifiable in git and is not an organization-wide acceptance.
 
 ## 5. Sign-off
 
 | Role | Name | Date |
 |---|---|---|
 | Operator | JerichoCheng | 2026-12-17 |
-| Reviewer | JerichoSwaine | 2026-12-17 |
+| Reviewer | JerichoSwaine (recorded declaration) | 2026-12-17 |
 
-License sign-off: `JerichoCheng` (Owner), 2026-12-17 — MIT license, copyright
-`Kewei (Jericho) Cheng`, 2026; see [`LICENSE-REVIEW.md`](LICENSE-REVIEW.md).
+License sign-off: `JerichoCheng` (Owner), 2026-12-17 (recorded declaration) —
+MIT license, copyright `Kewei (Jericho) Cheng`, 2026; see
+[`LICENSE-REVIEW.md`](LICENSE-REVIEW.md).
 
 ## 6. Machine-readable report
 
@@ -592,19 +602,23 @@ Offline only; no robot, CAN, DDS or SSH.
 
 ## 1.0.0 (2026-12-17)
 
-Offline/mock increment only; no new hardware run. ST-15 closed: capture
-episode rows carry a canonical sha256 `revision`, `PATCH`/`DELETE` require
-`If-Match` and refuse missing (428) or stale (409) revisions before any
+Offline/mock increment only; no new hardware run. ST-15 closed on the Studio
+side: capture episode rows carry a canonical sha256 `revision`, `PATCH`/`DELETE`
+require `If-Match` and refuse missing (428) or stale (409) revisions before any
 upstream mutation, and quality/export-manifest fields are displayed honestly
 (`未评估` when absent; upstream `piper_web.py` still lacks stable ids and
-quality reports). ST-16 closed: replay operations split into policy, preview,
-capture-guard, admission, planning, status, recovery and trajectory-store
-modules; `piper_replay_ops.py` reduced from ~2005 to ~1050 lines with behavior
-unchanged. ST-22 closed: `frontend/e2e/accessibility.spec.ts` runs axe-core
-WCAG A/AA over 15 pages plus skip-link, keyboard event-row and 1280px/390px
-overflow checks plus version-mismatch notice landmark (**19 passed**); brand/sidebar accessible names and textarea
-focus styling fixed; audit record
+quality reports — an open external dependency, not closed upstream). ST-16
+closed with test-verified refactor evidence: replay operations split into
+policy, preview, capture-guard, admission, planning, status, recovery and
+trajectory-store modules; `piper_replay_ops.py` reduced from ~2005 to ~1050
+lines with behavior unchanged. ST-22 closed for the automated audit scope only:
+`frontend/e2e/accessibility.spec.ts` runs axe-core WCAG A/AA over 15 pages plus
+skip-link, keyboard event-row and 1280px/390px overflow checks plus
+version-mismatch notice landmark (**19 passed**); brand/sidebar accessible
+names and textarea focus styling fixed; audit record
 [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md).
+No manual NVDA/VoiceOver pass, Firefox/Safari/mobile run or VPAT/ACR was
+performed.
 
 Release integrity and governance: [`release/1.0.0/sbom.cdx.json`](release/1.0.0/sbom.cdx.json)
 (CycloneDX 1.5, 196 components), [`release/1.0.0/lock-snapshot.yaml`](release/1.0.0/lock-snapshot.yaml),
@@ -613,8 +627,10 @@ Release integrity and governance: [`release/1.0.0/sbom.cdx.json`](release/1.0.0/
 are generated/verified by `tools/studio/release_artifacts.py`. MIT license
 approved (`Kewei (Jericho) Cheng`, 2026) with
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); Operator `JerichoCheng` and
-Reviewer `JerichoSwaine` signed 2026-12-17. The stable release is built from
-the immutable `v1.0.0` tag.
+Reviewer `JerichoSwaine` signed 2026-12-17 (recorded declarations). The
+annotated `v1.0.0` tag resolves to release commit `fef50a6` (verified locally
+and on the remote as tag object `6728dc9`); the committed lock snapshot keeps
+`source.commit: null` because it cannot contain the hash of its own commit.
 
 ## 0.13.0 (2026-12-16)
 
