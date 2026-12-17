@@ -90,12 +90,16 @@ or ecosystem deployment is claimed.
   lab endpoint verification remains the 2026-12-13 record; it issued no
   physical motion, new recording, conversion or review writes.
 - **#72 PiPER capture evidence in snapshots:** Studio review snapshots keep
-  PiPER capture metadata; covered by frontend unit tests.
+  PiPER capture metadata, structured joint mappings and evidence digests.
+  [Studio #72](https://github.com/JCHENG-Robotics/jcheng-studio/pull/72) checked
+  the offline 000003 index and two simulated Thor snapshot shapes. Diagnostic
+  snapshots retained their pending status for training.
 - **#71 DexHand feedback re-arm:** the workstation service re-sends the two
   documented non-motion configuration frames when no `0x281` feedback arrives
   for 3 s (at most once every 5 s, never while moving). The bench behavior it
-  addresses is scoped to the PR #69/#70 bench record; no new hardware run is
-  recorded for this fix in this repository.
+  addresses is scoped to the PR #69/#70 bench record. [Studio #71](https://github.com/JCHENG-Robotics/jcheng-studio/pull/71)
+  records manual feedback restoration on the affected bench. Automatic
+  recovery was verified offline.
 - **#67, #75, #76 navigation and entry unification:** legacy Studio entry
   points route through one signed-in workspace with stable task links and
   consistent navigation spacing/typography.
