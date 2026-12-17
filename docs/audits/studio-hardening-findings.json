@@ -329,7 +329,7 @@
       "fix_summary": "Studio-side episode identity and linkage closed 2026-12-17: GET /api/capture/episodes attaches a canonical sha256 revision over observable episode fields (episode_id, saved_at, index, task, frames, duration_s, excluded, note); PATCH/DELETE require If-Match and reject missing (HTTP 428 CAPTURE_EPISODE_REVISION_REQUIRED) or stale (HTTP 409 CAPTURE_EPISODE_CHANGED) revisions before any upstream mutation, closing the list-renumbering race. The episode table displays upstream quality or 未评估 when absent and an optional export_manifest reference. Upstream piper_web.py still uses list indices and publishes no stable id/quality/manifest; that external gap is explicit.",
       "tests": "backend/tests/test_capture_web.py (10 tests, including missing/stale/renumber If-Match cases); frontend/e2e/accessibility.spec.ts (capture workbench page); docs/CAPTURE.md",
       "test_run": "2026-12-17: backend/tests/test_capture_web.py 10 passed; full backend suite 498 passed / 2 skipped; frontend unit 35 passed; accessibility 18 passed; repository gate 17 passed.",
-      "commit": "1.0.0-rc fresh branch base 63ec7e2 + 1.0.0 changes (SHA recorded in follow-up commit)",
+      "commit": "58ea1b1",
       "external_dependency": "Operator-side capture service v1 still exposes list indices only and no stable episode_id/saved_at, quality report or export manifest.",
       "remaining_risk": "Studio revision checks close the renumbering race and never invent quality, but upstream stable identity, quality assessment and export-manifest generation remain an external dependency; unsupported fields display 未评估/unavailable."
     },
@@ -356,7 +356,7 @@
       "fix_summary": "Replay module split closed 2026-12-17: extracted policy/lease constants, preview tokens, capture guard, admission projection, smoke/pose planning, status probe, operations/recovery/lease release and trajectory file store into sibling modules. piper_replay_ops.py shrinks from ~2005 to ~1050 lines and keeps the gateway client, audit recording, lease reconciliation and validate/execute orchestration. Public imports and monkeypatch points preserved; behavior unchanged.",
       "tests": "backend/tests/test_piper_replay.py; backend/tests/test_piper_persistence.py; backend/tests/test_contract_schema.py",
       "test_run": "2026-12-17: targeted replay/persistence/schema tests 48 passed; full backend suite 498 passed / 2 skipped; repository gate 17 passed.",
-      "commit": "1.0.0-rc fresh branch base 63ec7e2 + 1.0.0 changes (SHA recorded in follow-up commit)",
+      "commit": "58ea1b1",
       "external_dependency": "",
       "remaining_risk": "The remaining ~1050-line operations module is cohesive (gateway client, audit, lease reconciliation, validate/execute orchestration) and covered by the replay suite; no correctness defect observed."
     },
@@ -485,7 +485,7 @@
       "fix_summary": "Accessibility and large-page layout audit closed 2026-12-17: added axe-core WCAG 2.0/2.1/2.2 A/AA scans on 15 main pages, skip-link keyboard focus transfer to #studio-main, event-timeline keyboard selection and 1280px/390px overflow checks (19 tests passed, including version-mismatch notice landmark). Fixed brand and device-sidebar label-content-name mismatches by removing overriding aria-labels, added skip link and focusable main, and shared textarea font/focus-visible styling. Existing ErrorBoundary, modal Escape/focus trap and keyboard event rows retained.",
       "tests": "frontend/e2e/accessibility.spec.ts (19 tests); frontend/e2e/dashboard.spec.ts; frontend/e2e/motion-flow.spec.ts; frontend/e2e/pose-takeover.spec.ts; frontend/src/components/ErrorBoundary.tsx; frontend/src/pages/devices/DeviceWorkspace.tsx; docs/audits/ACCESSIBILITY-AUDIT-20261217.md; evidence/20261217_accessibility_audit/README.md",
       "test_run": "2026-12-17: npx playwright test e2e/accessibility.spec.ts -> 19 passed (28.9s): 15 page axe scans zero violations, version-mismatch notice landmark scan, skip-link keyboard check, event-row keyboard check, 15 pages at 1280px/390px no overflow. Full mock E2E 47/47 passed; pose/task 4/4 passed; frontend unit 35 passed; production build OK (index 430.75 kB / 136.26 kB gzip).",
-      "commit": "1.0.0-rc fresh branch base 63ec7e2 + 1.0.0 changes (SHA recorded in follow-up commit)",
+      "commit": "58ea1b1",
       "external_dependency": "",
       "remaining_risk": "Automated axe-core scan in Chromium only; no manual NVDA/VoiceOver pass, Firefox/Safari, physical mobile device, AAA claim or VPAT/ACR. Deep modals/error states remain covered by existing E2E rather than manually re-certified; canvas/chart/thumbnail contrast is out of scope."
     },
