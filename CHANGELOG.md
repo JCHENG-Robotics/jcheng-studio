@@ -26,7 +26,14 @@ Tag `v1.0.0`; `jcheng-interfaces` v0.9.0 contract pin unchanged
   `THIRD_PARTY_NOTICES.md` covering the Python/npm inventory and the
   manufacturer-thumbnail carve-out.
 - Reviewer sign-off (`JerichoSwaine`) and License approval record in
-  `ACCEPTANCE.md` and `LICENSE-REVIEW.md`.
+  `ACCEPTANCE.md` and `LICENSE-REVIEW.md` (recorded repository-level
+  declarations; not independently verifiable in git).
+- PiPER review and DexHand feedback evidence sync (#73): review snapshots keep
+  PiPER capture metadata, structured joint mappings and evidence digests (offline
+  000003 index and two simulated Thor snapshot shapes); the DexHand feedback
+  re-arm watchdog's automatic recovery is verified offline, and manual feedback
+  restoration on the affected bench is recorded as a declared operator
+  observation (no bench evidence bundle in this repository).
 
 ### Changed
 
@@ -43,9 +50,12 @@ Tag `v1.0.0`; `jcheng-interfaces` v0.9.0 contract pin unchanged
 
 ### Fixed
 
-- ST-15, ST-16 and ST-22 closed (`FIXED_VERIFIED`) in the hardening findings
-  ledger; ST-15's upstream capture-service identity/quality limit remains
-  recorded as an external dependency.
+- ST-15, ST-16 and ST-22 marked `FIXED_VERIFIED` in the hardening findings
+  ledger: ST-15 is closed on the Studio side only (the upstream capture service
+  still exposes list indices and no quality/export manifest, recorded as an
+  open external dependency); ST-16 is a test-verified module split; ST-22 is
+  closed for the automated axe-core audit only (no manual screen-reader pass or
+  VPAT/ACR).
 
 ## [0.13.0] — 2026-12-16
 

@@ -111,15 +111,17 @@
 > 0.13.0 release (#82) are prepared from this tree; LAN activation and
 > deployment remain separate.
 >
-> 2026-12-17 1.0.0 release: ST-15 capture episode revision/If-Match guard and
-> quality/export display; ST-16 replay module split; ST-22 automated
+> 2026-12-17 1.0.0 release: ST-15 Studio-side capture episode revision/If-Match
+> guard and quality/export display (upstream capture service identity/quality
+> gap remains open); ST-16 verified replay module split; ST-22 automated
 > accessibility and large-page layout audit (axe-core on 15 pages, keyboard
-> skip/event-row checks, 1280px/390px overflow, version-mismatch notice landmark; 19 tests passed); CycloneDX
+> skip/event-row checks, 1280px/390px overflow, version-mismatch notice landmark; 19 tests passed; no manual screen-reader/VPAT pass); CycloneDX
 > SBOM, lock snapshot and SHA-256 checksums in [`release/1.0.0/`](release/1.0.0/SHA256SUMS);
 > MIT license approved (`Kewei (Jericho) Cheng`, 2026) with
 > [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); Reviewer sign-off
-> `JerichoSwaine` recorded in [`ACCEPTANCE.md`](ACCEPTANCE.md). Stable release
-> is built from the immutable `v1.0.0` tag.
+> `JerichoSwaine` recorded in [`ACCEPTANCE.md`](ACCEPTANCE.md) as a declaration.
+> Annotated tag `v1.0.0` resolves to release commit `fef50a6`; the committed
+> lock snapshot records `source.commit: null`.
 >
 > English canonical; the Chinese README is a translation.
 
@@ -137,32 +139,53 @@ The [Studio viewer](https://github.com/JCHENG-Robotics/jcheng-studio/pull/54) op
 
 ## Progress through 2026-12-17 — 1.0.0 release
 
-- **ST-15 closed (`FIXED_VERIFIED`).** Capture episode lists now carry a
-  canonical sha256 `revision`; `PATCH`/`DELETE` require `If-Match` and refuse a
-  missing (428) or stale (409) revision before reaching the operator-side
-  service, closing the list-renumbering race. Missing upstream quality is
-  shown as `未评估`; optional `quality` and `export_manifest` fields are shown
-  when the capture service supplies them. The upstream index-only API and
-  absent quality report remain an explicit external dependency.
-- **ST-16 closed (`FIXED_VERIFIED`).** `piper_replay_ops.py` was reduced from
-  ~2005 to ~1050 lines by extracting policy, preview tokens, capture guard,
-  admission, planning, status, recovery and trajectory storage modules while
-  keeping behavior and all replay tests unchanged.
-- **ST-22 closed (`FIXED_VERIFIED`).** Added `frontend/e2e/accessibility.spec.ts`
-  (axe-core WCAG A/AA on 15 pages, skip link, keyboard event-row selection,
-  1280px/390px overflow), fixed brand/sidebar accessible names and textarea
-  focus styling; audit record in
+- **ST-15 closed on the Studio side (`FIXED_VERIFIED`; upstream gap remains).**
+  Capture episode lists now carry a canonical sha256 `revision`;
+  `PATCH`/`DELETE` require `If-Match` and refuse a missing (428) or stale (409)
+  revision before reaching the operator-side service, closing the
+  list-renumbering race. Missing upstream quality is shown as `未评估`;
+  optional `quality` and `export_manifest` fields are shown when the capture
+  service supplies them. The upstream capture service still exposes list
+  indices only and publishes no stable episode id, quality report or export
+  manifest; that external dependency is recorded in the findings ledger and is
+  not closed by this release.
+- **ST-16 closed (`FIXED_VERIFIED`, refactor verified by tests).**
+  `piper_replay_ops.py` was reduced from ~2005 to ~1050 lines by extracting
+  policy, preview tokens, capture guard, admission, planning, status, recovery
+  and trajectory storage modules while keeping behavior and all replay tests
+  unchanged.
+- **ST-22 closed for the automated audit scope (`FIXED_VERIFIED`).** Added
+  `frontend/e2e/accessibility.spec.ts` (axe-core WCAG A/AA on 15 pages, skip
+  link, keyboard event-row selection, 1280px/390px overflow), fixed
+  brand/sidebar accessible names and textarea focus styling; audit record in
   [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md)
   and [`evidence/20261217_accessibility_audit/README.md`](evidence/20261217_accessibility_audit/README.md).
+  This is an automated Chromium scan only; no manual NVDA/VoiceOver pass,
+  Firefox/Safari run, physical mobile check or VPAT/ACR exists.
+- **PiPER review and DexHand feedback evidence (#73).** Review snapshots keep
+  PiPER capture metadata, structured joint mappings and evidence digests
+  (#72; checked against the offline 000003 index and two simulated Thor
+  snapshot shapes). The DexHand feedback re-arm watchdog (#71) re-sends the two
+  documented non-motion configuration frames after 3 s without `0x281`
+  feedback (at most once every 5 s, never while moving); automatic recovery was
+  verified offline. #73 records manual feedback restoration on the affected
+  bench as a **declared** operator observation: no bench evidence bundle is
+  committed to this repository.
 - **1.0 release integrity.** Generated `release/1.0.0/sbom.cdx.json`
   (CycloneDX 1.5), `release/1.0.0/lock-snapshot.yaml` and `SHA256SUMS`, with
-  `tools/studio/release_artifacts.py` generating and verifying them.
-- **License and Reviewer sign-off.** MIT license approved (`Kewei (Jericho)
-  Cheng`, 2026), `THIRD_PARTY_NOTICES.md` records the dependency inventory and
-  the manufacturer-thumbnail carve-out; ACCEPTANCE.md records Reviewer
-  `JerichoSwaine` and Operator `JerichoCheng` on 2026-12-17.
-- Offline verification: backend 498 passed / 2 skipped; frontend unit 35
-  passed; accessibility 19 passed; full mock E2E 47/47 plus pose/task 4/4; repository gate OK; SBOM/lock check OK.
+  `tools/studio/release_artifacts.py` generating and verifying them. Annotated
+  tag `v1.0.0` resolves to release commit `fef50a6` (remote tag object
+  `6728dc9`); the committed lock snapshot has `source.commit: null` because it
+  cannot contain the hash of its own commit.
+- **License and Reviewer sign-off (recorded as declarations).** MIT license
+  approved (`Kewei (Jericho) Cheng`, 2026), `THIRD_PARTY_NOTICES.md` records
+  the dependency inventory and the manufacturer-thumbnail carve-out;
+  ACCEPTANCE.md records Reviewer `JerichoSwaine` and Operator `JerichoCheng` on
+  2026-12-17. These are repository-level sign-off declarations, not
+  independently verifiable statements in git.
+- Offline verification (re-run 2026-12-17): backend 498 passed / 2 skipped;
+  frontend unit 35 passed; accessibility 19 passed; full mock E2E 47/47 plus
+  pose/task 4/4; repository gate OK (19 root tests); SBOM/lock check OK.
 
 ## Progress through 2026-12-16
 
@@ -555,7 +578,7 @@ domain.
 | Unified workbench styling; data-collection inventory removed; PiPER teaching page retired | Verified (L0/L1, 2026-12-11): production build passes; old links redirect and older backends' `teach` function is filtered | `frontend/src/workbench-theme.css`, `AppShell.tsx`, `devices/DeviceCatalog.tsx`; `frontend/src/App.tsx`; `backend/tests/test_devices.py` |
 | Data capture and review workbenches; capture targets; local ckw episode reviews | Verified (L1/L2, mock/offline, 2026-12-11): the backend test suite include the new capture/route coverage; the review store is a separate SQLite DB | `backend/app/api/ckw_review.py`, `adapters/capture_targets.py`; `frontend/src/features/dataset-qc/`; `docs/DATASET-QC-PREVIEW.md` |
 | PiPER X + DexHand021 S local workstation bridge | Verified (L1, mock/offline, 2026-12-11): fixed endpoint allowlist, same-origin command check, 4 KiB body bound, non-loopback read-only | `backend/app/workstation.py`; `frontend/src/pages/devices/PiperDexHandWorkstation.tsx`; `configs/devices/catalog.yaml`; `backend/tests/test_devices.py` |
-| PiPER X + DexHand021 S bench workstation service (#69, #71) | Bench-scoped hardware record in PR #69/#70 (2026-12-14 tested bench arm+hand motion); offline tests 37 passed (2026-12-16); no evidence bundle in this repository, production/other firmware unverified | `tools/workstation/workstation_service.py`; `tools/workstation/test_workstation_offline.py` |
+| PiPER X + DexHand021 S bench workstation service (#69, #71, #73) | Bench-scoped hardware record in PR #69/#70 (2026-12-14 tested bench arm+hand motion); #71 automatic feedback re-arm verified offline; #73 manual feedback restoration recorded as a declared bench observation; offline tests 37 passed (2026-12-16); no evidence bundle in this repository, production/other firmware unverified | `tools/workstation/workstation_service.py`; `tools/workstation/test_workstation_offline.py` |
 | 0.12.0 LAN capture intake, shared review, registration, audit and release validation (#74) | Verified (L1/L2, mock/offline, 2026-12-16); no physical motion, new recording or ecosystem deployment claimed | `backend/app/lan/`; `backend/app/dataset_review/`; `backend/app/review_intake/`; `tools/studio/lan_release.py`; `tests/test_lan_release.py`; [`docs/LAN_WORKBENCH.md`](docs/LAN_WORKBENCH.md) |
 | Studio navigation and entry unification (#67, #75, #76) | Verified (L0/L1, mock/offline, 2026-12-16); no hardware | `frontend/src/workbenchNavigation.ts`; `frontend/e2e/workbench.spec.ts`; `backend/tests/test_studio_entry.py` |
 | Supervised replay acceptance (ST-23) | Verified (L5, one supervised session on one follower arm, 2026-12-16): 8 s smoke `COMPLETED` / `bus_verified=true`; in-flight Studio stop `STOP_LATCHED` + `ABORTED`, sampled post-stop delta 0.0°, reset to `DISARMED`; software stop, not an e-stop | [`evidence/20261216_piper_replay_v013_hardware_acceptance/`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md); [`evidence/20261216_piper_replay_v013_acceptance/`](evidence/20261216_piper_replay_v013_acceptance/README.md) |

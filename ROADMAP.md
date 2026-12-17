@@ -145,21 +145,34 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 
 ## 2026-12-17 1.0.0 release
 
-- ST-15 closed: capture episode revision (`sha256`) + `If-Match` protection on
-  `PATCH`/`DELETE` (428 missing, 409 stale before upstream mutation), quality
-  display (`未评估` when absent) and optional export-manifest display.
-- ST-16 closed: `piper_replay_ops.py` reduced from ~2005 to ~1050 lines via
-  policy, preview, capture-guard, admission, planning, status, recovery and
-  trajectory-store modules; behavior unchanged.
-- ST-22 closed: axe-core WCAG A/AA audit on 15 pages, skip link, keyboard
-  event-row check, version-mismatch notice landmark and 1280px/390px layout checks (19 passed); accessible-name
-  and textarea focus fixes.
+- ST-15 closed on the Studio side (`FIXED_VERIFIED`): capture episode revision
+  (`sha256`) + `If-Match` protection on `PATCH`/`DELETE` (428 missing, 409
+  stale before upstream mutation), quality display (`未评估` when absent) and
+  optional export-manifest display. The upstream capture service still exposes
+  list indices only and has no stable id/quality/export manifest; that
+  external dependency remains open.
+- ST-16 closed (`FIXED_VERIFIED`): `piper_replay_ops.py` reduced from ~2005 to
+  ~1050 lines via policy, preview, capture-guard, admission, planning, status,
+  recovery and trajectory-store modules; behavior unchanged.
+- ST-22 closed for the automated audit scope (`FIXED_VERIFIED`): axe-core
+  WCAG A/AA audit on 15 pages, skip link, keyboard event-row check,
+  version-mismatch notice landmark and 1280px/390px layout checks (19 passed);
+  accessible-name and textarea focus fixes. No manual screen-reader pass,
+  Firefox/Safari/mobile run or VPAT/ACR exists.
+- PiPER review and DexHand feedback evidence (#73): review snapshots keep
+  PiPER capture metadata/joint mappings/evidence digests (#72, offline 000003
+  index and two simulated Thor snapshot shapes); the #71 feedback re-arm
+  watchdog is verified offline; manual feedback restoration on the affected
+  bench is recorded as a **declared** operator observation with no committed
+  evidence bundle.
 - Release integrity: `release/1.0.0/sbom.cdx.json` (CycloneDX 1.5, 196
   components), `release/1.0.0/lock-snapshot.yaml`, `SHA256SUMS`, generated and
-  verified by `tools/studio/release_artifacts.py`.
+  verified by `tools/studio/release_artifacts.py`. Annotated tag `v1.0.0`
+  resolves to release commit `fef50a6`; the committed lock snapshot records
+  `source.commit: null` because it cannot contain its own commit hash.
 - Governance: MIT license approved (`Kewei (Jericho) Cheng`, 2026),
-  `THIRD_PARTY_NOTICES.md` added, Reviewer `JerichoSwaine` sign-off recorded;
-  stable release built from immutable tag `v1.0.0`.
+  `THIRD_PARTY_NOTICES.md` added, Reviewer `JerichoSwaine` sign-off recorded as
+  a repository-level declaration.
 - Offline verification: backend 498 passed / 2 skipped; frontend unit 35;
   accessibility 19; mock E2E 47/47 plus pose/task 4/4; repository gate 19; SBOM/lock check OK.
 
@@ -203,9 +216,9 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | Playwright browser E2E (mock suite) | Verified (2026-12-11): 16/16 specs passed locally; no hardware or real gateway | `frontend/e2e/` |
 | Hardware acceptance | Complete (one supervised session, 2026-12-01) | `evidence/20261201_piper_m4/` |
 | 0.12.0 LAN capture intake, shared review, registration, audit and release validation | Complete, offline/mock (2026-12-16): no physical motion, new recording or ecosystem deployment claimed | `backend/app/lan/`; `backend/app/dataset_review/`; `backend/app/review_intake/`; `tools/studio/lan_release.py`; `tests/test_lan_release.py`; [`docs/LAN_WORKBENCH.md`](docs/LAN_WORKBENCH.md) |
-| PiPER X + DexHand021 S bench workstation service | Bench-scoped (2026-12-14 record in PR #69/#70; #71 feedback re-arm): 37 offline workstation tests pass; no evidence bundle in this repository; production/other firmware unverified | `tools/workstation/workstation_service.py`; `tools/workstation/test_workstation_offline.py` |
+| PiPER X + DexHand021 S bench workstation service | Bench-scoped (2026-12-14 record in PR #69/#70; #71 offline-verified feedback re-arm; #73 manual feedback restoration declared): 37 offline workstation tests pass; no evidence bundle in this repository; production/other firmware unverified | `tools/workstation/workstation_service.py`; `tools/workstation/test_workstation_offline.py` |
 | Supervised replay acceptance (ST-23) | Verified (L5, one supervised session on one follower arm, 2026-12-16): 8 s smoke `COMPLETED`/`bus_verified=true`; in-flight Studio stop `STOP_LATCHED` + `ABORTED`, sampled post-stop delta 0.0°, reset to `DISARMED`; software stop, not a physical e-stop | [`evidence/20261216_piper_replay_v013_hardware_acceptance/`](evidence/20261216_piper_replay_v013_hardware_acceptance/README.md); [`evidence/20261216_piper_replay_v013_acceptance/`](evidence/20261216_piper_replay_v013_acceptance/README.md) |
-| 1.0.0 accessibility, ST-15/ST-16/ST-22 closure and release artifacts | Complete, offline/mock (2026-12-17): accessibility 19 passed; backend 498 passed / 2 skipped; mock E2E 47/47 plus pose/task 4/4; SBOM/lock snapshot/checksums verified; license approved and Reviewer signed | [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md); [`evidence/20261217_accessibility_audit/README.md`](evidence/20261217_accessibility_audit/README.md); [`release/1.0.0/SHA256SUMS`](release/1.0.0/SHA256SUMS); [`ACCEPTANCE.md`](ACCEPTANCE.md) |
+| 1.0.0 accessibility, ST-15/ST-16/ST-22 Studio-side closure and release artifacts | Complete, offline/mock (2026-12-17): accessibility 19 passed; backend 498 passed / 2 skipped; mock E2E 47/47 plus pose/task 4/4; SBOM/lock snapshot/checksums verified; license approved and Reviewer sign-off recorded as declarations. ST-15 upstream capture identity/quality gap remains open; ST-22 is automated-only | [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md); [`evidence/20261217_accessibility_audit/README.md`](evidence/20261217_accessibility_audit/README.md); [`release/1.0.0/SHA256SUMS`](release/1.0.0/SHA256SUMS); [`ACCEPTANCE.md`](ACCEPTANCE.md) |
 
 ## Milestones
 
@@ -223,7 +236,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [capability.y
 | 0.10 | Device console router and PiPER capture surface | Complete, mock + first real capture session (2026-11-30) | `configs/consoles.yaml`, one logical backend per device, a single SPA, `/api/consoles` and a guarded `/api/active-device`; capture teach surface and writer guard; no device, lease or motion authority. `start_capture.sh` ran the real stack (host-port fix) | `backend/tests/test_console_router.py`, `test_capture_web.py`; `docs/DEVICE_WORKSPACES.md`, `docs/CAPTURE.md`; `evidence/20261130_piper_capture_session/` |
 | 0.11 (unreleased) | PiPER X one-click replay, registered poses, teach-episode export, stop measurement, Studio-requested lease, M2b timeout sizing and capture session | Partially verified (supervised runs, 2026-11-29/30) | One **执行回放** click requests a short-lived system lease, runs validate then execute (the system-issued phrase is passed internally) and releases the lease; the lease path ran on the real Orin gateway with one supervised 8 s smoke (`COMPLETED`, bus verified); the M2b intent path also requests an arm/gripper lease per intent and releases it, and its execute timeout is `max(timeout_s, duration_s + 10 s)` after the fixed 2 s timeout aborted the first real 3.0 s step mid-motion; the replay panel lives on `/devices/agilex.piper-x/joints`; registered poses plan a measured-to-pose trajectory and refuse to command on their own; an exported EP50 segment replayed to `COMPLETED` and a registered-pose arrival ran to `COMPLETED` with a bus-confirmed final target; a supervised stop latched `STOP_LATCHED`, aborted the replay and measured the unbraked post-stop motion outside the envelope; the first real capture session connected both cameras, recorded/edited/excluded episodes and converted with the expected kept set. The stop is not a hold; the system-side `measured_positions` defect remains, and the gateway-evidence defect is fixed in `jcheng-system` #69 | `backend/tests/test_piper_replay.py`, `test_devices.py`, `test_gateway_v1_intent.py`; `docs/PIPER_REPLAY.md`, `docs/CAPTURE.md`; `evidence/20261129_piper_teach_replay/`, `evidence/20261130_piper_pose_arrival/`, `evidence/20261130_piper_stop_measurement/`, `evidence/20261130_piper_auto_lease/`, `evidence/20261130_piper_capture_session/` |
 | M4 | Supervised hardware acceptance | Complete (one supervised session, 2026-12-01) | Every motion session is separately authorized; the system layer applies the lease, limits and stop latch; L5 evidence is recorded alongside the system layer's own. One authorized `joint1` step (Studio auto-lease, `COMPLETED`, bus verified) plus one system `motion` evidence record; the stop latch stayed armed but was not triggered | `evidence/20261201_piper_m4/` |
-| 1.0 | 1.0.0 release: hardening closure, accessibility audit, SBOM/lock snapshot, license and reviewer sign-off | Complete (2026-12-17) | ST-15/ST-16/ST-22 `FIXED_VERIFIED`; accessibility 19 passed; SBOM/lock snapshot/SHA256SUMS verified; MIT license + notices; Reviewer `JerichoSwaine` signed; stable build from immutable tag `v1.0.0` | [`ACCEPTANCE.md`](ACCEPTANCE.md); [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md); [`release/1.0.0/SHA256SUMS`](release/1.0.0/SHA256SUMS); [`LICENSE-REVIEW.md`](LICENSE-REVIEW.md) |
+| 1.0 | 1.0.0 release: Studio-side hardening closure, automated accessibility audit, SBOM/lock snapshot, license and reviewer sign-off | Complete, offline/mock (2026-12-17) | ST-15/ST-16/ST-22 `FIXED_VERIFIED` in the ledger with ST-15's upstream gap and ST-22's automated-only scope explicit; accessibility 19 passed; SBOM/lock snapshot/SHA256SUMS verified; MIT license + notices; Reviewer `JerichoSwaine` sign-off recorded; annotated tag `v1.0.0` resolves to release commit `fef50a6` | [`ACCEPTANCE.md`](ACCEPTANCE.md); [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md); [`release/1.0.0/SHA256SUMS`](release/1.0.0/SHA256SUMS); [`LICENSE-REVIEW.md`](LICENSE-REVIEW.md) |
 
 ## Next
 

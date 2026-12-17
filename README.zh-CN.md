@@ -63,29 +63,42 @@
 
 ## 进展（截至 2026-12-17）— 1.0.0 发布
 
-- **ST-15 关闭（`FIXED_VERIFIED`）。** 采集回合列表为每行附带基于可观察字段的
-  规范 sha256 `revision`；`PATCH`/`DELETE` 要求 `If-Match`，缺失（428）或过期
-  （409）的 revision 在到达操作侧服务前即被拒绝，封住列表重排竞态。上游未提供
-  质量时显示 `未评估`；上游提供 `quality`/`export_manifest` 时如实显示。上游按
-  列表索引且无质量报告仍作为明确的外部依赖记录。
-- **ST-16 关闭（`FIXED_VERIFIED`）。** 将 `piper_replay_ops.py` 从约 2005 行降至
-  约 1050 行，拆出策略、预览令牌、采集守卫、准入、规划、状态、恢复与轨迹存储
-  模块，行为与全部回放测试保持不变。
-- **ST-22 关闭（`FIXED_VERIFIED`）。** 新增
+- **ST-15 在 Studio 侧关闭（`FIXED_VERIFIED`；上游缺口仍存在）。** 采集回合列表为
+  每行附带基于可观察字段的规范 sha256 `revision`；`PATCH`/`DELETE` 要求
+  `If-Match`，缺失（428）或过期（409）的 revision 在到达操作侧服务前即被拒绝，
+  封住列表重排竞态。上游未提供质量时显示 `未评估`；上游提供
+  `quality`/`export_manifest` 时如实显示。上游采集服务仍只提供列表索引，没有
+  稳定的 episode id、质量报告或导出清单；该外部依赖已记录在 findings ledger 中，
+  并未随本版本关闭。
+- **ST-16 关闭（`FIXED_VERIFIED`，重构经测试验证）。** 将 `piper_replay_ops.py`
+  从约 2005 行降至约 1050 行，拆出策略、预览令牌、采集守卫、准入、规划、状态、
+  恢复与轨迹存储模块，行为与全部回放测试保持不变。
+- **ST-22 在自动化审计范围内关闭（`FIXED_VERIFIED`）。** 新增
   `frontend/e2e/accessibility.spec.ts`（axe-core 扫描 15 个页面的 WCAG A/AA、
   skip link、事件行键盘选择、1280px/390px 溢出），修复品牌/侧栏可访问名称与
   textarea 焦点样式；审计记录见
   [`docs/audits/ACCESSIBILITY-AUDIT-20261217.md`](docs/audits/ACCESSIBILITY-AUDIT-20261217.md)
   与 [`evidence/20261217_accessibility_audit/README.md`](evidence/20261217_accessibility_audit/README.md)。
+  该结果仅为 Chromium 自动化扫描，不包含 NVDA/VoiceOver 人工验证、Firefox/Safari、
+  实体移动设备或 VPAT/ACR。
+- **PiPER 审查与 DexHand 反馈证据（#73）。** 审查快照保留 PiPER 采集元数据、
+  结构化关节映射与证据摘要（#72；以离线 000003 索引和两个模拟 Thor 快照形状
+  核对）。DexHand 反馈重新武装看门狗（#71）在 3 秒未收到 `0x281` 反馈后重发两个
+  已记录的非运动配置帧（最多每 5 秒一次，运动期间不发送）；自动恢复已离线验证。
+  #73 记录了受影响台架上的人工反馈恢复，属于**声明性**操作员记录：本仓库未提交
+  台架证据包。
 - **1.0 发布完整性。** 生成 `release/1.0.0/sbom.cdx.json`（CycloneDX 1.5）、
   `release/1.0.0/lock-snapshot.yaml` 与 `SHA256SUMS`，由
-  `tools/studio/release_artifacts.py` 生成并校验。
-- **许可证与 Reviewer 签署。** MIT 许可证获批（版权 `Kewei (Jericho) Cheng`，
-  2026）；`THIRD_PARTY_NOTICES.md` 记录依赖清单与厂商缩略图排除项；
-  `ACCEPTANCE.md` 记录 Reviewer `JerichoSwaine` 与 Operator `JerichoCheng`，
-  日期 2026-12-17。
-- 离线验证：后端 498 通过 / 2 跳过；前端单测 35 通过；无障碍 19 通过；
-  mock E2E 47/47、pose/task 4/4 通过；仓库门禁通过；SBOM/锁快照校验通过。
+  `tools/studio/release_artifacts.py` 生成并校验。附注标签 `v1.0.0` 指向发布提交
+  `fef50a6`（远端标签对象 `6728dc9`）；已提交的锁快照中 `source.commit: null`，
+  因为它无法包含自身提交的哈希。
+- **许可证与 Reviewer 签署（记录为声明）。** MIT 许可证获批（版权
+  `Kewei (Jericho) Cheng`，2026）；`THIRD_PARTY_NOTICES.md` 记录依赖清单与厂商
+  缩略图排除项；`ACCEPTANCE.md` 记录 Reviewer `JerichoSwaine` 与 Operator
+  `JerichoCheng`，日期 2026-12-17。这些是仓库级签署声明，无法仅凭 git 独立验证。
+- 离线验证（2026-12-17 重新运行）：后端 498 通过 / 2 跳过；前端单测 35 通过；
+  无障碍 19 通过；mock E2E 47/47、pose/task 4/4 通过；仓库门禁通过（19 项根测试）；
+  SBOM/锁快照校验通过。
 
 ## 进展（截至 2026-12-16）
 
