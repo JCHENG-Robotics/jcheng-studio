@@ -25,11 +25,36 @@ def joints_payload(values):
     return b"".join(ws.encode_joint_deg(v).to_bytes(4, "big", signed=True) for v in values)
 
 
+class AllowAuthority:
+    """Fake System authority gate for tests that exercise the actuation path."""
+
+    def __init__(self):
+        self.calls = []
+
+    def authorize(self, action, payload=None):
+        self.calls.append(action)
+        return True
+
+
+class DenyAuthority:
+    def __init__(self):
+        self.calls = []
+
+    def authorize(self, action, payload=None):
+        self.calls.append(action)
+        return False
+
+
+_DEFAULT_AUTHORITY = object()
+
+
 class FakeWorkstation(ws.Workstation):
     """Echoes commanded joints back as measured, like a perfect tracker."""
 
-    def __init__(self, track=True, track_hand=None):
-        super().__init__("can0", "kcan4")
+    def __init__(self, track=True, track_hand=None, authority=_DEFAULT_AUTHORITY):
+        if authority is _DEFAULT_AUTHORITY:
+            authority = AllowAuthority()
+        super().__init__("can0", "kcan4", authority=authority)
         self.sent = []
         self.sent_hand = []
         self.pos = [10.0, 5.0, -5.0, 0.0, 0.0, -30.0]
@@ -137,6 +162,16 @@ class StateTests(unittest.TestCase):
         self.assertEqual(sent_ids[:5], [ws.CMD_MODE, *ws.CMD_JOINTS, ws.CMD_ENABLE])
         self.assertEqual(station.sent[0][1][:2], bytes([1, 1]))
         self.assertEqual(station.sent[4][1], bytes([0xFF, 0x02]))
+
+    def test_connect_refuses_faulted_arm_without_tx(self):
+        station = FakeWorkstation()
+        station.arm.frames[ws.STATUS_ID] = (time.monotonic(), status_frame(1, arm_status=2))
+        for can_id in ws.MOTOR_STATUS_IDS:
+            station.arm.frames[can_id] = (time.monotonic(), bytes([0, 0xE6, 0, 0x20, 0x1C, 0x40, 0, 0]))
+        with self.assertRaises(ws.MotionError) as ctx:
+            station.connect()
+        self.assertEqual(ctx.exception.reason, "ARM_FAULT")
+        self.assertEqual(station.sent, [])
 
 
 class PoseTests(unittest.TestCase):
@@ -267,7 +302,11 @@ class MotionTests(unittest.TestCase):
         self.connect(station)
         station.sent.clear()
         result = station.stop()
-        self.assertEqual(result["outcome"], "stopped")
+        self.assertEqual(result["outcome"], "stop_requested")
+        self.assertEqual(result["reason_code"], "HOLD_SENT")
+        self.assertTrue(result["accepted"])
+        self.assertFalse(result["hardware_stopped"])
+        self.assertEqual(result["hold"], {"arm": "sent", "hand": "sent"})
         self.assertEqual([can_id for can_id, _ in station.sent], list(ws.CMD_JOINTS))
         self.assertNotIn(ws.CMD_ENABLE, [can_id for can_id, _ in station.sent])
 
@@ -473,6 +512,205 @@ class MoreSafetyTests(unittest.TestCase):
             station.execute({"token": token})
         self.assertFalse(station.moving)
         self.assertTrue(station.status_payload()["ready"])
+
+
+class ToggleFailWorkstation(FakeWorkstation):
+    def __init__(self, authority=_DEFAULT_AUTHORITY):
+        super().__init__(authority=authority)
+        self.fail_arm = False
+        self.fail_hand = False
+
+    def send(self, can_id, payload):
+        if self.fail_arm and can_id in ws.CMD_JOINTS:
+            raise OSError("arm bus down")
+        super().send(can_id, payload)
+
+    def send_hand_finger(self, index, value):
+        if self.fail_hand:
+            raise OSError("hand bus down")
+        super().send_hand_finger(index, value)
+
+
+class AuthorityIsolationTests(unittest.TestCase):
+    def prime_feedback(self, station):
+        station.arm.frames[ws.STATUS_ID] = (time.monotonic(), status_frame(1))
+        for can_id in ws.MOTOR_STATUS_IDS:
+            station.arm.frames[can_id] = (time.monotonic(), bytes([0, 0xE6, 0, 0x20, 0x1C, 0x40, 0, 0]))
+
+    def test_no_authority_denies_actuation_with_zero_writes_and_keeps_reads(self):
+        station = FakeWorkstation(authority=None)
+        self.prime_feedback(station)
+
+        for action in (
+            lambda: station.connect(),
+            lambda: station.prepare({"angles": list(station.pos), "duration": 1}),
+            lambda: station.execute({"token": "x"}),
+        ):
+            with self.assertRaises(ws.MotionError) as ctx:
+                action()
+            self.assertEqual(ctx.exception.reason, "AUTHORITY_REQUIRED")
+
+        self.assertEqual(station.sent, [])
+        self.assertEqual(station.sent_hand, [])
+        self.assertFalse(station.connected)
+        state = station.state_payload()
+        self.assertEqual(state["arm"]["joints"], [round(v, 3) for v in station.pos])
+        status = station.status_payload()
+        self.assertTrue(status["read_only"])
+        self.assertFalse(status["actuation_enabled"])
+        self.assertFalse(status["mode_switch"])
+
+    def test_no_authority_base_tx_methods_fail_before_opening_sockets(self):
+        station = ws.Workstation("can0", "kcan4")
+        self.assertIsNone(station.arm_tx)
+        self.assertIsNone(station.hand_tx)
+        for action in (
+            lambda: station.send_joints([0.0] * 6),
+            lambda: station.send_hand_finger(0, 10.0),
+            lambda: station.clear_hand_error(),
+            lambda: station.rearm_hand(),
+        ):
+            with self.assertRaises(ws.MotionError) as ctx:
+                action()
+            self.assertEqual(ctx.exception.reason, "AUTHORITY_REQUIRED")
+        self.assertIsNone(station.arm_tx)
+        self.assertIsNone(station.hand_tx)
+        self.assertIn("error", station.state_payload()["arm"])
+
+    def test_start_without_authority_starts_only_readers(self):
+        station = ws.Workstation("can0", "kcan4")
+        started = []
+        station.arm.start = lambda: started.append("arm")
+        station.hand.start = lambda: started.append("hand")
+        station.start()
+        self.assertEqual(started, ["arm", "hand"])
+        self.assertIsNone(station.arm_tx)
+        self.assertIsNone(station.hand_tx)
+        self.assertFalse(station.connected)
+
+    def test_no_authority_stop_does_not_claim_stopped(self):
+        station = FakeWorkstation(authority=None)
+        result = station.stop()
+        self.assertEqual(result["outcome"], "idle")
+        self.assertEqual(result["reason_code"], "NOT_CONNECTED")
+        self.assertFalse(result["hardware_stopped"])
+        self.assertEqual(station.sent, [])
+        # Even if state were somehow marked connected, no TX may happen.
+        station.connected = True
+        result = station.stop()
+        self.assertEqual(result["outcome"], "stop_failed")
+        self.assertEqual(result["reason_code"], "HOLD_FAILED")
+        self.assertFalse(result["hardware_stopped"])
+        self.assertEqual(result["hold"], {"arm": "blocked", "hand": "blocked"})
+        self.assertEqual(station.sent, [])
+
+    def test_denied_authority_blocks_connect_prepare_execute_and_stop_hold(self):
+        authority = DenyAuthority()
+        station = FakeWorkstation(authority=authority)
+        self.prime_feedback(station)
+        with self.assertRaises(ws.MotionError) as ctx:
+            station.connect()
+        self.assertEqual(ctx.exception.reason, "AUTHORITY_DENIED")
+        self.assertEqual(station.sent, [])
+        self.assertFalse(station.connected)
+        station.connected = True
+        result = station.stop()
+        self.assertEqual(result["outcome"], "stop_failed")
+        self.assertEqual(result["reason_code"], "HOLD_FAILED")
+        self.assertFalse(result["hardware_stopped"])
+        self.assertEqual(result["hold"], {"arm": "blocked", "hand": "blocked"})
+        self.assertEqual(station.sent, [])
+        self.assertIn("stop", authority.calls)
+
+    def test_denied_authority_watchdog_sends_nothing(self):
+        authority = DenyAuthority()
+        station = FakeWorkstation(authority=authority)
+
+        class OneTick:
+            def __init__(self):
+                self.calls = 0
+
+            def wait(self, timeout):
+                self.calls += 1
+                return self.calls > 1
+
+            def set(self):
+                pass
+
+        station.stop_event = OneTick()
+        station.sent_hand.clear()
+        station.sent.clear()
+        station._hand_watchdog()
+        self.assertEqual(authority.calls, ["watchdog"])
+        self.assertEqual(station.sent_hand, [])
+        self.assertEqual(station.sent, [])
+
+    def test_stop_hold_failure_is_not_reported_as_stopped(self):
+        station = ToggleFailWorkstation()
+        self.prime_feedback(station)
+        station.connect()
+        station.sent.clear()
+        station.sent_hand.clear()
+        station.fail_arm = True
+        result = station.stop()
+        self.assertEqual(result["outcome"], "stop_failed")
+        self.assertEqual(result["reason_code"], "HOLD_FAILED")
+        self.assertTrue(result["requested"])
+        self.assertTrue(result["accepted"])
+        self.assertFalse(result["hardware_stopped"])
+        self.assertEqual(result["hold"], {"arm": "failed", "hand": "sent"})
+        self.assertTrue(result["errors"])
+        self.assertNotEqual(result["outcome"], "stopped")
+
+    def test_stop_missing_feedback_is_not_reported_as_stopped(self):
+        station = FakeWorkstation()
+        self.prime_feedback(station)
+        station.connect()
+        station.sent.clear()
+        station.measured = lambda: None
+        result = station.stop()
+        self.assertEqual(result["outcome"], "stop_failed")
+        self.assertEqual(result["reason_code"], "HOLD_FAILED")
+        self.assertFalse(result["hardware_stopped"])
+        self.assertEqual(result["hold"]["arm"], "no_feedback")
+        self.assertNotEqual(result["outcome"], "stopped")
+
+
+class HandlerStopTests(unittest.TestCase):
+    def test_http_stop_hold_failure_is_503_not_success(self):
+        import http.client
+        import threading
+        from http.server import ThreadingHTTPServer
+
+        station = ToggleFailWorkstation()
+        station.arm.frames[ws.STATUS_ID] = (time.monotonic(), status_frame(1))
+        for can_id in ws.MOTOR_STATUS_IDS:
+            station.arm.frames[can_id] = (time.monotonic(), bytes([0, 0xE6, 0, 0x20, 0x1C, 0x40, 0, 0]))
+        station.connect()
+        station.sent.clear()
+        station.fail_arm = True
+
+        class BoundHandler(ws.Handler):
+            workstation = station
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), BoundHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request("POST", "/api/motion/stop", "{}", {
+                "Origin": f"http://127.0.0.1:{port}",
+                "Content-Type": "application/json",
+            })
+            response = connection.getresponse()
+            body = json.loads(response.read())
+            self.assertEqual(response.status, 503)
+            self.assertEqual(body["outcome"], "stop_failed")
+            self.assertFalse(body["hardware_stopped"])
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 class OriginTests(unittest.TestCase):
