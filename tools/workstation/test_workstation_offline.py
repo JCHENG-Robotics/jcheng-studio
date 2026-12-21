@@ -622,6 +622,29 @@ class AuthorityIsolationTests(unittest.TestCase):
         self.assertEqual(station.sent, [])
         self.assertIn("stop", authority.calls)
 
+    def test_denied_authority_watchdog_sends_nothing(self):
+        authority = DenyAuthority()
+        station = FakeWorkstation(authority=authority)
+
+        class OneTick:
+            def __init__(self):
+                self.calls = 0
+
+            def wait(self, timeout):
+                self.calls += 1
+                return self.calls > 1
+
+            def set(self):
+                pass
+
+        station.stop_event = OneTick()
+        station.sent_hand.clear()
+        station.sent.clear()
+        station._hand_watchdog()
+        self.assertEqual(authority.calls, ["watchdog"])
+        self.assertEqual(station.sent_hand, [])
+        self.assertEqual(station.sent, [])
+
     def test_stop_hold_failure_is_not_reported_as_stopped(self):
         station = ToggleFailWorkstation()
         self.prime_feedback(station)

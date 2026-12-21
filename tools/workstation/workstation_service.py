@@ -437,6 +437,7 @@ class Workstation:
                 continue
             last_try = time.monotonic()
             try:
+                self._authorize("watchdog")
                 self.rearm_hand()
                 sys.stderr.write("hand watchdog: re-sent clear-error + auto-feedback\n")
             except (OSError, MotionError) as exc:
