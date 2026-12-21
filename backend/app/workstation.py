@@ -1,8 +1,16 @@
-"""Same-origin bridge to the local PiPER X / DexHand control service."""
+"""Same-origin bridge to the local PiPER X / DexHand control service.
+
+Read-only observation and the safety stop proxy are available by default. The
+actuation actions (``connect``/``move``) fail closed unless a deployment injects
+a System authority gate (``register_workstation(..., authority=...)``); the
+local page lease below is only a UI concurrency lock and is never motion
+authorization.
+"""
 import json
 from http.client import HTTPConnection, HTTPException
 from threading import Lock
 from time import sleep
+from typing import Any
 from uuid import UUID
 from urllib.parse import urlencode
 
@@ -16,17 +24,51 @@ from .safety.lease import LeaseConflict, LeaseManager
 READ = {"state": "/api/state", "status": "/api/motion/status"}
 ACTIONS = frozenset({"connect", "heartbeat", "release", "move", "stop",
                         "pose_save", "pose_delete"})
+ACTUATION_ACTIONS = frozenset({"connect", "move"})
 TTL_S = 90  # 2026-12-14: the page heartbeats every 10 s; 12 s expired under
 # background-tab timer throttling, which forced a re-connect after every move.
 GATEWAY_RATE_WINDOW_S = 1.1
 CAMERAS = frozenset({"rgb", "depth", "ir", "usb"})
 
 
-def register_workstation(app: FastAPI, port: int | None) -> None:
+def register_workstation(
+    app: FastAPI,
+    port: int | None,
+    *,
+    authority: Any = None,
+) -> None:
     """Register only device-scoped operations, never a generic proxy."""
     prefix = "/api/router/workstation"
     leases = LeaseManager()
     operation = Lock()
+
+    def authorize_motion(action: str, payload: dict) -> None:
+        """Fail closed unless the injected System authority gate approves."""
+        if authority is None:
+            raise ServiceError(
+                "WORKSTATION_AUTHORITY_REQUIRED",
+                "本机工作站尚未接入系统运动权威，当前仅支持只读观测",
+                status_code=403,
+            )
+        try:
+            if hasattr(authority, "authorize"):
+                allowed = authority.authorize(action, payload)
+            elif callable(authority):
+                allowed = authority(action, payload)
+            else:
+                allowed = False
+        except Exception as exc:  # noqa: BLE001 - authority failure must deny
+            raise ServiceError(
+                "WORKSTATION_AUTHORITY_DENIED",
+                "系统运动权威校验失败",
+                status_code=403,
+            ) from exc
+        if allowed is not True:
+            raise ServiceError(
+                "WORKSTATION_AUTHORITY_DENIED",
+                "系统运动权威未授权该操作",
+                status_code=403,
+            )
 
     def forward(path: str, body: bytes | None = None) -> Response:
         if port is None:
@@ -110,6 +152,24 @@ def register_workstation(app: FastAPI, port: int | None) -> None:
             raise ServiceError("WORKSTATION_PAYLOAD", "工作站请求过长", status_code=413)
         return forward("/api/motion/" + action, body)
 
+    def stop_failure(response: Response) -> str | None:
+        """Never report a failed stop as success."""
+        if response.status_code != 200:
+            return f"HTTP {response.status_code}"
+        try:
+            payload = json.loads(response.body)
+        except (TypeError, ValueError):
+            return "工作站停止响应格式无效"
+        if not isinstance(payload, dict):
+            return "工作站停止响应格式无效"
+        outcome = payload.get("outcome")
+        reason = payload.get("reason_code")
+        if payload.get("accepted") is False or outcome in {"stop_failed", "failed", "rejected"}:
+            return f"{outcome or 'failed'}: {reason or ''}".strip(": ")
+        if reason == "HOLD_FAILED":
+            return f"{outcome or 'failed'}: {reason}"
+        return None
+
     @app.post(prefix + "/{action}", response_model=None)
     def command(action: str, payload: dict, request: Request) -> Response | dict:
         if action not in ACTIONS:
@@ -120,8 +180,18 @@ def register_workstation(app: FastAPI, port: int | None) -> None:
         # layer (default ports and reverse proxies compare correctly).
         if not _same_origin(request):
             raise ServiceError("WORKSTATION_ORIGIN", "操作须来自 Studio 同源页面", status_code=403)
+        if action in ACTUATION_ACTIONS:
+            authorize_motion(action, payload)
         if action == "stop":
-            return submit("stop", {})
+            response = submit("stop", {})
+            failure = stop_failure(response)
+            if failure is not None:
+                raise ServiceError(
+                    "WORKSTATION_STOP_FAILED",
+                    f"工作站停止失败：{failure}",
+                    status_code=502,
+                )
+            return response
         if action in {"pose_save", "pose_delete"}:
             # Shared pose presets: a loopback JSON store, no lease needed.
             return submit(action, payload)

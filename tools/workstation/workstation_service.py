@@ -3,8 +3,10 @@
 
 This is the upstream that jcheng-studio's ``/api/router/workstation`` proxy
 expects on 127.0.0.1:${JCHENG_WORKSTATION_PORT} (8792). It reads the arm and the
-hand from SocketCAN and, on an explicit connect, drives the arm's position
-targets.
+hand from SocketCAN for read-only observation. It has no built-in CAN transmit
+path until a deployment injects a jcheng-system authority gate
+(``Workstation(..., authority=...)``); without one every actuation endpoint
+fails closed and no TX socket is opened.
 
 Contract (see the Studio release's app/workstation.py and
 frontend/src/pages/devices/PiperDexHandWorkstation.tsx):
@@ -14,7 +16,12 @@ frontend/src/pages/devices/PiperDexHandWorkstation.tsx):
     POST /api/motion/connect   -> {"mode": "CAN", "safety": {"state": "ARMED_IDLE"}}
     POST /api/motion/prepare   -> {"token": ...}
     POST /api/motion/execute   -> {"outcome": ..., "reason_code": ...}
-    POST /api/motion/stop      -> {"outcome": "stopped"}
+    POST /api/motion/stop      -> {"outcome": "stop_requested"|"stop_failed"|"idle", ...}
+
+Stop semantics: accepting a stop request (latching it and invalidating prepared
+tokens) is reported separately from transmitting hold frames. ``hardware_stopped``
+is never claimed true here because the service has no positive stop confirmation;
+a hold failure is reported as ``outcome: "stop_failed"`` and never as "stopped".
 
 Safety notes for this bench, from the audit records:
 
@@ -29,7 +36,9 @@ Safety notes for this bench, from the audit records:
   per-axis limits (fingers 0..75 deg, rotation 0..108 deg) and a 2 s settle
   check that reports HAND_NOT_TRACKING;
 * a malformed/short CAN frame is ignored (feedback reads return None) and can
-  never abort the stop/hold path.
+  never abort the stop/hold path;
+* raw CAN TX is disabled by default. There is no authority adapter in this
+  repository; actuation requires routing through jcheng-system authority.
 
 Run: python3 workstation_service.py --port 8792 --arm can0 --hand kcan4
 """
@@ -47,7 +56,7 @@ import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, Protocol
 
 # ---------------------------------------------------------------- CAN plumbing
 
@@ -247,6 +256,17 @@ class MotionError(RuntimeError):
         self.reason = reason
 
 
+class AuthorityGate(Protocol):
+    """Fail-closed hook for a jcheng-system authority adapter.
+
+    The deployment supplies an implementation that routes/validates the action
+    against the System authority (lease, deadman, limits, stop latch). The
+    default ``Workstation`` has no gate and therefore never transmits.
+    """
+
+    def authorize(self, action: str, payload: dict[str, Any] | None = None) -> bool: ...
+
+
 def _load_pose_file(path: str) -> list[dict[str, Any]]:
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -289,7 +309,8 @@ def _write_pose_file(path: str, poses: list[dict[str, Any]]) -> None:
 
 
 class Workstation:
-    def __init__(self, arm_if: str, hand_if: str) -> None:
+    def __init__(self, arm_if: str, hand_if: str, *, authority: Any = None) -> None:
+        self.authority = authority
         self.stop_event = threading.Event()
         self.arm = BusReader(arm_if, fd=False, stop=self.stop_event)
         self.hand = BusReader(hand_if, fd=True, stop=self.stop_event)
@@ -316,17 +337,60 @@ class Workstation:
         self.poses_lock = threading.Lock()
         self.saved_poses = _load_pose_file(self.poses_path)
 
+    @property
+    def actuation_enabled(self) -> bool:
+        """True only when a deployment supplied a System authority gate."""
+        return self.authority is not None
+
+    def _authorize(self, action: str, payload: dict[str, Any] | None = None) -> None:
+        """Fail closed unless the injected System authority gate approves."""
+        gate = self.authority
+        if gate is None:
+            raise MotionError(
+                "rejected", "AUTHORITY_REQUIRED",
+                "未接入 jcheng-system 运动权威，工作站当前仅只读")
+        try:
+            if hasattr(gate, "authorize"):
+                allowed = gate.authorize(action, payload)
+            elif callable(gate):
+                allowed = gate(action, payload)
+            else:
+                raise MotionError("rejected", "AUTHORITY_DENIED", "运动权威适配器无效")
+        except MotionError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - authority failure must deny
+            raise MotionError(
+                "rejected", "AUTHORITY_DENIED", f"系统运动权威校验失败: {exc}") from exc
+        if allowed is not True:
+            raise MotionError("rejected", "AUTHORITY_DENIED", "系统运动权威未授权该操作")
+
+    def _ensure_tx(self) -> None:
+        """Open SocketCAN TX sockets lazily; never without a System gate."""
+        if self.authority is None:
+            raise MotionError(
+                "rejected", "AUTHORITY_REQUIRED",
+                "未接入 jcheng-system 运动权威，工作站当前仅只读")
+        if self.arm_tx is None:
+            sock = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
+            sock.bind((self.arm.interface,))
+            sock.settimeout(0.2)
+            self.arm_tx = sock
+        if self.hand_tx is None:
+            sock = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
+            sock.setsockopt(SOL_CAN_RAW, CAN_RAW_FD_FRAMES, 1)
+            sock.bind((self.hand.interface,))
+            sock.settimeout(0.2)
+            self.hand_tx = sock
+
     # -- lifecycle ---------------------------------------------------------
     def start(self) -> None:
         self.arm.start()
         self.hand.start()
-        self.arm_tx = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
-        self.arm_tx.bind((self.arm.interface,))
-        self.arm_tx.settimeout(0.2)
-        self.hand_tx = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
-        self.hand_tx.setsockopt(SOL_CAN_RAW, CAN_RAW_FD_FRAMES, 1)
-        self.hand_tx.bind((self.hand.interface,))
-        self.hand_tx.settimeout(0.2)
+        if self.authority is None:
+            sys.stderr.write("read-only: no System authority gate; CAN transmit disabled\n")
+            return
+        # The hand feedback re-arm watchdog transmits configuration frames, so
+        # it only exists when a System authority gate is configured.
         threading.Thread(target=self._hand_watchdog, daemon=True).start()
         # If the arm is already armed (CAN mode + drivers enabled), resume the
         # session instead of stranding the page after a service restart.
@@ -335,6 +399,10 @@ class Workstation:
             status = self.arm_status()
             if status is not None:
                 if status["ctrl_mode"] == CTRL_MODE_CAN and self.drivers_enabled():
+                    try:
+                        self._authorize("connect")
+                    except MotionError:
+                        break
                     with self.state_lock:
                         self.connected = True
                     sys.stderr.write("resumed: arm already in CAN mode with drivers enabled\n")
@@ -371,7 +439,7 @@ class Workstation:
             try:
                 self.rearm_hand()
                 sys.stderr.write("hand watchdog: re-sent clear-error + auto-feedback\n")
-            except OSError as exc:
+            except (OSError, MotionError) as exc:
                 sys.stderr.write(f"hand watchdog: {exc}\n")
 
     # -- feedback ----------------------------------------------------------
@@ -418,6 +486,7 @@ class Workstation:
 
     # -- command tx --------------------------------------------------------
     def send(self, can_id: int, payload: bytes) -> None:
+        self._ensure_tx()
         if self.arm_tx is None:
             raise MotionError("failed", "NO_BUS", "CAN 发送套接字未打开")
         with self.tx_lock:
@@ -436,6 +505,7 @@ class Workstation:
         silently drops most of a back-to-back burst (observed on the bench
         2026-12-14), which is why the ramp feeds one finger per arm tick.
         """
+        self._ensure_tx()
         if self.hand_tx is None:
             raise MotionError("failed", "NO_HAND_BUS", "手部 CAN 发送套接字未打开")
         finger_id = HAND_FINGERS[index]
@@ -450,8 +520,9 @@ class Workstation:
             self.hand_tx.send(frame)
 
     def _send_hand_config(self, payload: bytes) -> None:
+        self._ensure_tx()
         if self.hand_tx is None:
-            return
+            raise MotionError("failed", "NO_HAND_BUS", "手部 CAN 发送套接字未打开")
         frame = struct.pack("=IBBBB64s", 0x001, len(payload), 0x01, 0, 0,
                             payload.ljust(64, b"\x00"))
         with self.hand_tx_lock:
@@ -476,31 +547,60 @@ class Workstation:
             time.sleep(HAND_FRAME_GAP_S)
         return True
 
-    def hold_now(self) -> None:
+    def hold_now(self) -> dict[str, Any]:
         """Freeze arm and hand at the measured pose; never disable the motors.
 
-        Best-effort and serialized with the motion loop's sends; a short or
-        missing feedback frame skips that half of the hold instead of raising.
+        Serialized with the motion loop's sends. Returns a per-half status
+        (``sent``, ``failed``, ``no_feedback``, ``blocked``) so stop() can
+        distinguish a transmitted hold from a failed one instead of claiming
+        the hardware stopped.
         """
+        result: dict[str, Any] = {"arm": "skipped", "hand": "skipped", "errors": []}
+        if self.authority is None:
+            result["arm"] = "blocked"
+            result["hand"] = "blocked"
+            result["errors"].append("AUTHORITY_REQUIRED")
+            return result
+        try:
+            self._authorize("stop")
+        except MotionError as exc:
+            result["arm"] = "blocked"
+            result["hand"] = "blocked"
+            result["errors"].append(exc.reason)
+            return result
         with self.send_lock:
             measured = self.measured()
-            if measured is not None:
+            if measured is None:
+                result["arm"] = "no_feedback"
+                result["errors"].append("NO_JOINT_FEEDBACK")
+            else:
                 try:
                     self.send_joints(measured)
-                except (MotionError, OSError, ValueError):
-                    pass
+                    result["arm"] = "sent"
+                except (MotionError, OSError, ValueError) as exc:
+                    result["arm"] = "failed"
+                    result["errors"].append(f"arm: {exc}")
             hold = self.measured_hand_deg()
-            if hold is not None:
+            if hold is None:
+                result["hand"] = "no_feedback"
+                result["errors"].append("NO_HAND_FEEDBACK")
+            else:
                 try:
                     self.send_hand(hold)
-                except (MotionError, OSError, ValueError):
-                    pass
+                    result["hand"] = "sent"
+                except (MotionError, OSError, ValueError) as exc:
+                    result["hand"] = "failed"
+                    result["errors"].append(f"hand: {exc}")
+        return result
 
     # -- operations --------------------------------------------------------
     def connect(self) -> dict[str, Any]:
+        self._authorize("connect")
         status = self.arm_status()
         if status is None:
             raise MotionError("failed", "NO_ARM_FEEDBACK", "未收到 0x2A1 臂状态反馈")
+        if status["arm_status"] != 0 or status["err_code"] != 0:
+            raise MotionError("rejected", "ARM_FAULT", "臂状态异常，拒绝连接")
         measured = self.measured()
         if measured is None:
             raise MotionError("failed", "NO_JOINT_FEEDBACK", "未收到六轴实测角度")
@@ -545,7 +645,8 @@ class Workstation:
         # "no soft limit" and the service still rate-limits and aborts on faults.
         limits: list[list[float]] = []
         if not self.connected:
-            safety, reason = "IDLE", "未连接"
+            reason_text = ("只读观测：未接入系统运动权威" if self.authority is None else "未连接")
+            safety, reason = "IDLE", reason_text
         elif self.moving:
             safety, reason = "MOVING", "正在执行关节目标"
         elif status is None:
@@ -564,7 +665,7 @@ class Workstation:
             "stop": bool(self.moving),
             # The Studio only enables 连接设备 when the upstream confirms that a
             # controller-mode switch is allowed right now.
-            "mode_switch": bool(status is not None and not self.moving
+            "mode_switch": bool(self.actuation_enabled and status is not None and not self.moving
                                 and status["arm_status"] == 0 and status["err_code"] == 0),
             "safety": safety,
             "reason": reason,
@@ -575,6 +676,8 @@ class Workstation:
             "hand_deg": self.measured_hand_deg(),
             "connected": self.connected,
             "bus_voltage_v": self.bus_voltage(),
+            "read_only": not self.actuation_enabled,
+            "actuation_enabled": bool(self.actuation_enabled),
         }
 
     def state_payload(self) -> dict[str, Any]:
@@ -655,6 +758,7 @@ class Workstation:
 
     # -- motion ------------------------------------------------------------
     def prepare(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self._authorize("prepare", payload)
         if not self.connected:
             raise MotionError("rejected", "NOT_CONNECTED", "请先连接设备")
         if self.moving:
@@ -705,6 +809,7 @@ class Workstation:
                 "max_delta_deg": round(worst, 2), "hand": hand_target}
 
     def execute(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self._authorize("execute", payload)
         token = payload.get("token")
         with self.state_lock:
             entry = self.tokens.pop(token, None) if isinstance(token, str) else None
@@ -818,8 +923,9 @@ class Workstation:
             if reason == "STOPPED":
                 # A stop during settling may have left finger frames in flight;
                 # re-send the measured hold so those commands cannot win.
-                self.hold_now()
-                self.last_error = None
+                hold = self.hold_now()
+                hold_ok = hold.get("arm") == "sent" and hold.get("hand") == "sent"
+                self.last_error = None if hold_ok else "HOLD_FAILED"
             elif reason != "COMPLETED":
                 self.last_error = reason
             else:
@@ -863,16 +969,38 @@ class Workstation:
             self.tokens.clear()
             self.last_error = None
         if not self.connected:
-            return {"outcome": "idle", "reason_code": "NOT_CONNECTED"}
+            return {
+                "requested": True,
+                "accepted": True,
+                "outcome": "idle",
+                "reason_code": "NOT_CONNECTED",
+                "hold": {"arm": "skipped", "hand": "skipped"},
+                "hardware_stopped": False,
+                "confirmation": "not_available",
+                "errors": [],
+            }
         # A stop freezes the arm where it is; disabling the motors would drop
-        # it. The hold is best-effort: a malformed frame must not turn a stop
-        # acknowledgement into an HTTP 500.
+        # it. The request is latched above; hold transmission is reported
+        # separately, and a failed hold is never reported as "stopped".
         try:
-            self.hold_now()
+            hold = self.hold_now()
         except Exception as exc:  # noqa: BLE001 - report, keep the stop latched
             sys.stderr.write(f"stop hold failed: {exc}\n")
-            return {"outcome": "stopped", "reason_code": "HOLD_FAILED", "error": str(exc)}
-        return {"outcome": "stopped", "reason_code": "HOLD_SENT"}
+            hold = {"arm": "failed", "hand": "failed", "errors": [str(exc)]}
+        hold_ok = hold.get("arm") == "sent" and hold.get("hand") == "sent"
+        if not hold_ok:
+            self.last_error = "HOLD_FAILED"
+            sys.stderr.write(f"stop hold failed: {hold}\n")
+        return {
+            "requested": True,
+            "accepted": True,
+            "outcome": "stop_requested" if hold_ok else "stop_failed",
+            "reason_code": "HOLD_SENT" if hold_ok else "HOLD_FAILED",
+            "hold": {"arm": hold.get("arm"), "hand": hold.get("hand")},
+            "hardware_stopped": False,
+            "confirmation": "not_available",
+            "errors": list(hold.get("errors") or []),
+        }
 
 
 # ------------------------------------------------------------------ HTTP layer
@@ -939,7 +1067,9 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/motion/execute":
                 self._json(200, ws.execute(payload))
             elif self.path == "/api/motion/stop":
-                self._json(200, ws.stop())
+                result = ws.stop()
+                code = 200 if result.get("outcome") in {"stop_requested", "idle"} else 503
+                self._json(code, result)
             elif self.path == "/api/motion/pose_save":
                 self._json(200, ws.pose_save(payload))
             elif self.path == "/api/motion/pose_delete":
