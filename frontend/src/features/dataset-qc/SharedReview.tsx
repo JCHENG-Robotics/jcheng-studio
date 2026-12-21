@@ -7,6 +7,10 @@ import { stages } from "./Intake";
 import { shortDate } from "./operations";
 import { HttpError, httpRequest } from "../../api/http";
 import { Panel, Submit } from "./ui";
+import {
+  filterSnapshotEpisodes, snapshotExclusionLabels, snapshotReasonBadges,
+  snapshotStatusLabels, type ReviewSnapshot,
+} from "./snapshotView";
 
 export type SharedPage = Exclude<WorkbenchDestination, "services" | "home" | "capture" | "batches" | "devices">;
 export const sharedPages: Array<{ id: SharedPage; label: string }> = [
@@ -588,6 +592,72 @@ function Accounts({ state, mutate, busy }: { state: ReviewState; mutate: Mutate;
   </Panel>;
 }
 
+function SnapshotPanel({ snapshot, dataset, state, open }: {
+  snapshot: ReviewSnapshot; dataset: string; state: ReviewState; open: (id?: number) => void;
+}) {
+  const [reason, setReason] = useState("all");
+  const [query, setQuery] = useState("");
+  const reasons = snapshotReasonBadges(snapshot);
+  const rows = filterSnapshotEpisodes(snapshot.episodes, reason, query);
+  const frames = new Set(state.frameEpisodes.map(row => row.episode));
+  const stale = Boolean(state.registration?.revision && snapshot.catalog_revision &&
+    state.registration.revision !== snapshot.catalog_revision);
+  const mismatch = snapshot.counts.candidates !== state.candidates;
+  return <Panel title="批次审核快照">
+    <div className="qc-ops-body qc-ops-form">
+      <p>
+        数据版本 <code>{snapshot.catalog_revision ?? "未登记"}</code> · 更新于 {shortDate(snapshot.generated_at)}
+        {snapshot.source_batches.length ? ` · 源批次 ${snapshot.source_batches.join("、")}` : ""}
+        {snapshot.batch_id ? ` · 目录批次 ${snapshot.batch_id}` : ""}
+      </p>
+      <p>
+        <strong>{snapshot.counts.total} 回合</strong> · 候选 {snapshot.counts.candidates} · 排除 {snapshot.counts.excluded}
+        {" · "}快照对账 {snapshot.reconciliation.consistent ? "一致" : "不一致"}
+      </p>
+      {stale && <p className="qc-alert" role="alert">快照目录版本与当前登记版本不同，请刷新后再操作。</p>}
+      {mismatch && <p className="qc-alert" role="alert">快照候选数与当前候选数不同：当前 {state.candidates} 条。</p>}
+      {reasons.length > 0 && <p>排除原因：{reasons.map(row =>
+        <span key={row.reason}>{row.label} {row.count}　</span>)}</p>}
+      <details><summary>数据版本、证据与快照摘要</summary>
+        <p>Learning 证据：{snapshot.evidence.status ?? "缺失"} · {snapshot.evidence.qualified ? "满足准入" : "不满足准入"}</p>
+        <p className="qc-hash">快照 SHA-256 <code>{snapshot.snapshot_sha256}</code></p>
+        <p className="qc-hash">Learning 源 SHA-256 <code>{snapshot.evidence.source_sha256 ?? "—"}</code></p>
+        <p className="qc-hash">Learning 报告 SHA-256 <code>{snapshot.evidence.report_sha256 ?? "—"}</code></p>
+      </details>
+    </div>
+    <div className="qc-ops-toolbar qc-ops-fields">
+      <label>异常筛选<select aria-label="异常筛选" value={reason} onChange={event => setReason(event.target.value)}>
+        <option value="all">全部回合（{snapshot.counts.total}）</option>
+        <option value="candidate">候选（{snapshot.counts.candidates}）</option>
+        {reasons.map(row => <option key={row.reason} value={row.reason}>{row.label}（{row.count}）</option>)}
+      </select></label>
+      <label>搜索<input type="search" value={query} onChange={event => setQuery(event.target.value)}
+        placeholder="回合、源回合或指纹" /></label>
+      <span>{rows.length} / {snapshot.counts.total} 回合</span>
+    </div>
+    <Table columns={["回合", "源回合", "帧数", "视角", "任务 / 版本", "结论", "状态", "排除原因", "操作"]}
+      empty="没有匹配的回合"
+      rows={rows.map(row => ({ key: row.episode, cells: [
+        episodeLabel(row.episode),
+        String(row.source_episode),
+        row.frames ?? "—",
+        row.views.join("、") || "—",
+        row.review_task == null ? "—" : `#${row.review_task} · v${row.review_version ?? "—"}`,
+        row.verdict ? (verdicts[row.verdict] ?? row.verdict) : "—",
+        snapshotStatusLabels[row.status] ?? row.status,
+        row.exclusion_reason ? (snapshotExclusionLabels[row.exclusion_reason] ?? row.exclusion_reason) : "候选",
+        <div className="qc-inline-actions">
+          {row.review_task != null && <button type="button" className="qc-ops-link"
+            onClick={() => open(row.review_task ?? undefined)}>查看回合</button>}
+          {frames.has(row.episode) && state.registration?.revision &&
+            <a href={reviewHref("frames", {
+              dataset, revision: state.registration.revision, episode: String(row.episode),
+            })}>定位帧</a>}
+        </div>,
+      ] }))} />
+  </Panel>;
+}
+
 export function SharedReview({ page, preferredDataset = "", standalone = false, query = new URLSearchParams(window.location.search) }: {
   page: SharedPage; preferredDataset?: string; standalone?: boolean; query?: URLSearchParams;
 }) {
@@ -598,6 +668,8 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
   const stateDataset = useRef("");
   const [dataset, setDataset] = useState(() => requested ?? (sessionStorage.getItem("studio-shared-dataset") || preferredDataset));
   const [state, setState] = useState<ReviewState>();
+  const [snapshot, setSnapshot] = useState<ReviewSnapshot>();
+  const [snapshotError, setSnapshotError] = useState("");
   const [status, setStatus] = useState<"loading" | "ready" | "login" | "error">("loading");
   const [notice, setNotice] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -671,6 +743,24 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
     return () => { controller.abort(); clearInterval(timer); };
   }, [refresh]);
   useEffect(() => { setSelected(undefined); }, [page]);
+  useEffect(() => { setSnapshot(undefined); setSnapshotError(""); }, [dataset, page]);
+  useEffect(() => {
+    if (status !== "ready" || !state || state.actor.role !== "manager" || !dataset ||
+        !["pool", "exports", "training", "dispatch"].includes(page)) {
+      return;
+    }
+    const controller = new AbortController();
+    void request<ReviewSnapshot>(`snapshot?${new URLSearchParams({ dataset })}`, undefined, controller.signal)
+      .then(value => {
+        if (!controller.signal.aborted) { setSnapshot(value); setSnapshotError(""); }
+      })
+      .catch(err => {
+        if (!controller.signal.aborted) {
+          setSnapshotError(err instanceof Error ? err.message : "无法读取批次快照");
+        }
+      });
+    return () => controller.abort();
+  }, [status, state, dataset, page]);
   async function mutate(action: string, fields: Record<string, unknown> = {}, message = "操作已保存") {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -772,6 +862,10 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
         {page === "catalog" && <WorkspaceCatalog datasets={state.datasets} gallery={query.get("gallery")} />}
         {page === "frames" && <Frames key={dataset} dataset={dataset} state={state} requested={query.get("episode")} />}
         {page === "dispatch" && <Dispatch key={dataset} state={state} mutate={mutate} busy={busy} open={openTask} />}
+        {manager && page === "pool" && snapshotError && !snapshot &&
+          <p className="qc-alert" role="alert">批次快照不可用：{snapshotError}</p>}
+        {manager && page === "pool" && snapshot &&
+          <SnapshotPanel snapshot={snapshot} dataset={dataset} state={state} open={openTask} />}
         {(page === "mine" || page === "pool") && <Panel title={page === "mine" ? "我的审核任务" : "人工质检任务池"}>
           <div className="qc-ops-toolbar qc-ops-fields">
             <label>任务范围<select aria-label="任务范围" value={filter} onChange={event => setFilter(event.target.value)}>
@@ -829,9 +923,18 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
           <Panel title="清单生成">
             <form className="qc-ops-body qc-ops-form" onSubmit={submitForm(data => {
               const scope = data.get("scope");
-              void mutate("export", { format: data.get("format"), scope }, scope === "training" ? "正式训练清单已生成" : "候选清单已生成");
+              void mutate("export", {
+                format: data.get("format"), scope,
+                ...(snapshot ? { snapshot: snapshot.snapshot_sha256 } : {}),
+              }, scope === "training" ? "正式训练清单已生成" : "候选清单已生成");
             })}>
               <p><strong>{state.candidates} 条可导出候选</strong> · {state.learning.qualified ? "当前版本可进行正式训练导出" : "正式训练导出已拦截"}</p>
+              {snapshot && <p>导出将绑定批次快照 <code>{snapshot.snapshot_sha256.slice(0, 12)}</code>
+                · 生成于 {shortDate(snapshot.generated_at)} · 候选 {snapshot.counts.candidates} 条</p>}
+              {snapshot && !snapshot.reconciliation.consistent &&
+                <p className="qc-alert" role="alert">快照对账不一致，暂时不能导出。</p>}
+              {snapshotError && !snapshot &&
+                <p className="qc-ops-note">未读取到批次快照（{snapshotError}），导出不会绑定快照版本。</p>}
               <LearningReceipt receipt={state.learning} />
               <label>导出范围<select aria-label="导出范围" name="scope">
                 <option value="candidates">训练候选清单</option>
@@ -839,10 +942,10 @@ export function SharedReview({ page, preferredDataset = "", standalone = false, 
               </select></label>
               <p>仅纳入当前版本中人工通过、结构检查通过且无待处理复审的回合。</p>
               <label>清单格式<select aria-label="清单格式" name="format"><option value="json">JSON</option><option value="csv">CSV</option><option value="jsonl">JSONL</option></select></label>
-              <Submit disabled={busy || !state.candidates}>生成并下载候选清单</Submit>
+              <Submit disabled={busy || !state.candidates || (!!snapshot && !snapshot.reconciliation.consistent)}>生成并下载候选清单</Submit>
             </form>
           </Panel>
-          <Panel title="导出记录">
+          <Panel title="导出记录（实际生成清单）">
             <Table columns={["清单", "范围", "格式", "回合数", "导出人", "时间", "下载"]} empty="尚未生成候选清单"
               rows={state.manifests.map(row => ({ key: row.id, cells: [`#${row.id}`, row.scope === "training" ? "正式训练" : "候选", row.format.toUpperCase(),
                 row.entries, row.actor, shortDate(row.at), <a href={`${api}download?id=${row.id}`} download>下载原清单</a>] }))} />
