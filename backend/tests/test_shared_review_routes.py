@@ -1,6 +1,6 @@
 """The shared review landing page must be reachable without a 404."""
 
-from app.dataset_review.lan_bridge import upstream_path, static_entry
+from app.dataset_review.lan_bridge import GET as BRIDGE_GET, upstream_path, static_entry
 from tools.serve_shared_review import local_path
 
 
@@ -20,3 +20,4 @@ def test_bridge_accepts_the_bare_prefix_and_serves_the_entry() -> None:
     assert not static_entry("/review-workbench/index.html")
     assert upstream_path("/review-workbench/") == "/review-workbench/shared.html"
     assert upstream_path("/review-workbench/shared.html") == "/review-workbench/shared.html"
+    assert "snapshot" in BRIDGE_GET

@@ -12,7 +12,7 @@ PORT = 4178
 PREFIX = "/review-workbench/"
 ASSET = re.compile(r"/review-workbench/assets/qc-preview-[A-Za-z0-9_-]+\.(?:js|css)")
 API = PREFIX + "api/shared-qc/"
-GET = {"capabilities", "state", "detail", "media", "download", "frame", "frame-media", "admission-source"}
+GET = {"capabilities", "state", "detail", "media", "download", "frame", "frame-media", "admission-source", "snapshot"}
 POST = {"login", "logout", "action"}
 
 

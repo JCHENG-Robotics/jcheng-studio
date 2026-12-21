@@ -273,6 +273,31 @@ def test_snapshot_fail_to_reconsideration_pending_keeps_latest_state(batch):
     assert current["counts"]["candidates"] == 0
 
 
+def test_snapshot_reads_one_consistent_database_state(batch, monkeypatch):
+    workflow, _, call, snapshot, dispatch, submit, reviewer = batch
+    dispatch()
+    task = submit(0)
+    original = workflow.entries
+    fired = []
+
+    def interleaved(db, info, learning):
+        entries = original(db, info, learning)
+        if not fired:
+            fired.append(True)
+            call("request", key=reviewer, task=task, note="并发复审请求")
+        return entries
+
+    monkeypatch.setattr(workflow, "entries", interleaved)
+    result = snapshot()
+    row = result["episodes"][0]
+    assert (row["status"], row["exclusion_reason"], row["review_version"]) == ("passed", None, 1)
+    assert result["counts"]["candidates"] == 1
+    assert result["reconciliation"]["consistent"]
+    requests = workflow.handle("state", session="", dataset=SNAPSHOT_DATASET,
+                               local=True, key="")["requests"]
+    assert requests[0]["status"] == "pending"
+
+
 def test_snapshot_approved_reconsideration_raises_new_queued_version(batch):
     workflow, _, call, snapshot, dispatch, submit, reviewer = batch
     dispatch()

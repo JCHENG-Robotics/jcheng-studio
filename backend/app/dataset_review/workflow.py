@@ -699,14 +699,22 @@ class Workflow:
             if operation == "snapshot":
                 if actor["role"] != "manager":
                     raise WorkflowError("需要质检主管权限", 403)
-                self.apply_scenarios(db, catalog)
-                info = catalog.get(dataset)
-                if not info:
-                    raise WorkflowError("请先选择已登记数据集", 404)
-                check = info.get("registration")
-                if check and check["issues"]:
-                    raise WorkflowError("共享索引未通过检查，请重新扫描后再操作", 409)
-                return self.snapshot(db, actor, info)
+                # Every SELECT for one snapshot must observe the same database state.
+                db.execute("BEGIN")
+                try:
+                    self.apply_scenarios(db, catalog)
+                    info = catalog.get(dataset)
+                    if not info:
+                        raise WorkflowError("请先选择已登记数据集", 404)
+                    check = info.get("registration")
+                    if check and check["issues"]:
+                        raise WorkflowError("共享索引未通过检查，请重新扫描后再操作", 409)
+                    result = self.snapshot(db, actor, info)
+                    db.commit()
+                    return result
+                except Exception:
+                    db.rollback()
+                    raise
             if operation == "state":
                 self.apply_scenarios(db, catalog)
                 return self.state(db, actor, catalog, dataset, session)
