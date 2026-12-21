@@ -391,6 +391,11 @@ class Workflow:
             if scope == "training" and not learning["qualified"]:
                 raise WorkflowError("当前批次没有通过且与原始数据版本一致的 Learning 核验，无法导出正式训练清单", 409)
             entries = self.entries(db, info, learning)
+            if body.get("snapshot") is not None:
+                expected = body["snapshot"]
+                current = self.snapshot(db, actor, info)
+                if not isinstance(expected, str) or expected != current["snapshot_sha256"]:
+                    raise WorkflowError("审核快照已过期，请重新生成后再导出", 409)
             if not entries:
                 raise WorkflowError("当前没有符合条件的审核候选")
             identity = db.execute("INSERT INTO manifest(actor,dataset,format,entries,payload,at,scope) VALUES(?,?,?,?,?,?,?)",
@@ -501,6 +506,116 @@ class Workflow:
             })
         return entries
 
+    @staticmethod
+    def snapshot_digest(document):
+        content = {key: value for key, value in document.items()
+                   if key not in {"generated_at", "generated_by", "snapshot_sha256"}}
+        return hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False,
+                                         separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+
+    def snapshot(self, db, actor, info):
+        learning = self.evidence.summary(info) if self.evidence else {"status": "missing", "qualified": False}
+        entries = self.entries(db, info, learning)
+        entry_tasks = {entry["review_task"]: entry for entry in entries}
+        evidence = {
+            "status": learning.get("status"), "qualified": bool(learning.get("qualified")),
+            "result": learning.get("result") if learning.get("status") == "current" else None,
+            "source_sha256": learning.get("sourceSha256") if learning.get("status") == "current" else None,
+            "report_sha256": learning.get("reportSha256") if learning.get("status") == "current" else None,
+        }
+        rows = db.execute("""
+            SELECT w.*, c.actor AS reviewed_by, c.verdict, c.reason, c.note AS review_note, c.at AS reviewed_at
+            FROM work w LEFT JOIN conclusion c ON c.task=w.id
+            WHERE w.dataset=? ORDER BY w.episode, w.version, w.id
+        """, (info["id"],)).fetchall()
+        tasks = {}
+        for row in rows:
+            tasks.setdefault(row["episode"], []).append(dict(row))
+        pending = {row["task"] for row in db.execute("""
+            SELECT r.task FROM reconsideration r JOIN work w ON r.task=w.id
+            WHERE r.status='pending' AND w.dataset=?
+        """, (info["id"],))}
+        episodes, exclusions, candidates = [], {}, 0
+        for identity in sorted(info["episodes"]):
+            episode = info["episodes"][identity]
+            related = tasks.get(identity, [])
+            matching = [task for task in related if task["fingerprint"] == episode["fingerprint"]]
+            stale = [task for task in related if task["fingerprint"] != episode["fingerprint"]]
+            latest = matching[-1] if matching else None
+            reasons = [] if info.get("scenario") else ["dataset_scenario_missing"]
+            entry, verdict = None, None
+            if latest is None:
+                status = "source_changed" if stale else "unreviewed"
+                reasons.insert(0, status)
+                if stale:
+                    reasons.append("stale_review_task")
+            else:
+                verdict = latest["verdict"]
+                entry = entry_tasks.get(latest["id"]) if verdict == "pass" else None
+                if latest["id"] in pending:
+                    status = "reconsideration_pending"
+                    reasons.insert(0, "reconsideration_pending")
+                elif latest["status"] != "done" or verdict is None:
+                    status = latest["status"] if latest["status"] in ("queued", "assigned") else "review_pending"
+                    reasons.insert(0, "review_pending")
+                elif verdict == "fail":
+                    status = "failed"
+                    reasons.insert(0, "review_failed")
+                elif verdict == "pending":
+                    status = "pending"
+                    reasons.insert(0, "verdict_pending")
+                elif entry is not None:
+                    status = "passed"
+                else:
+                    status = "passed"
+                    if episode.get("technical") == "fail":
+                        reasons.insert(0, "technical_failed")
+                    elif episode.get("technical") != "pass" and learning.get("status") != "current":
+                        reasons.insert(0, "technical_pending")
+                        reasons.append("learning_not_current")
+                    elif "dataset_scenario_missing" not in reasons:
+                        reasons.insert(0, "not_eligible")
+                if stale and "reconsideration_pending" not in reasons:
+                    reasons.append("stale_review_task")
+            if entry is not None:
+                reasons = []
+                candidates += 1
+            primary = reasons[0] if reasons else None
+            if primary:
+                exclusions[primary] = exclusions.get(primary, 0) + 1
+            episodes.append({
+                "episode": identity,
+                "source_batch": episode.get("sourceBatch") or episode.get("batchId") or info["id"],
+                "source_episode": episode.get("sourceId", episode.get("sourceEpisode", identity)),
+                "fingerprint": episode["fingerprint"], "frames": episode.get("frames"),
+                "views": sorted(episode.get("views") or {}),
+                "review_task": latest["id"] if latest else None,
+                "review_version": latest["version"] if latest else None,
+                "verdict": verdict, "status": status,
+                "reviewed_by": latest["reviewed_by"] if latest else None,
+                "reviewed_at": latest["reviewed_at"] if latest else None,
+                "exclusion_reason": primary, "exclusion_reasons": reasons,
+                "evidence": dict(evidence),
+            })
+        check = info.get("registration") or {}
+        document = {
+            "schema": "studio.review-snapshot.v1", "dataset": info["id"],
+            "scenario": info.get("scenario"), "task": info.get("task"),
+            "source": info.get("source"),
+            "source_batches": sorted({row["source_batch"] for row in episodes}),
+            "catalog_revision": check.get("revision"), "batch_id": check.get("batchId"),
+            "generated_at": timestamp(), "generated_by": actor["name"],
+            "evidence": dict(evidence),
+            "counts": {"total": len(episodes), "candidates": candidates,
+                       "excluded": len(episodes) - candidates,
+                       "exclusions": dict(sorted(exclusions.items()))},
+            "episodes": episodes, "candidates": entries,
+            "reconciliation": {"entries": len(entries), "snapshot_candidates": candidates,
+                               "consistent": len(entries) == candidates},
+        }
+        document["snapshot_sha256"] = self.snapshot_digest(document)
+        return document
+
     def download(self, db, actor, identity):
         if actor["role"] != "manager":
             raise WorkflowError("需要质检主管权限", 403)
@@ -581,6 +696,25 @@ class Workflow:
                 return result
             if operation == "detail":
                 return self.detail(db, actor, catalog, dataset, identity)
+            if operation == "snapshot":
+                if actor["role"] != "manager":
+                    raise WorkflowError("需要质检主管权限", 403)
+                # Every SELECT for one snapshot must observe the same database state.
+                db.execute("BEGIN")
+                try:
+                    self.apply_scenarios(db, catalog)
+                    info = catalog.get(dataset)
+                    if not info:
+                        raise WorkflowError("请先选择已登记数据集", 404)
+                    check = info.get("registration")
+                    if check and check["issues"]:
+                        raise WorkflowError("共享索引未通过检查，请重新扫描后再操作", 409)
+                    result = self.snapshot(db, actor, info)
+                    db.commit()
+                    return result
+                except Exception:
+                    db.rollback()
+                    raise
             if operation == "state":
                 self.apply_scenarios(db, catalog)
                 return self.state(db, actor, catalog, dataset, session)

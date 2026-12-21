@@ -184,10 +184,10 @@ def serve(handler, database, groups, preview, *, post=False, evidence=None):
             handler.end_headers()
             handler.wfile.write(content)
             return
-        if operation not in {"state", "detail", "media"}:
+        if operation not in {"state", "detail", "media", "snapshot"}:
             raise WorkflowError("接口不存在", 404)
         dataset = query.get("dataset", "")
-        identity = int(query["id"]) if operation != "state" else None
+        identity = int(query["id"]) if operation not in {"state", "snapshot"} else None
         result = workflow.handle("detail" if operation == "media" else operation,
                                  key=key, local=local, session=session, dataset=dataset, identity=identity)
         if operation == "media":

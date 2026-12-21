@@ -153,3 +153,201 @@ def test_capture_account_does_not_receive_formal_work(review):
     manager = call("person", name="主管", role="manager")["key"]
     with pytest.raises(WorkflowError, match="本机管理员"):
         call("person", key=manager, name="主管", role="manager")
+
+
+SNAPSHOT_DATASET = "share38:source:task"
+SNAPSHOT_CAMERA = "observation.images.top"
+
+
+class SnapshotEvidence:
+    def summary(self, info):
+        return {"qualified": True, "status": "current", "result": "pass",
+                "sourceSha256": "c" * 64, "reportSha256": "d" * 64}
+
+    def index(self, dataset):
+        return None
+
+
+@pytest.fixture
+def batch(tmp_path):
+    def episode(number):
+        frames = 4 + number
+        return {
+            "id": number, "fingerprint": f"{number:02d}" + "a" * 62,
+            "technical": "pass", "frames": frames,
+            "sourceBatch": "src-1", "sourceEpisode": 10 + number, "batchId": "src-1",
+            "views": {SNAPSHOT_CAMERA: {
+                "path": f"/source/videos/{SNAPSHOT_CAMERA}/clip.mp4",
+                "start": 0.0, "end": frames / 10, "fileStat": [100, 1]}},
+        }
+
+    catalog = [{"id": SNAPSHOT_DATASET, "sharedSource": True, "scenario": "lab",
+                "task": "tray", "source": "/source",
+                "episodes": [episode(0), episode(1)]}]
+    workflow = Workflow(tmp_path / "test.sqlite3", lambda: catalog)
+
+    def call(action, key="", local=True, tab="manager", **fields):
+        return workflow.handle("action", session=tab, dataset=SNAPSHOT_DATASET,
+                               local=local, key=key, body={"action": action, **fields})
+
+    def snapshot(key="", local=True):
+        return workflow.handle("snapshot", session="", dataset=SNAPSHOT_DATASET,
+                               key=key, local=local)
+
+    def dispatch():
+        call("plan", batch="src-1", mode="full", scope="all")
+        call("assign", batch="src-1", people=["审核甲"])
+
+    def submit(episode, verdict="pass", note="记录", reason=""):
+        tasks = workflow.handle("state", local=True, key="", session="",
+                                dataset=SNAPSHOT_DATASET)["tasks"]
+        task = next(row for row in tasks if row["episode"] == episode
+                    and row["current"] and row["status"] == "assigned")
+        call("claim", key=reviewer, task=task["id"])
+        call("submit", key=reviewer, task=task["id"], verdict=verdict, note=note, reason=reason)
+        return task["id"]
+
+    reviewer = call("person", name="审核甲", role="reviewer")["key"]
+    return workflow, catalog, call, snapshot, dispatch, submit, reviewer
+
+
+def test_snapshot_keeps_unreviewed_rows_and_tracks_pending_to_pass(batch):
+    workflow, catalog, call, snapshot, dispatch, submit, reviewer = batch
+    workflow.evidence = SnapshotEvidence()
+    before = snapshot()
+    assert before["schema"] == "studio.review-snapshot.v1"
+    assert before["source_batches"] == ["src-1"] and before["catalog_revision"]
+    assert before["counts"]["total"] == 2 and before["counts"]["candidates"] == 0
+    assert [(row["episode"], row["status"], row["exclusion_reason"]) for row in before["episodes"]] == [
+        (0, "unreviewed", "unreviewed"), (1, "unreviewed", "unreviewed")]
+    assert before["reconciliation"] == {"entries": 0, "snapshot_candidates": 0, "consistent": True}
+    with pytest.raises(WorkflowError, match="主管权限"):
+        snapshot(key=reviewer, local=False)
+
+    dispatch()
+    task = submit(0)
+    after = snapshot()
+    assert after["snapshot_sha256"] != before["snapshot_sha256"]
+    rows = {row["episode"]: row for row in after["episodes"]}
+    assert rows[0]["status"] == "passed" and rows[0]["exclusion_reason"] is None
+    assert rows[0]["review_task"] == task and rows[0]["review_version"] == 1
+    assert rows[0]["frames"] == 4 and rows[0]["views"] == [SNAPSHOT_CAMERA]
+    assert rows[0]["evidence"]["source_sha256"] == "c" * 64
+    assert rows[1]["status"] == "assigned" and rows[1]["exclusion_reason"] == "review_pending"
+    assert after["counts"] == {"total": 2, "candidates": 1, "excluded": 1,
+                               "exclusions": {"review_pending": 1}}
+    assert after["reconciliation"] == {"entries": 1, "snapshot_candidates": 1, "consistent": True}
+    assert [entry["episode"] for entry in after["candidates"]] == [0]
+    assert after["candidates"][0]["review_task"] == task
+
+
+def test_snapshot_pass_to_reconsideration_pending_excluded(batch):
+    _, _, call, snapshot, dispatch, submit, reviewer = batch
+    dispatch()
+    task = submit(0)
+    assert snapshot()["counts"]["candidates"] == 1
+    call("request", key=reviewer, task=task, note="复核")
+    current = snapshot()
+    row = current["episodes"][0]
+    assert (row["status"], row["verdict"], row["exclusion_reason"]) == (
+        "reconsideration_pending", "pass", "reconsideration_pending")
+    assert row["review_task"] == task and row["review_version"] == 1
+    assert current["counts"]["candidates"] == 0
+    assert current["counts"]["exclusions"]["reconsideration_pending"] == 1
+    assert current["reconciliation"]["consistent"] and current["candidates"] == []
+
+
+def test_snapshot_fail_to_reconsideration_pending_keeps_latest_state(batch):
+    _, _, call, snapshot, dispatch, submit, reviewer = batch
+    dispatch()
+    task = submit(0, verdict="fail", note="动作异常", reason="MOTION")
+    failed = snapshot()["episodes"][0]
+    assert (failed["status"], failed["verdict"], failed["exclusion_reason"]) == (
+        "failed", "fail", "review_failed")
+    call("request", key=reviewer, task=task, note="复核失败结论")
+    current = snapshot()
+    row = current["episodes"][0]
+    assert (row["status"], row["verdict"], row["review_task"]) == (
+        "reconsideration_pending", "fail", task)
+    assert row["exclusion_reason"] == "reconsideration_pending"
+    assert current["counts"]["candidates"] == 0
+
+
+def test_snapshot_reads_one_consistent_database_state(batch, monkeypatch):
+    workflow, _, call, snapshot, dispatch, submit, reviewer = batch
+    dispatch()
+    task = submit(0)
+    original = workflow.entries
+    fired = []
+
+    def interleaved(db, info, learning):
+        entries = original(db, info, learning)
+        if not fired:
+            fired.append(True)
+            call("request", key=reviewer, task=task, note="并发复审请求")
+        return entries
+
+    monkeypatch.setattr(workflow, "entries", interleaved)
+    result = snapshot()
+    row = result["episodes"][0]
+    assert (row["status"], row["exclusion_reason"], row["review_version"]) == ("passed", None, 1)
+    assert result["counts"]["candidates"] == 1
+    assert result["reconciliation"]["consistent"]
+    requests = workflow.handle("state", session="", dataset=SNAPSHOT_DATASET,
+                               local=True, key="")["requests"]
+    assert requests[0]["status"] == "pending"
+
+
+def test_snapshot_approved_reconsideration_raises_new_queued_version(batch):
+    workflow, _, call, snapshot, dispatch, submit, reviewer = batch
+    dispatch()
+    first = submit(0, verdict="fail", note="旧结论", reason="MOTION")
+    call("request", key=reviewer, task=first, note="申请重看")
+    request = workflow.handle("state", session="", dataset=SNAPSHOT_DATASET,
+                              local=True, key="")["requests"][0]["id"]
+    call("decide", request=request, decision="approved", note="同意重审")
+    current = snapshot()
+    row = current["episodes"][0]
+    assert (row["status"], row["verdict"], row["review_version"]) == ("queued", None, 2)
+    assert row["review_task"] != first and row["exclusion_reason"] == "review_pending"
+    assert current["counts"]["candidates"] == 0
+    assert current["reconciliation"]["consistent"]
+
+
+def test_snapshot_same_episode_changed_source_and_stale_export_blocked(batch):
+    workflow, catalog, call, snapshot, dispatch, submit, reviewer = batch
+    workflow.evidence = SnapshotEvidence()
+    dispatch()
+    submit(0)
+    old = snapshot()
+    assert old["counts"]["candidates"] == 1
+    catalog[0]["episodes"][0]["fingerprint"] = "f" * 64
+    current = snapshot()
+    row = current["episodes"][0]
+    assert (row["status"], row["exclusion_reason"], row["review_task"], row["review_version"]) == (
+        "source_changed", "source_changed", None, None)
+    assert "stale_review_task" in row["exclusion_reasons"]
+    assert current["counts"]["candidates"] == 0
+    assert current["catalog_revision"] != old["catalog_revision"]
+    with pytest.raises(WorkflowError, match="审核快照已过期"):
+        call("export", format="json", scope="training", snapshot=old["snapshot_sha256"])
+
+
+def test_snapshot_export_then_reconsideration_invalidates_old_snapshot(batch):
+    workflow, _, call, snapshot, dispatch, submit, reviewer = batch
+    workflow.evidence = SnapshotEvidence()
+    dispatch()
+    task = submit(0)
+    first = snapshot()
+    manifest = call("export", format="json", scope="training",
+                    snapshot=first["snapshot_sha256"])["manifest"]
+    call("request", key=reviewer, task=task, note="导出后复核")
+    later = snapshot()
+    assert later["snapshot_sha256"] != first["snapshot_sha256"]
+    assert later["episodes"][0]["status"] == "reconsideration_pending"
+    assert later["counts"]["candidates"] == 0
+    with pytest.raises(WorkflowError, match="审核快照已过期"):
+        call("export", format="json", scope="training", snapshot=first["snapshot_sha256"])
+    with pytest.raises(WorkflowError, match="数据或审查版本已变化"):
+        workflow.handle("download", local=True, key="", session="", identity=manifest)
+    assert snapshot()["snapshot_sha256"] == later["snapshot_sha256"]
