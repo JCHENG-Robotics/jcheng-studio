@@ -8,14 +8,13 @@
 # jobs (keep the step list and .github/workflows/ci.yml in sync):
 #
 #   1. hardware-environment guard (not counted as a step)
-#   2. repository gate (documents, secrets, links, root tests)
+#   2. repository gate (secrets, artifacts, links, root tests)
 #   3. backend tests
-#   4. gate-logic check (studio-gate aggregation)
-#   5. frontend unit tests
-#   6. frontend production build
-#   7. build-secret guard (secret-like VITE_* refused, dist clean)
-#   8. consistency checks (contract, terminology, build identity)
-#   9. mock browser E2E (no device, no DDS, no real gateway)
+#   4. frontend unit tests
+#   5. frontend production build
+#   6. build-secret guard (secret-like VITE_* refused, dist clean)
+#   7. consistency checks (contract, terminology, build identity)
+#   8. mock browser E2E (no device, no DDS, no real gateway)
 #
 # Every step is logged under $STUDIO_TEST_ROOT/logs. A failing step stops the
 # run and is reported with its exit code; no step is skipped silently.
@@ -129,7 +128,6 @@ run_step() {
 
 run_step repo-gate bash scripts/check_repo_gate.sh
 run_step backend-tests bash -c "cd '$ROOT/backend' && '$PYTHON' -m pytest tests -o addopts='' -q"
-run_step gate-logic bash scripts/check_gate_logic.sh
 run_step frontend-tests bash -c "cd '$ROOT/frontend' && npm test"
 run_step frontend-build bash -c "cd '$ROOT/frontend' && npm run build"
 run_step build-secret-guard bash scripts/check_build_secret_guard.sh

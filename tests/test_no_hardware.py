@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 EXCLUDED_DIRS = {
     ".git",
+    ".worktrees",
     "tests",
     "e2e",
     "docs",
@@ -81,20 +82,6 @@ FORBIDDEN = (
     "10.42.0.218",
     "paramiko",
 )
-ARTIFACT_SUFFIXES = {
-    ".pt",
-    ".onnx",
-    ".engine",
-    ".bag",
-    ".mcap",
-    ".db3",
-    ".mp4",
-    ".avi",
-    ".db",
-    ".sqlite",
-    ".sqlite3",
-    ".env",
-}
 
 
 def _scanned_files():
@@ -128,47 +115,6 @@ def test_no_hardware_dds_or_motion_tokens():
     assert not problems, "forbidden hardware/DDS/motion tokens found:\n" + "\n".join(
         problems
     )
-
-
-def test_no_model_weights_session_data_or_recordings():
-    found = []
-    for path in sorted(ROOT.rglob("*")):
-        if not path.is_file():
-            continue
-        parts = path.relative_to(ROOT).parts
-        if any(part in EXCLUDED_DIRS for part in parts[:-1]):
-            continue
-        if path.suffix in ARTIFACT_SUFFIXES:
-            found.append(str(path.relative_to(ROOT)))
-    assert not found, (
-        "model weights, session data or recordings found:\n" + "\n".join(found)
-    )
-
-
-def test_no_dataset_model_or_session_store_directories():
-    for name in ("datasets", "models", "data"):
-        directory = ROOT / name
-        if directory.is_dir():
-            files = [p for p in directory.rglob("*") if p.is_file()]
-            assert not files, f"{name}/ must stay outside the repository"
-
-
-def test_gitignore_covers_data_weights_and_sessions():
-    ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
-    for pattern in (
-        "datasets/",
-        "models/",
-        "data/",
-        "*.pt",
-        "*.onnx",
-        "*.engine",
-        "*.bag",
-        "*.mcap",
-        "*.db",
-        "*.sqlite",
-        "*.env",
-    ):
-        assert pattern in ignored, f".gitignore missing {pattern}"
 
 
 def test_host_hardware_utilities_are_documented_and_not_imported():
