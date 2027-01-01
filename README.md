@@ -4,8 +4,8 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Status: **Experimental** as of 2026-12-17. Version 1.0.0 (the
-> single source is `VERSION`), on `jcheng-interfaces` v0.9.0
+> Status: **Experimental** as of 2027-01-01. Version 1.0.1, an
+> unreleased candidate after v1.0.0 (the single source is `VERSION`), on `jcheng-interfaces` v0.9.0
 > (`sha256:e2688e93…`). A deployed PiPER gateway may still report an older
 > contract; the Studio verifies the actual `/v1/contract` hash and refuses
 > replay when it does not match unless `ARMPI_GATEWAY_V1_CONTRACT_HASH`
@@ -446,6 +446,7 @@ jcheng-studio/
 │   ├── studio/                  # launcher, operator runners and release artifact generator
 │   └── ...                      # TF snapshot helper and S-curve reference
 ├── release/1.0.0/               # CycloneDX SBOM, lock snapshot, checksums and acceptance report
+├── release/1.0.1/               # same set for the unreleased 1.0.1 candidate
 ├── docs/
 │   ├── ARCHITECTURE.md          # console, backend, session and gateway planes
 │   ├── DEVICE_WORKSPACES.md     # device catalog, picker, binding and status rules

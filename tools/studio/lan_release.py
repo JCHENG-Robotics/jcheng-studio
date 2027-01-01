@@ -18,7 +18,7 @@ FILES = ("backend/app", "backend/tools", "configs", "packages/jcheng_core",
          "frontend/dist", "frontend/src", "frontend/package.json", "frontend/package-lock.json",
          "backend/pyproject.toml", "backend/constraints.txt", "backend/tests/fixtures",
          "frontend/e2e/consoles.mock.yaml", "tools/studio", "docs/LAN_WORKBENCH.md", "VERSION",
-         "LICENSE", "THIRD_PARTY_NOTICES.md", "release/1.0.0")
+         "LICENSE", "THIRD_PARTY_NOTICES.md", "release/1.0.1")
 REQUIRED = ("backend/app/lan/accounts.py", "backend/tools/archive_capture.py",
             "frontend/dist/index.html", "frontend/dist/qc-preview/shared.html", "backend/app/review_intake/server.py",
             "backend/app/review_intake/scan.py", "backend/app/review_intake/images.py",
@@ -192,10 +192,10 @@ def restore(units, admin, backup):
 
 def activate(root, units, admin, backup, database, state, recorder_key,
              review_host=None, review_root=None, frame_evidence=None, source_state=None, ffmpeg=None,
-             studio_endpoint=None, redirect_watchdog=False):
+             studio_endpoint=None, redirect_watchdog=False, scanner_python=Path("/usr/bin/python3")):
     """Only call while the affected user services are stopped."""
     verify(root)
-    for path in (root, database, state, recorder_key, frame_evidence, source_state, ffmpeg):
+    for path in (root, database, state, recorder_key, frame_evidence, source_state, ffmpeg, scanner_python):
         if path and (not path.is_absolute() or not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(path))):
             raise ValueError("absolute service paths without substitutions required")
     if not database.is_file() or (not source_state and (not state or not (state / "baseline.json").is_file())):
@@ -207,6 +207,8 @@ def activate(root, units, admin, backup, database, state, recorder_key,
     if source_state:
         if not ffmpeg or not ffmpeg.is_file() or not ffmpeg.with_name("ffprobe").is_file():
             raise ValueError("missing video tools")
+        if not scanner_python.is_file():
+            raise ValueError("missing scanner interpreter")
         config = json.loads((source_state / "source.json").read_text())
         if (not review_host or not review_root or (config["host"], config["root"]) != (review_host, review_root)
                 or not Path(config["askpass"]).is_file()):
@@ -265,7 +267,7 @@ def activate(root, units, admin, backup, database, state, recorder_key,
         paths.extend(scanner_targets(units))
         values.extend([
             ("[Unit]\nDescription=Read Studio shared review catalog\n" + common + backend +
-             "Type=oneshot\nExecStart=/usr/bin/python3 -m app.review_intake.scan\n"
+             f"Type=oneshot\nExecStart={scanner_python} -m app.review_intake.scan\n"
              "TimeoutStartSec=300\nUMask=0077\n").encode(),
             b"[Unit]\nDescription=Refresh Studio shared review catalog\n[Timer]\nOnCalendar=minutely\n"
             b"Persistent=true\nAccuracySec=5s\n[Install]\nWantedBy=timers.target\n",
@@ -325,6 +327,8 @@ def main():
     use.add_argument("--state", type=Path)
     use.add_argument("--source-state", type=Path)
     use.add_argument("--ffmpeg", type=Path)
+    use.add_argument("--scanner-python", type=Path, default=Path("/usr/bin/python3"),
+                     help="interpreter with scanner-requirements.txt installed (a dedicated venv)")
     use.add_argument("--recorder-key", type=Path)
     use.add_argument("--studio-endpoint", metavar="IP:PORT")
     use.add_argument("--redirect-watchdog", action="store_true")

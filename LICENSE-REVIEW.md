@@ -27,8 +27,9 @@
 
 - Python runtime/test pins: `backend/constraints.txt` (exact versions); scanner
   pins in `backend/app/review_intake/scanner-requirements.txt`
-  (`numpy==1.26.4`, `pyarrow==23.0.1`, `Pillow==13.0.0`). License identifiers
-  were verified against installed package metadata on 2026-12-17 and are
+  (`numpy==2.2.6`, `pyarrow==26.0.1`, `Pillow==13.0.0`). License identifiers
+  were verified against installed package metadata on 2026-12-17 (numpy 2.2.6 and
+  pyarrow 26.0.1 on 2027-01-01) and are
   encoded in `tools/studio/release_artifacts.py` so a new unreviewed dependency
   fails SBOM generation.
 - Frontend pins: `frontend/package-lock.json` (lockfile v3). Every package has
@@ -48,11 +49,8 @@
       `THIRD_PARTY_NOTICES.md` plus the full SBOM.
 - [x] Carve out manufacturer thumbnails — excluded from MIT in
       `THIRD_PARTY_NOTICES.md` §4.
-- [ ] Record the ecosystem-wide decision in `.github/docs/license-review.md` —
-      **outside this repository**; the organization `.github` review file is a
-      separate repository and is not edited by this change. The Owner record
-      here is the repository-level sign-off; syncing the org file remains an
-      organization-level follow-up.
+- [x] Record the ecosystem-wide decision in `.github/docs/license-review.md` —
+      recorded there as MIT for every active repository.
 
 ## 4. Related
 

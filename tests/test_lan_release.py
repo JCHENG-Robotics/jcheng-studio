@@ -65,8 +65,13 @@ def test_reproducible_package_and_reversible_activation(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="Studio endpoint"):
         release.activate(root, units, admin, backup, db, None, None, "server", "/data",
                          source_state=source, ffmpeg=source / "ffmpeg", studio_endpoint="127.0.0.1:81/evil")
+    with pytest.raises(ValueError, match="scanner interpreter"):
+        release.activate(root, units, admin, backup, db, None, None, "server", "/data",
+                         source_state=source, ffmpeg=source / "ffmpeg", scanner_python=source / "missing")
+    scanner_python = source / "python"
+    scanner_python.touch()
     release.activate(root, units, admin, backup, db, None, None, "server", "/data",
-                     source_state=source, ffmpeg=source / "ffmpeg",
+                     source_state=source, ffmpeg=source / "ffmpeg", scanner_python=scanner_python,
                      studio_endpoint="127.0.0.2:8021", redirect_watchdog=True)
     entry, dropin = release.watchdog_targets(units, admin)
     assert "http://127.0.0.2:8021/" in entry.read_text()
@@ -75,7 +80,7 @@ def test_reproducible_package_and_reversible_activation(tmp_path, monkeypatch):
     assert "app.review_intake.server" in changes[1].read_text()
     assert "ExecCondition=/usr/bin/false" in changes[2].read_text()
     service, timer = release.scanner_targets(units)
-    assert "app.review_intake.scan" in service.read_text() and "minutely" in timer.read_text()
+    assert f"ExecStart={scanner_python} -m app.review_intake.scan" in service.read_text() and "minutely" in timer.read_text()
     assert "catalog-intake-5090" not in changes[0].read_text()
     release.restore(units, admin, backup)
     assert not entry.exists() and not dropin.exists()

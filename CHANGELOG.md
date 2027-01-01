@@ -6,6 +6,25 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+## 1.0.1 (candidate, not released)
+
+### Security
+
+- Scanner requirements: `pyarrow` 23.0.1 → 26.0.1 for the critical Brotli
+  decoder out-of-bounds write (GHSA-9v8h-qqgm-4m35). `pyarrow` 26 refuses to
+  import with NumPy 1.x and does not declare it in its package metadata, so the
+  scanner's `numpy` pin moves from 1.26.4 to 2.2.6. The backend pin is unchanged.
+- Known and not fixed: Dependabot also reports Pillow `<=13.0.0` (`ImageMath`
+  integer division). No fixed Pillow is published yet and Studio never uses
+  `ImageMath`.
+
+### Changed
+
+- `lan_release.py activate --scanner-python PATH` selects the scanner unit's
+  interpreter. Scanner hosts that also run ROS Jazzy need a dedicated virtual
+  environment, because NumPy 2 must not replace the system NumPy 1.26; see
+  `docs/LAN_WORKBENCH.md`. The default stays `/usr/bin/python3`.
+
 ## [1.0.0] — 2026-12-17
 
 Tag `v1.0.0`; `jcheng-interfaces` v0.9.0 contract pin unchanged
