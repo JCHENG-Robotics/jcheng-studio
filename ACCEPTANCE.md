@@ -2,7 +2,8 @@
 
 > Status: **pass** as of 2026-12-17 for the 1.0.0 evidence set (repository-level,
 > offline/mock except the scoped 2026-12-16 L5 session).
-> Product version is 1.0.0 as of 2026-12-17. ST-15, ST-16 and ST-22 are closed
+> Product version is 1.0.1 (unreleased candidate, 2027-01-01): scanner dependency
+> security pins only, no new acceptance claim or reviewer sign-off. ST-15, ST-16 and ST-22 are closed
 > (`FIXED_VERIFIED`) within the scope recorded in the findings ledger: ST-15 on
 > the Studio side while the upstream capture service still exposes list indices
 > only and no quality/export manifest; ST-16 by a test-verified refactor; ST-22

@@ -1,9 +1,9 @@
 # Third-party notices — jcheng-studio
 
 > Status: **Approved** as of 2026-12-17 with the project MIT license.
-> Machine-readable inventory: [`release/1.0.0/sbom.cdx.json`](release/1.0.0/sbom.cdx.json)
-> (CycloneDX 1.5, 196 components) and its
-> [`SHA256SUMS`](release/1.0.0/SHA256SUMS). The SBOM is authoritative for
+> Machine-readable inventory: [`release/1.0.1/sbom.cdx.json`](release/1.0.1/sbom.cdx.json)
+> (CycloneDX 1.5, 197 components) and its
+> [`SHA256SUMS`](release/1.0.1/SHA256SUMS). The SBOM is authoritative for
 > versions and license identifiers; this notice records the review decisions
 > and carries the exclusions.
 
@@ -54,6 +54,7 @@ the SBOM.
 | jsonschema | 4.25.1 | MIT |
 | jsonschema-specifications | 2025.9.1 | MIT |
 | numpy | 1.26.4 | BSD-3-Clause |
+| numpy (scanner host) | 2.2.6 | BSD-3-Clause |
 | opentelemetry-api | 1.46.1 | Apache-2.0 |
 | packaging | 26.4 | Apache-2.0 OR BSD-2-Clause |
 | Pillow (scanner host) | 13.0.0 | MIT-CMU |
@@ -61,7 +62,7 @@ the SBOM.
 | pydantic | 2.14.3 | MIT |
 | pydantic_core | 2.50.4 | MIT |
 | Pygments | 2.21.0 | BSD-2-Clause |
-| pyarrow (scanner host) | 23.0.1 | Apache-2.0 |
+| pyarrow (scanner host) | 26.0.1 | Apache-2.0 |
 | pytest | 9.2.0 | MIT |
 | python-dotenv | 1.2.4 | BSD-3-Clause |
 | PyYAML | 6.0.3 | MIT |
@@ -130,5 +131,5 @@ review records this carve-out.
 
 - [LICENSE](LICENSE)
 - [LICENSE-REVIEW.md](LICENSE-REVIEW.md)
-- [Release SBOM](release/1.0.0/sbom.cdx.json)
+- [Release SBOM](release/1.0.1/sbom.cdx.json)
 - [Migration record](docs/MIGRATION.md)

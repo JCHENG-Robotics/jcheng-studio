@@ -1,6 +1,6 @@
 # Architecture — jcheng-studio
 
-> Status: **Experimental** as of 2026-12-17. Version 1.0.0.
+> Status: **Experimental** as of 2027-01-01. Version 1.0.1 (candidate).
 > The current product adds the LAN workbench (device workspaces, recorder
 > capture, shared dataset review and release activation), the local PiPER X +
 > DexHand021 S workstation, the AGX/Thor/DexHand surfaces and the 0.12.0

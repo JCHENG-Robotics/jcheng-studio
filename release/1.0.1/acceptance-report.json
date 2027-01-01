@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "date": "2027-01-01",
+  "operator": "JerichoCheng",
+  "reviewer": "pending",
+  "lockfile": "release/1.0.1/lock-snapshot.yaml",
+  "scenarios": [
+    {
+      "id": "repository-gate",
+      "level": "L0",
+      "result": "pass",
+      "evidence": "scripts/check_repo_gate.sh"
+    },
+    {
+      "id": "backend-suite",
+      "level": "L1",
+      "result": "pass",
+      "evidence": "backend/tests"
+    },
+    {
+      "id": "sbom-lock-snapshot",
+      "level": "L0",
+      "result": "pass",
+      "evidence": "release/1.0.1/SHA256SUMS"
+    },
+    {
+      "id": "scanner-new-pins",
+      "level": "L1",
+      "result": "pass",
+      "evidence": "release/1.0.1/README.md",
+      "notes": "Synthetic Parquet and image fixtures; not run against the shared review source."
+    }
+  ],
+  "metrics": {
+    "backend_tests_passed": 508,
+    "backend_tests_skipped": 2,
+    "sbom_components": 197,
+    "contract_hash": "sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f"
+  },
+  "result": "inconclusive",
+  "limitations": [
+    "Unreleased candidate: no reviewer sign-off, no tag, and no browser, accessibility or hardware run for 1.0.1.",
+    "The deployed scanner host still runs its earlier packages until an operator installs the new pins.",
+    "Pillow 13.0.0 is still inside the affected range of an ImageMath advisory with no fixed release; Studio does not use ImageMath."
+  ]
+}
